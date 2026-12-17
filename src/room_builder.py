@@ -214,12 +214,13 @@ def build_door_node(door_meta: dict[str, Any]) -> tuple[trimesh.Trimesh, np.ndar
 
 
 def build_prop_node(prop_cfg: dict[str, Any], floor_y: float = 0.0) -> tuple[trimesh.Trimesh, np.ndarray]:
-    """Build a floor-snapped oriented prop mesh with local bottom-center origin."""
+    """Build a floor-snapped or elevated oriented prop mesh with local bottom-center origin."""
     w, h, d = [float(v) for v in prop_cfg["size_whd"]]
     cx, _, cz = [float(v) for v in prop_cfg["center_xyz"]]
+    elevation_m = float(prop_cfg.get("elevation_m", 0.0))
     yaw_rad = math.radians(float(prop_cfg.get("yaw_deg", 0.0)))
 
-    # Keep prop mesh centered horizontally at (0, h/2, 0) so bottom rests cleanly on floor
+    # Keep prop mesh centered horizontally at (0, h/2, 0) so bottom rests cleanly at target elevation
     mesh = trimesh.creation.box(extents=[w, h, d])
     mesh.apply_translation([0.0, 0.5 * h, 0.0])
 
@@ -231,6 +232,12 @@ def build_prop_node(prop_cfg: dict[str, Any], floor_y: float = 0.0) -> tuple[tri
         "sofa": (110, 130, 118, 255),
         "cabinet": (145, 102, 68, 255),
         "wardrobe": (132, 98, 72, 255),
+        "counter": (182, 176, 166, 255),
+        "refrigerator": (195, 202, 210, 255),
+        "stove": (62, 66, 74, 255),
+        "sink": (175, 184, 192, 255),
+        "microwave": (52, 56, 64, 255),
+        "tv": (38, 42, 52, 255),
     }
     fallback = default_colors.get(str(prop_cfg.get("category", "")).lower(), (150, 150, 160, 255))
     mat = _make_material(f"{prop_cfg['id']}_Mat", prop_cfg.get("color_rgba"), fallback, roughness=0.75)
@@ -240,7 +247,7 @@ def build_prop_node(prop_cfg: dict[str, Any], floor_y: float = 0.0) -> tuple[tri
     tf = np.eye(4, dtype=np.float64)
     tf[0, 0], tf[0, 2] = cos_y, sin_y
     tf[2, 0], tf[2, 2] = -sin_y, cos_y
-    tf[0:3, 3] = [cx, floor_y, cz]
+    tf[0:3, 3] = [cx, floor_y + elevation_m, cz]
     return mesh, tf
 
 

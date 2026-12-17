@@ -33,17 +33,18 @@
   - `docs/walk2world_deep_engineering_playbook.md`
   - `docs/Walk2World_Project_Proposal.pdf`
 - **Local Starter Repo (`C:\Users\KRISH\.gemini\antigravity\scratch\Walk2World`):**
-  - `src/preflight_check.py`, `src/room_builder.py`, `schemas/sample_manifest.json`, `viewer/index.html`, `tests/test_room_builder.py` (`pytest` passes 2/2).
+  - `src/preflight_check.py`, `src/scene_reconstructor.py`, `src/room_builder.py`, `schemas/sample_manifest.json`, `viewer/index.html`, `tests/test_room_builder.py`, `tests/test_scene_reconstructor.py` (`pytest` passes 8/8).
 - **Phase 0 End-to-End Smoke Test (Verified Completed on Colab T4):**
   - Uploaded room walkthrough video passed pre-flight + keyframe extraction.
   - `VGGT-1B-Commercial` generated `pointcloud.ply` and `vggt_out.npz` in `Walk2World/outputs/phase0/`.
   - `Grounding DINO + SAM 2.1` segmented 8 keyframes (`floor`, `wall`, `ceiling`, `door`, `window`, `bed`, `chair`, `desk`, `cabinet`, `tv`) into `detections.json`, `masks.npz`, and `masks_preview/`.
-  - *Observed nuance for Milestone 1:* Grounding DINO outputs compound labels like `'desk table'`, `'wall window'`, `'door cabinet'`, `'chair sofa'` that need label normalization.
+- **Milestone 1: Greybox Scene Reconstruction (Completed):**
+  - Built `src/scene_reconstructor.py` + Colab Stage 3 cell in `notebooks/Walk2World_Phase0.ipynb` (plus `mode="pad"` update for future Colab runs so portrait videos retain full floor/ceiling FOV).
+  - Normalized compound Grounding DINO labels (`wall window`, `door cabinet`, `desk table`, `desk cabinet`, `chair sofa`), filtered 2D false-positive overlaps, mapped masks cleanly across both VGGT `crop` and `pad` modes, leveled the floor plane via RANSAC (`10.65°` correction -> `Y = 0`), auto-calibrated metric scale from doorway height (`3.6588 m/unit`), aligned Manhattan walls, added general rectilinear multi-wall polygon extraction (`room_shape="auto"` supporting 4, 6, 8+ unequal walls for L-shapes/alcoves/rectangles without assuming square proportions), added optional `--width-m` / `--length-m` / `--square` proportion overrides (`2.89m × 3.44m` on Phase 0), punched real door/window cutouts, merged/oriented/floor-snapped props (`Bed_01`, `Cabinet_01`, `Chair_01`, `Desk_01`, `Tv_01`), and added live **Room Size (Meters)** controls in `viewer/index.html`.
+  - *Capture note:* Avoid starting a walkthrough video close-up facing a flat closed door (start looking diagonally across 2 walls/a corner so VGGT estimates wide-angle `fx/W ≈ 1.0` instead of telephoto `1.57`, preventing aisle Z-stretching).
 
-## 5. Immediate Next Step: Milestone 1
-Build `src/scene_reconstructor.py` (and Colab Milestone 1 cell) to turn `outputs/phase0/` (`vggt_out.npz` + `masks.npz` + `detections.json`) into a real room `scene_manifest.json` + separated `.glb`:
-1. Normalize Grounding DINO compound labels into canonical architecture/prop classes.
-2. Lift 2D `SAM 2` masks onto VGGT `world_points` (using high-confidence mask pixels).
-3. Fit floor plane via RANSAC (`Open3D` / `NumPy`), level floor normal to `+Y` (`y = 0`), and auto-calibrate metric scale from door/ceiling height.
-4. Extract dominant walls (optional Manhattan 90° snap) + punch real door/window cutouts + cluster/orient/floor-snap separated props.
-5. Feed generated `scene_manifest.json` into `src/room_builder.py` and inspect the user's real room in `viewer/index.html`!
+## 5. Immediate Next Step: Milestone 2
+Add Dual Visual Modes (**Realistic PBR** + **Stylized CC0**) on top of `scene_manifest.json` + `src/room_builder.py`:
+1. **Realistic Mode:** Extract and de-light wall/floor texture patches (`OpenCV`) + generate top 3–5 hero prop `.glb` meshes via `TripoSR` (MIT, using `SAM 2` masks directly + `skimage.measure.marching_cubes` fallback).
+2. **Stylized Mode:** Map detected prop categories to pre-normalized CC0 `Kenney` / `Quaternius` furniture assets + `Poly Haven` CC0 materials with metric UV tiling (`1 UV unit = 1 meter`).
+3. **Viewer Toggle:** Add a 1-click **Realistic vs. Stylized** switcher in `viewer/index.html`.
