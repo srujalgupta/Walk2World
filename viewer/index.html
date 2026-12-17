@@ -47,6 +47,21 @@
     }
     .dim-label { font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 3px; }
     .hint { font-size: 11px; color: #94a3b8; line-height: 1.4; }
+    .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    button.active-toggle { background: #4f46e5; color: #fff; }
+    .node-tag { font-size: 10.5px; color: #94a3b8; margin-left: 6px; flex-shrink: 0; }
+    #labelsLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .label-pill {
+      position: absolute; transform: translate(-50%, -100%);
+      background: rgba(15, 23, 42, 0.86); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.45); border-radius: 5px;
+      padding: 2px 6px; font-size: 11px; font-weight: 600; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    .label-pill.selected {
+      background: #4f46e5; color: #fff; border-color: #a5b4fc; z-index: 2;
+    }
+    #roomSummary { font-size: 11.5px; color: #cbd5e1; line-height: 1.45; }
   </style>
 </head>
 <body>
@@ -64,9 +79,24 @@
       </label>
       <div class="btn-row">
         <button class="secondary" id="loadSampleBtn">Sample Room</button>
-        <button class="secondary" id="loadPhase0Btn">Phase 0 Room</button>
+        <button class="secondary" id="loadPhase0Btn">Room 1</button>
       </div>
+      <button class="secondary" id="loadRoom2Btn">Room 2 (Kitchen)</button>
       <div class="hint">Tip: You can also drag and drop any .glb file onto the 3D view.</div>
+    </div>
+
+    <div class="card">
+      <h2>View &amp; Readability</h2>
+      <div id="roomSummary">Loading room...</div>
+      <div class="btn-row-3">
+        <button class="secondary" id="view34Btn">3/4 View</button>
+        <button class="secondary" id="viewTopBtn">Top Plan</button>
+        <button class="secondary" id="viewInsideBtn">Inside</button>
+      </div>
+      <div class="btn-row">
+        <button class="secondary active-toggle" id="toggleLabelsBtn">Labels: ON</button>
+        <button class="secondary active-toggle" id="toggleEdgesBtn">Edges: ON</button>
+      </div>
     </div>
 
     <div class="card">
@@ -101,7 +131,13 @@
   </aside>
 
   <main id="viewport">
+    <div id="labelsLayer"></div>
     <div id="hud">Left-drag: Orbit • Right-drag: Pan • Scroll: Zoom • Click mesh to select</div>
+    <script>
+      if (window.location.protocol === "file:") {
+        document.getElementById("hud").textContent = "Open via HTTP server: run 'python -m http.server 8080' then visit http://127.0.0.1:8080/viewer/";
+      }
+    </script>
   </main>
 
   <script type="importmap">
@@ -127,16 +163,25 @@
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(viewport.clientWidth, viewport.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     viewport.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.target.set(0, 0.9, 0);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
-    dirLight.position.set(4, 8, 5);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.55));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+    dirLight.position.set(5, 9, 6);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
+    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.35);
+    fillLight.position.set(-5, 4, -4);
+    scene.add(fillLight);
     const gridHelper = new THREE.GridHelper(16, 32, 0x334155, 0x1e293b);
     gridHelper.position.y = -0.085;
     scene.add(gridHelper);
@@ -144,12 +189,87 @@
     const loader = new GLTFLoader();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const labelsLayer = document.getElementById("labelsLayer");
 
     let currentRoot = null;
     let baseRoomSize = { x: 1, z: 1 };
+    let roomCenter = new THREE.Vector3();
     let selectableNodes = [];
     let selectedNode = null;
+    let selectionBoxHelper = null;
+    let edgeHelpers = [];
+    let labelEntries = [];
+    let showLabels = true;
+    let showEdges = true;
     let doorOpen = false;
+
+    function friendlyTag(name, node) {
+      const n = (name || "").toLowerCase();
+      if (n.startsWith("counter")) return "Slab";
+      if (n.startsWith("cabinet") || n.startsWith("wardrobe")) {
+        const box = new THREE.Box3().setFromObject(node);
+        return box.min.y > 0.95 ? "Upper Cupboard" : "Cupboard";
+      }
+      if (n.startsWith("refrigerator")) return "Fridge";
+      if (n.startsWith("stove")) return "Gas Stove";
+      if (n.startsWith("sink")) return "Sink";
+      if (n.startsWith("microwave")) return "Microwave";
+      if (n.startsWith("door")) return "Door";
+      if (n.startsWith("wall")) return "Wall";
+      if (n.startsWith("floor")) return "Floor";
+      return name ? name.split("_")[0] : "";
+    }
+
+    function setCameraView(mode) {
+      if (!currentRoot) return;
+      const box = new THREE.Box3().setFromObject(currentRoot);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const radius = Math.max(size.x, size.y, size.z, 2.0);
+      if (mode === "top") {
+        camera.fov = 32;
+        camera.updateProjectionMatrix();
+        controls.target.set(center.x, 0, center.z);
+        camera.position.set(center.x, radius * 2.15, center.z + 0.01);
+      } else if (mode === "inside") {
+        camera.fov = 58;
+        camera.updateProjectionMatrix();
+        controls.target.set(center.x, 1.15, center.z + 0.35 * size.z);
+        camera.position.set(center.x, 1.55, center.z - 0.15 * size.z);
+      } else {
+        camera.fov = 52;
+        camera.updateProjectionMatrix();
+        // Orbit from the side opposite the main furniture/doorway walls so low perimeter walls don't block counters/beds
+        const propSum = new THREE.Vector3();
+        let propN = 0;
+        const pBox = new THREE.Box3();
+        selectableNodes.forEach((n) => {
+          const ln = (n.name || "").toLowerCase();
+          if (ln !== "floor" && !ln.startsWith("wall") && !ln.startsWith("door")) {
+            pBox.setFromObject(n);
+            if (!pBox.isEmpty()) {
+              propSum.add(pBox.getCenter(new THREE.Vector3()));
+              propN += 1;
+            }
+          }
+        });
+        let dirX = 0.75, dirZ = -0.9;
+        if (propN > 0) {
+          const pCenter = propSum.divideScalar(propN);
+          const awayX = center.x - pCenter.x;
+          const awayZ = center.z - pCenter.z;
+          const len = Math.hypot(awayX, awayZ);
+          if (len > 0.15) {
+            dirX = awayX / len;
+            dirZ = awayZ / len;
+          }
+        }
+        controls.target.set(center.x, center.y * 0.72, center.z);
+        camera.position.set(center.x + radius * 1.15 * dirX, center.y + radius * 0.92, center.z + radius * 1.15 * dirZ);
+      }
+      controls.update();
+    }
 
     function refreshNodeList() {
       const listEl = document.getElementById("nodeList");
@@ -172,9 +292,14 @@
         nameSpan.className = "node-name";
         nameSpan.textContent = node.name || "(unnamed)";
 
+        const tagSpan = document.createElement("span");
+        tagSpan.className = "node-tag";
+        tagSpan.textContent = friendlyTag(node.name, node);
+
         left.appendChild(chk);
         left.appendChild(nameSpan);
         row.appendChild(left);
+        row.appendChild(tagSpan);
         row.onclick = () => selectNode(node);
         listEl.appendChild(row);
       });
@@ -182,30 +307,140 @@
 
     function selectNode(node) {
       selectedNode = node;
+      if (selectionBoxHelper) {
+        scene.remove(selectionBoxHelper);
+        selectionBoxHelper = null;
+      }
+      if (node && node.visible && node.name !== "Floor") {
+        selectionBoxHelper = new THREE.BoxHelper(node, 0x818cf8);
+        selectionBoxHelper.raycast = () => {};
+        scene.add(selectionBoxHelper);
+      }
+      labelEntries.forEach((entry) => {
+        entry.el.classList.toggle("selected", entry.node === node);
+      });
       document.getElementById("selectedLabel").textContent = node
-        ? `Selected: ${node.name} (Y rot: ${Math.round(THREE.MathUtils.radToDeg(node.rotation.y))}°)`
+        ? `Selected: ${node.name} (${friendlyTag(node.name, node)} • Y rot: ${Math.round(THREE.MathUtils.radToDeg(node.rotation.y))}°)`
         : "Click an object in the list or 3D scene";
       refreshNodeList();
     }
 
+    function rebuildLabels() {
+      labelsLayer.innerHTML = "";
+      labelEntries = [];
+      selectableNodes.forEach((node) => {
+        const lower = (node.name || "").toLowerCase();
+        if (lower === "floor" || lower.startsWith("wall")) return;
+        const el = document.createElement("div");
+        el.className = "label-pill";
+        el.textContent = friendlyTag(node.name, node);
+        labelsLayer.appendChild(el);
+        labelEntries.push({ node, el });
+      });
+    }
+
+    function updateLabels() {
+      labelsLayer.style.display = showLabels ? "block" : "none";
+      if (!showLabels) return;
+      const w = viewport.clientWidth;
+      const h = viewport.clientHeight;
+      const pt = new THREE.Vector3();
+      const box = new THREE.Box3();
+      const placed = [];
+      const sortedEntries = [...labelEntries].sort((a, b) => (a.node === selectedNode ? -1 : b.node === selectedNode ? 1 : 0));
+      sortedEntries.forEach(({ node, el }) => {
+        if (!node.visible) {
+          el.style.display = "none";
+          return;
+        }
+        box.setFromObject(node);
+        if (box.isEmpty()) {
+          el.style.display = "none";
+          return;
+        }
+        box.getCenter(pt);
+        pt.y = box.max.y + 0.08;
+        pt.project(camera);
+        if (pt.z < -1 || pt.z > 1) {
+          el.style.display = "none";
+          return;
+        }
+        const x = (pt.x * 0.5 + 0.5) * w;
+        const y = (-pt.y * 0.5 + 0.5) * h;
+        if (x < 0 || x > w || y < 0 || y > h) {
+          el.style.display = "none";
+          return;
+        }
+        const collides = node !== selectedNode && placed.some((p) => Math.abs(p.x - x) < 58 && Math.abs(p.y - y) < 22);
+        if (collides) {
+          el.style.display = "none";
+          return;
+        }
+        placed.push({ x, y });
+        el.style.display = "block";
+        el.style.left = `${x.toFixed(1)}px`;
+        el.style.top = `${y.toFixed(1)}px`;
+      });
+    }
+
+    function disposeNodeTree(root) {
+      if (!root) return;
+      root.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m && m.dispose && m.dispose());
+        }
+      });
+    }
+
+    function updateSummaryText(wM, lM) {
+      const wallCount = selectableNodes.filter((n) => n.name.toLowerCase().startsWith("wall")).length;
+      const doorCount = selectableNodes.filter((n) => n.name.toLowerCase().startsWith("door")).length;
+      const propCount = selectableNodes.filter((n) => !n.name.toLowerCase().startsWith("wall") && !n.name.toLowerCase().startsWith("door") && n.name.toLowerCase() !== "floor").length;
+      document.getElementById("roomSummary").textContent =
+        `${wM.toFixed(2)}m × ${lM.toFixed(2)}m • ${wallCount} ${wallCount === 1 ? "wall" : "walls"} • ${doorCount} ${doorCount === 1 ? "door" : "doors"} • ${propCount} ${propCount === 1 ? "item" : "items"}`;
+    }
+
     function mountGLTF(gltf) {
-      if (currentRoot) scene.remove(currentRoot);
+      if (currentRoot) {
+        scene.remove(currentRoot);
+        disposeNodeTree(currentRoot);
+      }
+      if (selectionBoxHelper) { scene.remove(selectionBoxHelper); selectionBoxHelper = null; }
+      edgeHelpers = [];
       currentRoot = gltf.scene;
       currentRoot.scale.set(1, 1, 1);
       scene.add(currentRoot);
 
+      currentRoot.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const n = (obj.name || (obj.parent && obj.parent.name) || "").toLowerCase();
+        obj.receiveShadow = true;
+        obj.castShadow = !n.startsWith("floor");
+        if (obj.material) obj.material.side = THREE.DoubleSide;
+        const edges = new THREE.EdgesGeometry(obj.geometry, 25);
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: n.startsWith("wall") ? 0.22 : 0.36 });
+        const line = new THREE.LineSegments(edges, lineMat);
+        line.raycast = () => {};
+        line.visible = showEdges;
+        obj.add(line);
+        edgeHelpers.push(line);
+      });
+
       // Auto-frame camera and orbit target to the loaded room bounds
       const box = new THREE.Box3().setFromObject(currentRoot);
       if (!box.isEmpty()) {
-        const center = box.getCenter(new THREE.Vector3());
+        roomCenter = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         baseRoomSize = { x: Math.max(size.x, 0.5), z: Math.max(size.z, 0.5) };
         document.getElementById("roomWidthInput").value = baseRoomSize.x.toFixed(2);
         document.getElementById("roomLengthInput").value = baseRoomSize.z.toFixed(2);
-        const radius = Math.max(size.x, size.y, size.z, 2.0);
-        controls.target.set(center.x, center.y * 0.8, center.z);
-        camera.position.set(center.x + radius * 0.9, center.y + radius * 0.85, center.z + radius * 0.95);
-        controls.update();
+        dirLight.shadow.camera.left = -Math.max(size.x, size.z);
+        dirLight.shadow.camera.right = Math.max(size.x, size.z);
+        dirLight.shadow.camera.top = Math.max(size.x, size.z);
+        dirLight.shadow.camera.bottom = -Math.max(size.x, size.z);
+        dirLight.shadow.camera.updateProjectionMatrix();
       }
 
       selectableNodes = [];
@@ -217,7 +452,11 @@
       if (selectableNodes.length === 0) {
         currentRoot.traverse((obj) => { if (obj.isMesh) selectableNodes.push(obj); });
       }
+      updateSummaryText(baseRoomSize.x, baseRoomSize.z);
+
       doorOpen = false;
+      setCameraView("34");
+      rebuildLabels();
       selectNode(selectableNodes[0] || null);
     }
 
@@ -230,6 +469,23 @@
 
     document.getElementById("loadSampleBtn").onclick = () => loadUrl("../outputs/sample_bedroom_01.glb");
     document.getElementById("loadPhase0Btn").onclick = () => loadUrl("../outputs/phase0/room_scene.glb");
+    document.getElementById("loadRoom2Btn").onclick = () => loadUrl("../outputs/room_02/room_scene.glb");
+
+    document.getElementById("view34Btn").onclick = () => setCameraView("34");
+    document.getElementById("viewTopBtn").onclick = () => setCameraView("top");
+    document.getElementById("viewInsideBtn").onclick = () => setCameraView("inside");
+
+    document.getElementById("toggleLabelsBtn").onclick = (e) => {
+      showLabels = !showLabels;
+      e.currentTarget.textContent = `Labels: ${showLabels ? "ON" : "OFF"}`;
+      e.currentTarget.classList.toggle("active-toggle", showLabels);
+    };
+    document.getElementById("toggleEdgesBtn").onclick = (e) => {
+      showEdges = !showEdges;
+      edgeHelpers.forEach((l) => { l.visible = showEdges; });
+      e.currentTarget.textContent = `Edges: ${showEdges ? "ON" : "OFF"}`;
+      e.currentTarget.classList.toggle("active-toggle", showEdges);
+    };
 
     document.getElementById("fileInput").onchange = (e) => {
       const file = e.target.files[0];
@@ -275,24 +531,28 @@
       const l = parseFloat(document.getElementById("roomLengthInput").value);
       if (!Number.isFinite(w) || !Number.isFinite(l) || w < 1.0 || l < 1.0) return;
       currentRoot.scale.set(w / baseRoomSize.x, 1, l / baseRoomSize.z);
+      updateSummaryText(w, l);
       const box = new THREE.Box3().setFromObject(currentRoot);
       if (!box.isEmpty()) {
         const center = box.getCenter(new THREE.Vector3());
         controls.target.set(center.x, center.y * 0.8, center.z);
         controls.update();
       }
+      updateLabels();
     };
     document.getElementById("resetDimBtn").onclick = () => {
       if (!currentRoot) return;
       currentRoot.scale.set(1, 1, 1);
       document.getElementById("roomWidthInput").value = baseRoomSize.x.toFixed(2);
       document.getElementById("roomLengthInput").value = baseRoomSize.z.toFixed(2);
+      updateSummaryText(baseRoomSize.x, baseRoomSize.z);
       const box = new THREE.Box3().setFromObject(currentRoot);
       if (!box.isEmpty()) {
         const center = box.getCenter(new THREE.Vector3());
         controls.target.set(center.x, center.y * 0.8, center.z);
         controls.update();
       }
+      updateLabels();
     };
 
     renderer.domElement.addEventListener("pointerdown", (e) => {
@@ -318,6 +578,8 @@
     function animate() {
       requestAnimationFrame(animate);
       controls.update();
+      if (selectionBoxHelper) selectionBoxHelper.update();
+      updateLabels();
       renderer.render(scene, camera);
     }
     animate();

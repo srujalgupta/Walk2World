@@ -164,7 +164,7 @@ def build_wall_mesh(wall_cfg: dict[str, Any], ceiling_height: float, floor_y: fl
             if yb - ya < 1e-4:
                 continue
             cx, cy = 0.5 * (xa + xb), 0.5 * (ya + yb)
-            inside_hole = any(hx0 <= cx <= hx1 and hy0 <= cy <= hy1 for (hx0, hy0, hx1, hy1) in hole_rects)
+            inside_hole = any(hx0 + 1e-4 <= cx <= hx1 - 1e-4 and hy0 + 1e-4 <= cy <= hy1 - 1e-4 for (hx0, hy0, hx1, hy1) in hole_rects)
             if inside_hole:
                 continue
             box = trimesh.creation.box(extents=[xb - xa, yb - ya, thickness])
@@ -239,8 +239,17 @@ def build_prop_node(prop_cfg: dict[str, Any], floor_y: float = 0.0) -> tuple[tri
         "microwave": (52, 56, 64, 255),
         "tv": (38, 42, 52, 255),
     }
-    fallback = default_colors.get(str(prop_cfg.get("category", "")).lower(), (150, 150, 160, 255))
-    mat = _make_material(f"{prop_cfg['id']}_Mat", prop_cfg.get("color_rgba"), fallback, roughness=0.75)
+    cat_lower = str(prop_cfg.get("category", "")).lower()
+    fallback = default_colors.get(cat_lower, (150, 150, 160, 255))
+    roughness = {
+        "sink": 0.35,
+        "refrigerator": 0.38,
+        "counter": 0.45,
+        "stove": 0.48,
+        "microwave": 0.48,
+        "tv": 0.35,
+    }.get(cat_lower, 0.72)
+    mat = _make_material(f"{prop_cfg['id']}_Mat", prop_cfg.get("color_rgba"), fallback, roughness=roughness)
     _assign_material(mesh, mat)
 
     cos_y, sin_y = math.cos(yaw_rad), math.sin(yaw_rad)
@@ -251,8 +260,64 @@ def build_prop_node(prop_cfg: dict[str, Any], floor_y: float = 0.0) -> tuple[tri
     return mesh, tf
 
 
+def validate_manifest(manifest: dict[str, Any]) -> None:
+    """Validate structural, numeric, and bounding invariants of a Walk2World scene manifest."""
+    if not isinstance(manifest, dict):
+        raise ValueError("Manifest must be a JSON object.")
+    floor_cfg = manifest.get("floor")
+    if not isinstance(floor_cfg, dict) or len(floor_cfg.get("polygon_xz", [])) < 3:
+        raise ValueError("Manifest floor.polygon_xz must contain at least 3 vertices.")
+    for x, z in floor_cfg["polygon_xz"]:
+        if not (math.isfinite(float(x)) and math.isfinite(float(z))):
+            raise ValueError("Manifest floor.polygon_xz contains non-finite coordinates.")
+
+    ceiling_h = float(manifest.get("ceiling_height_m", 2.65))
+    if not math.isfinite(ceiling_h) or ceiling_h <= 0.5:
+        raise ValueError(f"Invalid ceiling_height_m: {ceiling_h}")
+
+    walls = manifest.get("walls", [])
+    if not walls:
+        raise ValueError("Manifest must contain at least one wall.")
+
+    seen_ids: set[str] = {"Floor"}
+    for wall in walls:
+        wid = str(wall.get("id", ""))
+        if not wid or wid in seen_ids:
+            raise ValueError(f"Duplicate or missing wall id: {wid!r}")
+        seen_ids.add(wid)
+        x0, z0 = wall["start_xz"]
+        x1, z1 = wall["end_xz"]
+        wlen = math.hypot(float(x1) - float(x0), float(z1) - float(z0))
+        if not math.isfinite(wlen) or wlen < 0.05:
+            raise ValueError(f"Wall {wid} has invalid length: {wlen}")
+        for op in wall.get("openings", []):
+            oid = str(op.get("id", ""))
+            off = float(op.get("offset_m", -1.0))
+            ow = float(op.get("width_m", 0.0))
+            oh = float(op.get("height_m", 0.0))
+            sill = float(op.get("sill_m", 0.0))
+            if ow <= 0.0 or oh <= 0.0 or off < -1e-3 or off + ow > wlen + 1e-2 or sill < -1e-3 or sill + oh > ceiling_h + 0.02:
+                raise ValueError(f"Opening {oid} on {wid} has out-of-bounds dimensions.")
+            if op.get("type") == "door":
+                if not oid or oid in seen_ids:
+                    raise ValueError(f"Duplicate or missing door id: {oid!r}")
+                seen_ids.add(oid)
+
+    for prop in manifest.get("props", []):
+        pid = str(prop.get("id", ""))
+        if not pid or pid in seen_ids:
+            raise ValueError(f"Duplicate or missing prop id: {pid!r}")
+        seen_ids.add(pid)
+        w, h, d = [float(v) for v in prop["size_whd"]]
+        if not all(math.isfinite(v) and v > 0.0 for v in (w, h, d)):
+            raise ValueError(f"Prop {pid} has invalid size_whd: {prop['size_whd']}")
+        if not all(math.isfinite(float(v)) for v in prop["center_xyz"]):
+            raise ValueError(f"Prop {pid} has non-finite center_xyz.")
+
+
 def build_scene_from_manifest(manifest: dict[str, Any]) -> trimesh.Scene:
     """Assemble the separated hierarchical trimesh.Scene from a scene_manifest dict."""
+    validate_manifest(manifest)
     scene = trimesh.Scene()
     floor_cfg = manifest["floor"]
     floor_y = float(floor_cfg.get("y", 0.0))

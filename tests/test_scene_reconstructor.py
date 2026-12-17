@@ -10,8 +10,14 @@ import numpy as np
 import trimesh
 
 from src.scene_reconstructor import (
+    LiftedDetection,
+    _attach_wall_prop_flush,
     _decompose_hollow_prop_points,
+    _extract_props,
+    _merge_1d_openings,
+    _seat_counter_appliances_and_cleanup,
     apply_target_room_dimensions,
+    calibrate_metric_scale,
     filter_frame_detections,
     infer_vggt_preprocess_mode,
     map_mask_to_vggt,
@@ -439,4 +445,92 @@ def test_hollow_l_shaped_counter_decomposes_into_wall_arms() -> None:
     bx, bz = np.meshgrid(np.linspace(-0.8, 0.8, 20), np.linspace(-1.0, 1.0, 20))
     bed_pts = np.column_stack([bx.ravel(), np.full(bx.size, 0.5), bz.ravel()]).astype(np.float32)
     assert len(_decompose_hollow_prop_points(bed_pts, "bed")) == 1
+
+
+def test_wall_attachment_and_counter_appliance_seating() -> None:
+    walls_cfg = [
+        {"id": "Wall_North", "start_xz": [-2.0, 2.0], "end_xz": [2.0, 2.0], "thickness_m": 0.14, "openings": []}
+    ]
+    # Counter front-shell captured at z=1.55 (0.24m deep, leaving ~0.40m gap to inner face z=1.93)
+    cx, cz, w_m, d_m, attached = _attach_wall_prop_flush("counter", 0.0, 1.55, 1.40, 0.24, 180.0, walls_cfg)
+    assert attached is True
+    assert abs((cz + 0.5 * d_m) - (2.0 - 0.07 - 0.005)) <= 0.01
+
+    counter_prop = {
+        "id": "Counter_01",
+        "category": "counter",
+        "center_xyz": [round(cx, 3), 0.45, round(cz, 3)],
+        "size_whd": [round(w_m, 3), 0.90, round(d_m, 3)],
+        "yaw_deg": 180.0,
+    }
+    low_cab = {
+        "id": "Cabinet_01",
+        "category": "cabinet",
+        "center_xyz": [round(cx, 3), 0.38, round(cz - 0.1, 3)],
+        "size_whd": [1.20, 0.76, 0.20],
+        "yaw_deg": 180.0,
+    }
+    upper_cab = {
+        "id": "Cabinet_02",
+        "category": "cabinet",
+        "center_xyz": [round(cx, 3), 1.70, 1.80],
+        "size_whd": [0.80, 0.55, 0.30],
+        "yaw_deg": 180.0,
+        "elevation_m": 1.425,
+    }
+    sink = {
+        "id": "Sink_01",
+        "category": "sink",
+        "center_xyz": [round(cx, 3), 0.76, round(cz, 3)],
+        "size_whd": [0.50, 0.16, 0.45],
+        "yaw_deg": 180.0,
+        "elevation_m": 0.68,
+    }
+    result = _seat_counter_appliances_and_cleanup([counter_prop, low_cab, upper_cab, sink])
+    ids = {p["id"] for p in result}
+    assert "Cabinet_01" not in ids  # Redundant under-counter door box absorbed
+    assert "Cabinet_02" in ids      # Upper wall cupboard preserved
+    seated_sink = next(p for p in result if p["id"] == "Sink_01")
+    assert seated_sink["elevation_m"] >= 0.88  # Raised flush onto 0.90m counter top
+
+
+def test_multiframe_consensus_filters_single_frame_noise() -> None:
+    rng = np.random.default_rng(1)
+    pts_a = rng.uniform([-0.4, 0.0, 1.0], [0.4, 0.9, 1.6], size=(240, 3))
+    pts_b = rng.uniform([0.8, 0.0, 1.0], [1.4, 0.9, 1.6], size=(240, 3))
+    lifted = [
+        # Single-frame weak hallucination (score 0.45 in frame 1 only -> dropped when total_keyframes=16)
+        LiftedDetection("frame_001.jpg", 1, 0, "chair", "chair", 0.45, (0, 0, 10, 10), (480, 640), pts_a, pts_a),
+        # Multi-frame corroborated stove (frames 2 & 3, score 0.54 -> kept)
+        LiftedDetection("frame_002.jpg", 2, 0, "stove", "stove", 0.54, (0, 0, 10, 10), (480, 640), pts_b, pts_b),
+        LiftedDetection("frame_003.jpg", 3, 0, "stove", "stove", 0.52, (0, 0, 10, 10), (480, 640), pts_b, pts_b),
+    ]
+    cams = np.zeros((16, 3), dtype=np.float64)
+    props = _extract_props(lifted, cams, None, None, ceiling_height_m=2.5, total_keyframes=16)
+    cats = [p["category"] for p in props]
+    assert "stove" in cats
+    assert "chair" not in cats
+
+
+def test_calibration_ignores_short_cabinet_doors_and_cross_opening_overlap() -> None:
+    rng = np.random.default_rng(3)
+    # Ceiling is at 0.90 raw units, camera at y=0.52 raw units; under-counter cabinet "door" is only y=0.05..0.28
+    ceil_pts = rng.uniform([-1.0, 0.88, -1.0], [1.0, 0.92, 1.0], size=(200, 3))
+    short_door_pts = rng.uniform([0.2, 0.05, 0.5], [0.5, 0.28, 0.55], size=(500, 3))
+    lifted = [
+        LiftedDetection("frame_000.jpg", 0, 0, "ceiling", "ceiling", 0.80, (0, 0, 640, 100), (480, 640), ceil_pts, ceil_pts),
+        LiftedDetection("frame_001.jpg", 1, 1, "door", "door", 0.42, (200, 260, 280, 420), (480, 640), short_door_pts, short_door_pts),
+    ]
+    wp = np.ones((2, 64, 64, 3), dtype=np.float32)
+    cam = np.array([[0.0, 0.52, 0.0], [0.0, 0.52, 0.1]], dtype=np.float64)
+    scale, _, src = calibrate_metric_scale(lifted, wp, None, cam, np.eye(3), 0.0, "crop")
+    # Must fall back to ceiling_height instead of dividing 2.05 / 0.28 = 7.3 m/unit!
+    assert src.startswith("ceiling_height_")
+    assert scale < 3.5
+
+    merged = _merge_1d_openings([
+        {"type": "door", "id": "Door_01", "offset_m": 0.5, "width_m": 0.9, "sill_m": 0.0, "height_m": 2.0},
+        {"type": "window", "id": "Window_01", "offset_m": 0.6, "width_m": 0.7, "sill_m": 1.0, "height_m": 0.8},
+    ])
+    assert len(merged) == 1 and merged[0]["id"] == "Door_01"
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from src.room_builder import build_scene_from_manifest, export_manifest_to_glb
+from src.room_builder import build_scene_from_manifest, export_manifest_to_glb, validate_manifest
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -90,3 +90,29 @@ def test_preflight_check_and_keyframes(tmp_path: Path) -> None:
     saved = extract_sharp_keyframes(video_path, kf_dir, num_keyframes=6, max_side=256)
     assert len(saved) == 6
     assert all(p.is_file() for p in saved)
+
+    from src.preflight_check import _frame_visual_richness
+
+    blank_close = np.full((240, 320, 3), 120, dtype=np.uint8)
+    cv2.line(blank_close, (150, 0), (150, 240), (180, 180, 180), 2)
+    rich_scene = np.full((240, 320, 3), 100, dtype=np.uint8)
+    for y in range(20, 220, 50):
+        for x in range(20, 300, 60):
+            cv2.rectangle(rich_scene, (x, y), (x + 35, y + 30), (220, 220, 220), 2)
+    assert _frame_visual_richness(rich_scene) > _frame_visual_richness(blank_close) * 3.0
+
+
+def test_validate_manifest_rejects_broken_geometry() -> None:
+    import pytest
+
+    with SAMPLE_MANIFEST.open("r", encoding="utf-8") as f:
+        bad = json.load(f)
+    bad["walls"][0]["openings"][0]["offset_m"] = 99.0  # Extends beyond wall length
+    with pytest.raises(ValueError, match="out-of-bounds"):
+        validate_manifest(bad)
+
+    with SAMPLE_MANIFEST.open("r", encoding="utf-8") as f:
+        dup = json.load(f)
+    dup["props"][1]["id"] = dup["props"][0]["id"]
+    with pytest.raises(ValueError, match="Duplicate"):
+        validate_manifest(dup)

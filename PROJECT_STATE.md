@@ -33,21 +33,19 @@
   - `docs/walk2world_deep_engineering_playbook.md`
   - `docs/Walk2World_Project_Proposal.pdf`
 - **Local Starter Repo (`C:\Users\KRISH\.gemini\antigravity\scratch\Walk2World`):**
-  - `src/preflight_check.py`, `src/scene_reconstructor.py`, `src/room_builder.py`, `schemas/sample_manifest.json`, `viewer/index.html`, `tests/test_room_builder.py`, `tests/test_scene_reconstructor.py` (`pytest` passes 9/9).
+  - `src/preflight_check.py`, `src/scene_reconstructor.py`, `src/room_builder.py`, `schemas/sample_manifest.json`, `viewer/index.html`, `tests/test_room_builder.py`, `tests/test_scene_reconstructor.py` (`pytest` passes 13/13).
   - Local PC hardware note: `NVIDIA GeForce RTX 5050 Laptop GPU` (`8,151 MiB` VRAM) currently runs `torch 2.12.0+cpu`; AI inference currently runs on Colab T4 (`notebooks/Walk2World_Phase0.ipynb`).
-- **Phase 0 End-to-End Smoke Test (Verified Completed on Colab T4):**
-  - Uploaded room walkthrough video passed pre-flight + keyframe extraction.
-  - `VGGT-1B-Commercial` generated `pointcloud.ply` and `vggt_out.npz` in `Walk2World/outputs/phase0/`.
-  - `Grounding DINO + SAM 2.1` segmented 8 keyframes (`floor`, `wall`, `ceiling`, `door`, `window`, `bed`, `chair`, `desk`, `cabinet`, `tv`) into `detections.json`, `masks.npz`, and `masks_preview/`.
-- **Milestone 1: Greybox Scene Reconstruction + Kitchen Test (`room_02.mp4`) (In Progress — Geometry Refinement):**
-  - Built `src/scene_reconstructor.py` + Colab Stage 3 cell in `notebooks/Walk2World_Phase0.ipynb` (with `VIDEO_NAME = None` newest-video selection, per-video `outputs/<video_stem>`, `PREPROCESS_MODE="pad"`, and expanded 16-frame kitchen prompt).
-  - Verified `room_01` (`outputs/phase0/`: `scale 3.6588`, `4` walls, `Door_01` + `Window_01`, `Bed_01`, `Cabinet_01`, `Chair_01`, `Desk_01`, `Tv_01`) and live **Room Size (Meters)** controls + clean grid (`y = -0.085`) in `viewer/index.html`.
-  - Ran `room_02.mp4` (portrait `478x850`, kitchen) on Colab T4 (`outputs/room_02/`), downloaded outputs locally, and added kitchen fixes: compound normalization (`desk counter`/`bed chair`), prop ceiling clamp (`<= ceiling_height_m - 0.04`), weak secondary fixture suppression (`Sink_02`/`Sink_03`), `0.48m` min `refrigerator` footprint, cropped-door height check, cabinet-glass false-window suppression (`5` -> `3` openings: `Door_01`, `Window_01`, `Window_02`), and hollow L-shaped counter decomposition (`_decompose_hollow_prop_points` -> wall-hugging arms + open floor).
+- **Phase 0 End-to-End Smoke Test (Completed & Verified):**
+  - Fast sequential `cap.grab()`/`cap.read()` keyframe sampling with spatial-richness & Frame-0 anchor selection (`src/preflight_check.py`, `1.21 s` for 16 keyframes on `room_02.mp4`).
+  - `VGGT-1B-Commercial` (`mode="pad"`), focused 3-group `Grounding DINO` + 2D NMS, and `SAM 2.1` segmented `room_01` (`outputs/phase0/`) and kitchen `room_02` (`outputs/room_02/`).
+- **Milestone 1: Greybox Scene Reconstruction + Kitchen Refinement (Completed & Verified):**
+  - Built `src/scene_reconstructor.py` + Stage 3 Colab integration + schema validator `validate_manifest` in `src/room_builder.py`.
+  - Accuracy & polish completed: interior SAM mask erosion + per-mask VGGT confidence gating, multi-frame consensus (`total_keyframes >= 12`), short-cabinet-door & sliver calibration guards, L-shaped hollow counter decomposition (`_decompose_hollow_prop_points`), wall-attached slabs & cupboards (`_attach_wall_prop_flush` ~5 mm flush), elevated upper wall cupboards (`Cabinet_01`), counter-seated `Sink_01`/`Stove_01`, and cross-type opening cleanup.
+  - Polished `viewer/index.html` with CAD edges, soft shadows, floating 3D object labels, camera presets (`3/4 View`, `Top Plan`, `Inside`), WebGL disposal, and live Room Size controls.
+  - Verified both `room_01` (`4` walls, `3` openings, `5` props, `scale 3.6588`) and `room_02` kitchen (`6` walls, `4` openings, `10` props, `5.19m × 4.31m`, `scale 3.9987`), plus `sample_bedroom_01.glb` (`13/13` pytest, `0` browser console errors).
 
-## 5. Immediate Next Step (Resume Tomorrow)
-1. **Finish `room_02` (Kitchen) accuracy tuning** before Milestone 2:
-   - Clarify with user what specifically needs adjustment in `room_02`: trimming the outside hallway L-alcove where `frame_000` started into a closed rectangular kitchen, checking true room dimensions vs `5.19m × 4.31m` (`scale 3.9987`), and snapping wall-adjacent counters flush against `Wall_05` (`~0.4–0.5m` gap).
-2. **Then proceed to Milestone 2 — Dual Visual Modes (Realistic PBR + Stylized CC0)** on top of `scene_manifest.json` + `src/room_builder.py`:
+## 5. Immediate Next Step (Resume Tomorrow): Milestone 2
+Add Dual Visual Modes (**Realistic PBR** + **Stylized CC0**) on top of verified `scene_manifest.json` + `src/room_builder.py`:
 1. **Realistic Mode:** Extract and de-light wall/floor texture patches (`OpenCV`) + generate top 3–5 hero prop `.glb` meshes via `TripoSR` (MIT, using `SAM 2` masks directly + `skimage.measure.marching_cubes` fallback).
 2. **Stylized Mode:** Map detected prop categories to pre-normalized CC0 `Kenney` / `Quaternius` furniture assets + `Poly Haven` CC0 materials with metric UV tiling (`1 UV unit = 1 meter`).
 3. **Viewer Toggle:** Add a 1-click **Realistic vs. Stylized** switcher in `viewer/index.html`.

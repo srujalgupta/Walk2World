@@ -42,6 +42,58 @@ def _frame_metrics(frame_bgr: np.ndarray) -> tuple[float, float]:
     return brightness, sharpness
 
 
+def _frame_visual_richness(frame_bgr: np.ndarray) -> float:
+    """Score (sharpness * spatial_detail_spread) to avoid blank-wall/close-up door frames."""
+    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    h, w = gray.shape
+    # Check across a 3x3 spatial grid that edges/contrast appear across multiple regions (not flat close-up)
+    active_cells = 0
+    for r in range(3):
+        for c in range(3):
+            patch = gray[r * h // 3:(r + 1) * h // 3, c * w // 3:(c + 1) * w // 3]
+            if patch.size > 0 and float(np.std(patch)) >= 14.0:
+                active_cells += 1
+    spread_weight = 0.25 + 0.75 * (active_cells / 9.0)
+    return sharpness * spread_weight
+
+
+def _read_sampled_frames(cap: cv2.VideoCapture, sorted_indices: list[int]) -> dict[int, np.ndarray]:
+    """Decode sampled frame indices in order using fast sequential grab/retrieve when practical."""
+    frames: dict[int, np.ndarray] = {}
+    if not sorted_indices:
+        return frames
+    unique_sorted = sorted(set(int(i) for i in sorted_indices if int(i) >= 0))
+    if not unique_sorted:
+        return frames
+
+    max_idx = unique_sorted[-1]
+    if max_idx <= 4500:
+        targets = set(unique_sorted)
+        pos = 0
+        while pos <= max_idx:
+            if pos in targets:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                if frame is not None:
+                    frames[pos] = frame
+            elif not cap.grab():
+                break
+            pos += 1
+        if len(frames) == len(unique_sorted):
+            return frames
+
+    for idx in unique_sorted:
+        if idx in frames:
+            continue
+        cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            frames[idx] = frame
+    return frames
+
+
 def check_video_quality(
     video_path: str | Path,
     sample_count: int = 24,
@@ -70,11 +122,10 @@ def check_video_quality(
         indices = np.linspace(0, max(total_frames - 1, 0), min(sample_count, max(total_frames, 1)), dtype=int)
         brightness_vals: list[float] = []
         sharpness_vals: list[float] = []
-
+        sampled = _read_sampled_frames(cap, [int(i) for i in indices])
         for idx in indices:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
-            ok, frame = cap.read()
-            if not ok or frame is None:
+            frame = sampled.get(int(idx))
+            if frame is None:
                 continue
             b, s = _frame_metrics(frame)
             brightness_vals.append(b)
@@ -173,31 +224,46 @@ def extract_sharp_keyframes(
 
         actual_bins = min(num_keyframes, total_frames)
         bin_edges = np.linspace(0, total_frames, actual_bins + 1, dtype=int)
-
+        bin_probes: list[np.ndarray] = []
+        all_probes: list[int] = []
         for bin_idx in range(actual_bins):
             start_f = int(bin_edges[bin_idx])
             end_f = max(start_f + 1, int(bin_edges[bin_idx + 1]))
-            probe_indices = np.unique(
+            probes = np.unique(
                 np.linspace(start_f, end_f - 1, min(candidates_per_bin, end_f - start_f), dtype=int)
             )
+            bin_probes.append(probes)
+            all_probes.extend(int(i) for i in probes)
 
+        sampled_frames = _read_sampled_frames(cap, all_probes)
+        selected: list[tuple[np.ndarray, float]] = []
+        for probe_indices in bin_probes:
             best_frame = None
             best_score = -1.0
             for f_idx in probe_indices:
-                cap.set(cv2.CAP_PROP_POS_FRAMES, int(f_idx))
-                ok, frame = cap.read()
-                if not ok or frame is None:
+                frame = sampled_frames.get(int(f_idx))
+                if frame is None:
                     continue
-                _, sharpness = _frame_metrics(frame)
-                if sharpness > best_score:
-                    best_score = sharpness
+                richness = _frame_visual_richness(frame)
+                if richness > best_score:
+                    best_score = richness
                     best_frame = frame
 
             if best_frame is not None:
-                resized = _resize_max_side(best_frame, max_side)
-                out_file = out_dir / f"frame_{bin_idx:03d}.jpg"
-                cv2.imwrite(str(out_file), resized, [cv2.IMWRITE_JPEG_QUALITY, 95])
-                saved_paths.append(out_file)
+                selected.append((best_frame, best_score))
+
+        # Promote richest early anchor frame (avoid starting VGGT on a flat/blank close-up door)
+        if len(selected) >= 3:
+            early_scores = [s for _, s in selected[:3]]
+            best_early = int(np.argmax(early_scores))
+            if best_early != 0 and early_scores[0] < 0.72 * early_scores[best_early]:
+                selected[0], selected[best_early] = selected[best_early], selected[0]
+
+        for bin_idx, (frame, _) in enumerate(selected):
+            resized = _resize_max_side(frame, max_side)
+            out_file = out_dir / f"frame_{bin_idx:03d}.jpg"
+            cv2.imwrite(str(out_file), resized, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            saved_paths.append(out_file)
     finally:
         cap.release()
 
