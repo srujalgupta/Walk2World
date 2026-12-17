@@ -10,6 +10,7 @@ import numpy as np
 import trimesh
 
 from src.scene_reconstructor import (
+    _decompose_hollow_prop_points,
     apply_target_room_dimensions,
     filter_frame_detections,
     infer_vggt_preprocess_mode,
@@ -35,6 +36,10 @@ def test_normalize_label_compounds_and_aliases() -> None:
     assert normalize_label("door refrigerator") == "refrigerator"
     assert normalize_label("kitchen sink") == "sink"
     assert normalize_label("microwave") == "microwave"
+    assert normalize_label("desk counter") == "counter"
+    assert normalize_label("desk cabinet counter") == "counter"
+    assert normalize_label("bed chair") == "chair"
+    assert normalize_label("bed chair sofa") == "chair"
 
 
 def test_filter_frame_detections_suppresses_wall_windows_and_cabinet_doors() -> None:
@@ -408,4 +413,30 @@ def test_l_shaped_unequal_walls_reconstruction(tmp_path: Path) -> None:
 
     loaded = trimesh.load(out_glb, force="scene")
     assert {"Floor", "Wall_01", "Wall_06", "Door_01", "Sofa_01"}.issubset(set(loaded.graph.nodes_geometry))
+
+
+def test_hollow_l_shaped_counter_decomposes_into_wall_arms() -> None:
+    # Build an L-shaped counter (2.4m along North wall + 1.8m along East wall, 0.5m deep)
+    nx, nz = np.meshgrid(np.linspace(-1.2, 1.2, 24), np.linspace(1.5, 2.0, 10))
+    ex, ez = np.meshgrid(np.linspace(0.7, 1.2, 10), np.linspace(0.0, 1.5, 18))
+    xs = np.concatenate([nx.ravel(), ex.ravel()])
+    zs = np.concatenate([nz.ravel(), ez.ravel()])
+    pts = np.column_stack([xs, np.full_like(xs, 0.85), zs]).astype(np.float32)
+
+    arms = _decompose_hollow_prop_points(pts, "counter")
+    assert len(arms) == 2
+    arm_extents = sorted(
+        (
+            round(float(np.ptp(a[:, 0])), 2),
+            round(float(np.ptp(a[:, 2])), 2),
+        )
+        for a in arms
+    )
+    # Neither split arm should span the whole 2.4m x 2.0m center floor
+    assert all(min(w, d) <= 0.75 for w, d in arm_extents), f"Un-split giant box: {arm_extents}"
+
+    # Solid beds must stay whole
+    bx, bz = np.meshgrid(np.linspace(-0.8, 0.8, 20), np.linspace(-1.0, 1.0, 20))
+    bed_pts = np.column_stack([bx.ravel(), np.full(bx.size, 0.5), bz.ravel()]).astype(np.float32)
+    assert len(_decompose_hollow_prop_points(bed_pts, "bed")) == 1
 

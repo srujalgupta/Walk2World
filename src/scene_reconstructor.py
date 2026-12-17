@@ -56,6 +56,9 @@ COMPOUND_OVERRIDES: dict[str, str] = {
     "cabinet refrigerator": "refrigerator",
     "refrigerator cabinet": "refrigerator",
     "kitchen counter": "counter",
+    "desk counter": "counter",
+    "counter desk": "counter",
+    "desk cabinet counter": "counter",
     "counter cabinet": "counter",
     "cabinet counter": "counter",
     "counter table": "counter",
@@ -71,6 +74,9 @@ COMPOUND_OVERRIDES: dict[str, str] = {
     "sofa chair": "sofa",
     "couch chair": "chair",
     "chair couch": "chair",
+    "bed chair": "chair",
+    "chair bed": "chair",
+    "bed chair sofa": "chair",
     "coffee table": "table",
     "dining table": "table",
     "side table": "table",
@@ -194,6 +200,13 @@ def normalize_label(raw_label: str) -> str:
         return "wall"
     if ("cabinet" in tok_set or "wardrobe" in tok_set) and "door" in tok_set:
         return "wardrobe" if "wardrobe" in tok_set else "cabinet"
+    for appliance in ("stove", "sink", "microwave"):
+        if appliance in tok_set:
+            return appliance
+    if "counter" in tok_set and ({"desk", "table", "cabinet", "wardrobe"} & tok_set):
+        return "counter"
+    if "chair" in tok_set and "bed" in tok_set:
+        return "chair"
 
     for tok in tokens:
         if tok in PROP_LABELS:
@@ -1105,6 +1118,11 @@ def _extract_walls_floor_and_openings(
             floor_xs.extend([float(np.percentile(pts_m[:, 0], 5)), float(np.percentile(pts_m[:, 0], 95))])
             floor_zs.extend([float(np.percentile(pts_m[:, 2], 5)), float(np.percentile(pts_m[:, 2], 95))])
         if det.label in {"wall", "door", "window"} and det.score >= 0.28 and len(pts_m) >= 300:
+            if det.label == "door":
+                d_bot = float(np.percentile(pts_m[:, 1], 10))
+                d_top = float(np.percentile(pts_m[:, 1], 90))
+                if d_bot > 1.10 or d_top < 1.15 or (d_top - d_bot) < 0.55:
+                    continue
             if det.label == "wall":
                 wall_raw_pts.append(det.points_raw)
             trimmed = pts_m[pts_m[:, 1] >= 0.12]
@@ -1122,8 +1140,9 @@ def _extract_walls_floor_and_openings(
     cam_xs = cam_centers_m[:, 0] if len(cam_centers_m) else np.array([-1.5, 1.5])
     cam_zs = cam_centers_m[:, 2] if len(cam_centers_m) else np.array([-1.5, 1.5])
 
-    prop_xs = [p["center_xyz"][0] - 0.5 * p["size_whd"][0] for p in props_m] + [p["center_xyz"][0] + 0.5 * p["size_whd"][0] for p in props_m] + floor_xs
-    prop_zs = [p["center_xyz"][2] - 0.5 * p["size_whd"][2] for p in props_m] + [p["center_xyz"][2] + 0.5 * p["size_whd"][2] for p in props_m] + floor_zs
+    bound_props = [p for p in props_m if float(p.get("confidence", 0.0)) >= 0.40] or props_m
+    prop_xs = [p["center_xyz"][0] - 0.5 * p["size_whd"][0] for p in bound_props] + [p["center_xyz"][0] + 0.5 * p["size_whd"][0] for p in bound_props] + floor_xs
+    prop_zs = [p["center_xyz"][2] - 0.5 * p["size_whd"][2] for p in bound_props] + [p["center_xyz"][2] + 0.5 * p["size_whd"][2] for p in bound_props] + floor_zs
     prop_x_min = min(prop_xs) if prop_xs else float(np.min(cam_xs))
     prop_x_max = max(prop_xs) if prop_xs else float(np.max(cam_xs))
     prop_z_min = min(prop_zs) if prop_zs else float(np.min(cam_zs))
@@ -1224,7 +1243,7 @@ def _extract_walls_floor_and_openings(
         p90 = np.percentile(pts, 90, axis=0)
         med = np.median(pts, axis=0)
 
-        # Reject doors embedded inside a cabinet/wardrobe/refrigerator prop
+        # Reject doors embedded inside a cabinet/wardrobe/refrigerator prop, and cabinet-glass false windows
         if det.label == "door":
             in_storage = any(
                 p["category"] in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"}
@@ -1233,6 +1252,18 @@ def _extract_walls_floor_and_openings(
                 for p in props_m
             )
             if in_storage:
+                continue
+        elif det.label == "window":
+            in_cabinet_glass = any(
+                p["category"] in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"}
+                and abs(med[0] - p["center_xyz"][0]) <= 0.5 * p["size_whd"][0] + 0.18
+                and abs(med[2] - p["center_xyz"][2]) <= 0.5 * p["size_whd"][2] + 0.18
+                and float(p10[1]) >= float(p.get("elevation_m", 0.0)) - 0.15
+                and float(p90[1]) <= float(p.get("elevation_m", 0.0)) + float(p["size_whd"][1]) + 0.22
+                and (det.score < 0.58 or float(p10[1]) >= 1.45)
+                for p in props_m
+            )
+            if in_cabinet_glass:
                 continue
 
         merged = False
@@ -1295,7 +1326,7 @@ def _extract_walls_floor_and_openings(
         raw_w = s1 - s0
 
         if cl["type"] == "door":
-            if raw_w < 0.45:
+            if raw_w < 0.45 or float(p90[1] - p10[1]) < 0.55 or float(p10[1]) > 1.10 or float(p90[1]) < 1.15:
                 continue
             width_m = min(max(raw_w, 0.75), min(1.30, wlen - 0.24))
             center_s = 0.5 * (s0 + s1)
@@ -1445,11 +1476,74 @@ def _merge_cluster_into(target: dict[str, Any], src: dict[str, Any]) -> None:
     target["max"] = np.percentile(all_p, 95, axis=0)
 
 
+def _max_true_rect(grid: np.ndarray) -> tuple[int, int, int, int, int]:
+    """Return (area, z0, x0, z1, x1) of the largest True rectangle inside a 2D bool grid."""
+    nz_g, nx_g = grid.shape
+    heights = np.zeros(nx_g, dtype=int)
+    best = (0, 0, 0, 0, 0)
+    for r in range(nz_g):
+        heights = np.where(grid[r], heights + 1, 0)
+        stack: list[tuple[int, int]] = []
+        for c in range(nx_g + 1):
+            h = int(heights[c]) if c < nx_g else 0
+            start = c
+            while stack and stack[-1][1] > h:
+                idx_s, hs = stack.pop()
+                area = hs * (c - idx_s)
+                if area > best[0]:
+                    best = (area, r - hs + 1, idx_s, r + 1, c)
+                start = idx_s
+            stack.append((start, h))
+    return best
+
+
+def _decompose_hollow_prop_points(all_p: np.ndarray, cat: str) -> list[np.ndarray]:
+    """Split concave L/U-shaped counters/cabinets into wall-hugging rectangular runs."""
+    if cat not in {"counter", "cabinet", "wardrobe", "bookshelf", "desk", "sofa"} or len(all_p) < 120:
+        return [all_p]
+    p5 = np.percentile(all_p[:, [0, 2]], 5, axis=0)
+    p95 = np.percentile(all_p[:, [0, 2]], 95, axis=0)
+    span_x = float(p95[0] - p5[0])
+    span_z = float(p95[1] - p5[1])
+    if span_x < 1.15 or span_z < 1.15:
+        return [all_p]
+
+    res = 0.22
+    nx = max(2, int(math.ceil(span_x / res)))
+    nz = max(2, int(math.ceil(span_z / res)))
+    occ = np.zeros((nz, nx), dtype=bool)
+    ixs = np.clip(((all_p[:, 0] - p5[0]) / res).astype(int), 0, nx - 1)
+    izs = np.clip(((all_p[:, 2] - p5[1]) / res).astype(int), 0, nz - 1)
+    occ[izs, ixs] = True
+    if float(occ.mean()) >= 0.64:
+        return [all_p]
+
+    arms: list[np.ndarray] = []
+    work = occ.copy()
+    for _ in range(4):
+        area, z0, x0, z1, x1 = _max_true_rect(work)
+        if area < 6:
+            break
+        work[z0:z1, x0:x1] = False
+        rx0, rx1 = p5[0] + x0 * res, p5[0] + x1 * res
+        rz0, rz1 = p5[1] + z0 * res, p5[1] + z1 * res
+        if max(rx1 - rx0, rz1 - rz0) < 0.65:
+            continue
+        sel = (
+            (all_p[:, 0] >= rx0 - 0.06) & (all_p[:, 0] <= rx1 + 0.06)
+            & (all_p[:, 2] >= rz0 - 0.06) & (all_p[:, 2] <= rz1 + 0.06)
+        )
+        if int(sel.sum()) >= 80:
+            arms.append(all_p[sel])
+    return arms if len(arms) >= 2 else [all_p]
+
+
 def _extract_props(
     lifted_detections: list[LiftedDetection],
     cam_centers_m: np.ndarray,
     color_tree: cKDTree | None,
     tree_colors: np.ndarray | None,
+    ceiling_height_m: float = 2.65,
 ) -> list[dict[str, Any]]:
     """Cluster, deduplicate, and package prop bounding volumes from lifted prop masks."""
     obs: list[dict[str, Any]] = []
@@ -1530,45 +1624,68 @@ def _extract_props(
                 continue
         filtered_clusters.append(cl)
 
+    # Drop weak low-confidence secondary fixture outliers when a high-confidence detection of that fixture exists
+    best_fixture_score: dict[str, float] = {}
+    for cl in filtered_clusters:
+        cat = cl["category"]
+        if cat in {"sink", "stove", "refrigerator", "bed"}:
+            best_fixture_score[cat] = max(best_fixture_score.get(cat, 0.0), float(cl["score"]))
+    filtered_clusters = [
+        cl
+        for cl in filtered_clusters
+        if not (
+            cl["category"] in best_fixture_score
+            and float(cl["score"]) < 0.40
+            and best_fixture_score[cl["category"]] >= float(cl["score"]) + 0.35
+        )
+    ]
+
     # Convert to provisional manifest prop dicts (orientation finalized once room walls are known)
     counts: dict[str, int] = {}
     props: list[dict[str, Any]] = []
+    max_prop_y = max(0.30, float(ceiling_height_m) - 0.04)
     for cl in filtered_clusters:
         cat = cl["category"]
-        all_p = np.vstack(cl["pts_list"])
-        p_min = np.percentile(all_p, 5, axis=0)
-        p_max = np.percentile(all_p, 95, axis=0)
-        dx = max(0.18, float(p_max[0] - p_min[0]))
-        dz = max(0.18, float(p_max[2] - p_min[2]))
-        y_bot = max(0.0, float(p_min[1]))
-        y_top = max(y_bot + 0.12, float(p_max[1]))
-
-        if cat in ELEVATED_PROP_LABELS and y_bot > 0.25:
-            elevation_m = y_bot
-            h_m = max(0.12, y_top - y_bot)
-        else:
-            elevation_m = 0.0
-            h_m = max(0.22, y_top)
-
-        counts[cat] = counts.get(cat, 0) + 1
-        pid = f"{cat.capitalize()}_{counts[cat]:02d}"
-        cx = 0.5 * float(p_min[0] + p_max[0])
-        cz = 0.5 * float(p_min[2] + p_max[2])
+        cluster_pts = np.vstack(cl["pts_list"])
+        below_ceil = cluster_pts[cluster_pts[:, 1] <= max_prop_y]
+        if len(below_ceil) >= 20:
+            cluster_pts = below_ceil
         rgba = _sample_rgba(np.vstack(cl["raw_list"]), color_tree, tree_colors, DEFAULT_PROP_COLORS.get(cat, [150, 150, 160, 255]))
 
-        props.append({
-            "id": pid,
-            "category": cat,
-            "center_xyz": [round(cx, 3), round(elevation_m + 0.5 * h_m, 3), round(cz, 3)],
-            "size_whd": [round(dx, 3), round(h_m, 3), round(dz, 3)],
-            "yaw_deg": 0.0,
-            "elevation_m": round(elevation_m, 3),
-            "confidence": round(float(cl["score"]), 3),
-            "color_rgba": rgba,
-            "_best_cam_xz": cl["best_cam_xz"],
-            "_dx": dx,
-            "_dz": dz,
-        })
+        for arm_pts in _decompose_hollow_prop_points(cluster_pts, cat):
+            p_min = np.percentile(arm_pts, 5, axis=0)
+            p_max = np.percentile(arm_pts, 95, axis=0)
+            min_xz = {"refrigerator": 0.48, "bed": 0.65}.get(cat, 0.18)
+            dx = max(min_xz, float(p_max[0] - p_min[0]))
+            dz = max(min_xz, float(p_max[2] - p_min[2]))
+            y_bot = min(max(0.0, float(p_min[1])), max(0.0, max_prop_y - 0.12))
+            y_top = min(max_prop_y, max(y_bot + 0.12, float(p_max[1])))
+
+            if cat in ELEVATED_PROP_LABELS and y_bot > 0.25:
+                elevation_m = y_bot
+                h_m = max(0.12, y_top - y_bot)
+            else:
+                elevation_m = 0.0
+                h_m = min(max_prop_y, max(0.22, y_top))
+
+            counts[cat] = counts.get(cat, 0) + 1
+            pid = f"{cat.capitalize()}_{counts[cat]:02d}"
+            cx = 0.5 * float(p_min[0] + p_max[0])
+            cz = 0.5 * float(p_min[2] + p_max[2])
+
+            props.append({
+                "id": pid,
+                "category": cat,
+                "center_xyz": [round(cx, 3), round(elevation_m + 0.5 * h_m, 3), round(cz, 3)],
+                "size_whd": [round(dx, 3), round(h_m, 3), round(dz, 3)],
+                "yaw_deg": 0.0,
+                "elevation_m": round(elevation_m, 3),
+                "confidence": round(float(cl["score"]), 3),
+                "color_rgba": rgba,
+                "_best_cam_xz": cl["best_cam_xz"],
+                "_dx": dx,
+                "_dz": dz,
+            })
     return props
 
 
@@ -1997,7 +2114,7 @@ def reconstruct_scene(
     color_tree, tree_colors = _load_color_tree(pointcloud_ply)
 
     # Step 5: Extract props, walls, floor polygon, and openings
-    props_m = _extract_props(lifted, cam_centers_m, color_tree, tree_colors)
+    props_m = _extract_props(lifted, cam_centers_m, color_tree, tree_colors, ceiling_height_m=ceiling_height_m)
     effective_shape = "box" if (target_width_m is not None or target_length_m is not None or square_fit) and room_shape == "auto" else room_shape
     floor_cfg, walls_cfg = _extract_walls_floor_and_openings(
         lifted,
