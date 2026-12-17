@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Walk2World — 3D Room Inspector</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { margin: 0; display: flex; height: 100vh; background: #0f172a; color: #e2e8f0; overflow: hidden; }
+    #sidebar {
+      width: 310px; background: #1e293b; border-right: 1px solid #334155;
+      display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow-y: auto;
+    }
+    h1 { font-size: 18px; margin: 0; color: #fff; }
+    .sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .card {
+      background: #0f172a; border: 1px solid #334155; border-radius: 8px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; color: #a5b4fc; margin: 0; }
+    button, label.btn {
+      background: #4f46e5; color: #fff; border: none; border-radius: 6px;
+      padding: 8px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: center;
+    }
+    button:hover, label.btn:hover { background: #4338ca; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    input[type="file"] { display: none; }
+    .node-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 7px; border-radius: 5px; font-size: 12.5px; cursor: pointer;
+    }
+    .node-row:hover { background: #1e293b; }
+    .node-row.active { background: #312e81; color: #fff; }
+    .node-left { display: flex; align-items: center; gap: 7px; overflow: hidden; }
+    .node-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #viewport { flex: 1; position: relative; }
+    #hud {
+      position: absolute; top: 12px; left: 12px; background: rgba(15,23,42,0.82);
+      border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-size: 12px;
+      pointer-events: none;
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .hint { font-size: 11px; color: #94a3b8; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div>
+      <h1>Walk2World Viewer</h1>
+      <div class="sub">Inspect &amp; edit separated .GLB room hierarchy</div>
+    </div>
+
+    <div class="card">
+      <h2>Load Room (.GLB)</h2>
+      <label class="btn">
+        Open .GLB File
+        <input id="fileInput" type="file" accept=".glb,.gltf" />
+      </label>
+      <button class="secondary" id="loadSampleBtn">Load Sample Bedroom</button>
+      <div class="hint">Tip: You can also drag and drop any .glb file onto the 3D view.</div>
+    </div>
+
+    <div class="card">
+      <h2>Selected Object Controls</h2>
+      <div id="selectedLabel" class="hint">Click an object in the list or 3D scene</div>
+      <div class="btn-row">
+        <button class="secondary" id="rotLeftBtn">Rotate -15°</button>
+        <button class="secondary" id="rotRightBtn">Rotate +15°</button>
+      </div>
+      <div class="btn-row">
+        <button class="secondary" id="toggleDoorBtn">Swing Door_01</button>
+        <button class="secondary" id="toggleVisBtn">Hide / Show</button>
+      </div>
+    </div>
+
+    <div class="card" style="flex:1;">
+      <h2>Scene Hierarchy (<span id="nodeCount">0</span>)</h2>
+      <div id="nodeList"></div>
+    </div>
+  </aside>
+
+  <main id="viewport">
+    <div id="hud">Left-drag: Orbit • Right-drag: Pan • Scroll: Zoom • Click mesh to select</div>
+  </main>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+    const viewport = document.getElementById("viewport");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+
+    const camera = new THREE.PerspectiveCamera(55, viewport.clientWidth / viewport.clientHeight, 0.05, 100);
+    camera.position.set(4.8, 3.8, 5.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.9, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    dirLight.position.set(4, 8, 5);
+    scene.add(dirLight);
+    scene.add(new THREE.GridHelper(12, 24, 0x334155, 0x1e293b));
+
+    const loader = new GLTFLoader();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    let currentRoot = null;
+    let selectableNodes = [];
+    let selectedNode = null;
+    let doorOpen = false;
+
+    function refreshNodeList() {
+      const listEl = document.getElementById("nodeList");
+      listEl.innerHTML = "";
+      document.getElementById("nodeCount").textContent = selectableNodes.length;
+
+      selectableNodes.forEach((node) => {
+        const row = document.createElement("div");
+        row.className = "node-row" + (selectedNode === node ? " active" : "");
+
+        const left = document.createElement("div");
+        left.className = "node-left";
+
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = node.visible;
+        chk.onclick = (e) => { e.stopPropagation(); node.visible = chk.checked; };
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "node-name";
+        nameSpan.textContent = node.name || "(unnamed)";
+
+        left.appendChild(chk);
+        left.appendChild(nameSpan);
+        row.appendChild(left);
+        row.onclick = () => selectNode(node);
+        listEl.appendChild(row);
+      });
+    }
+
+    function selectNode(node) {
+      selectedNode = node;
+      document.getElementById("selectedLabel").textContent = node
+        ? `Selected: ${node.name} (Y rot: ${Math.round(THREE.MathUtils.radToDeg(node.rotation.y))}°)`
+        : "Click an object in the list or 3D scene";
+      refreshNodeList();
+    }
+
+    function mountGLTF(gltf) {
+      if (currentRoot) scene.remove(currentRoot);
+      currentRoot = gltf.scene;
+      scene.add(currentRoot);
+
+      selectableNodes = [];
+      currentRoot.traverse((obj) => {
+        if (obj !== currentRoot && (obj.isMesh || obj.children.some((c) => c.isMesh))) {
+          if (obj.parent === currentRoot) selectableNodes.push(obj);
+        }
+      });
+      if (selectableNodes.length === 0) {
+        currentRoot.traverse((obj) => { if (obj.isMesh) selectableNodes.push(obj); });
+      }
+      doorOpen = false;
+      selectNode(selectableNodes[0] || null);
+    }
+
+    function loadUrl(url) {
+      loader.load(url, mountGLTF, undefined, (err) => {
+        alert("Could not load sample .glb. Make sure you ran: python src/room_builder.py schemas/sample_manifest.json --out outputs/sample_bedroom_01.glb");
+        console.error(err);
+      });
+    }
+
+    document.getElementById("loadSampleBtn").onclick = () => loadUrl("../outputs/sample_bedroom_01.glb");
+
+    document.getElementById("fileInput").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      loadUrl(URL.createObjectURL(file));
+    };
+
+    viewport.ondragover = (e) => e.preventDefault();
+    viewport.ondrop = (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer.files[0];
+      if (file) loadUrl(URL.createObjectURL(file));
+    };
+
+    document.getElementById("rotLeftBtn").onclick = () => {
+      if (!selectedNode) return;
+      selectedNode.rotation.y -= THREE.MathUtils.degToRad(15);
+      selectNode(selectedNode);
+    };
+    document.getElementById("rotRightBtn").onclick = () => {
+      if (!selectedNode) return;
+      selectedNode.rotation.y += THREE.MathUtils.degToRad(15);
+      selectNode(selectedNode);
+    };
+    document.getElementById("toggleVisBtn").onclick = () => {
+      if (!selectedNode) return;
+      selectedNode.visible = !selectedNode.visible;
+      refreshNodeList();
+    };
+    document.getElementById("toggleDoorBtn").onclick = () => {
+      const door = selectableNodes.find((n) => n.name.toLowerCase().includes("door"));
+      if (!door) return;
+      doorOpen = !doorOpen;
+      door.rotation.y += THREE.MathUtils.degToRad(doorOpen ? 85 : -85);
+      selectNode(door);
+    };
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (!currentRoot) return;
+      const hits = raycaster.intersectObjects(selectableNodes, true);
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj.parent && obj.parent !== currentRoot) obj = obj.parent;
+        selectNode(obj);
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = viewport.clientWidth / viewport.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+    loadUrl("../outputs/sample_bedroom_01.glb");
+  </script>
+</body>
+</html>

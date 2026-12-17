@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0",
+  "room_id": "sample_bedroom_01",
+  "scale_meters_per_unit": 1.0,
+  "calibration_source": "manual_reference",
+  "floor": {
+    "polygon_xz": [
+      [-2.1, -1.85],
+      [2.1, -1.85],
+      [2.1, 1.85],
+      [-2.1, 1.85]
+    ],
+    "y": 0.0,
+    "thickness_m": 0.08,
+    "material_hint": "warm_wood",
+    "color_rgba": [196, 164, 132, 255]
+  },
+  "ceiling_height_m": 2.65,
+  "walls": [
+    {
+      "id": "Wall_North",
+      "start_xz": [-2.1, 1.85],
+      "end_xz": [2.1, 1.85],
+      "thickness_m": 0.14,
+      "color_rgba": [232, 229, 222, 255],
+      "openings": [
+        {
+          "type": "door",
+          "id": "Door_01",
+          "offset_m": 0.4,
+          "width_m": 0.9,
+          "sill_m": 0.0,
+          "height_m": 2.05,
+          "color_rgba": [138, 92, 58, 255]
+        }
+      ]
+    },
+    {
+      "id": "Wall_East",
+      "start_xz": [2.1, 1.85],
+      "end_xz": [2.1, -1.85],
+      "thickness_m": 0.14,
+      "color_rgba": [226, 223, 216, 255],
+      "openings": [
+        {
+          "type": "window",
+          "id": "Window_01",
+          "offset_m": 1.0,
+          "width_m": 1.4,
+          "sill_m": 0.9,
+          "height_m": 1.25
+        }
+      ]
+    },
+    {
+      "id": "Wall_South",
+      "start_xz": [2.1, -1.85],
+      "end_xz": [-2.1, -1.85],
+      "thickness_m": 0.14,
+      "color_rgba": [232, 229, 222, 255],
+      "openings": []
+    },
+    {
+      "id": "Wall_West",
+      "start_xz": [-2.1, -1.85],
+      "end_xz": [-2.1, 1.85],
+      "thickness_m": 0.14,
+      "color_rgba": [226, 223, 216, 255],
+      "openings": []
+    }
+  ],
+  "props": [
+    {
+      "id": "Bed_01",
+      "category": "bed",
+      "center_xyz": [0.95, 0.32, -0.75],
+      "size_whd": [1.5, 0.64, 2.0],
+      "yaw_deg": 0.0,
+      "confidence": 0.94,
+      "color_rgba": [92, 128, 178, 255]
+    },
+    {
+      "id": "Nightstand_01",
+      "category": "cabinet",
+      "center_xyz": [-0.08, 0.28, -1.45],
+      "size_whd": [0.48, 0.56, 0.45],
+      "yaw_deg": 0.0,
+      "confidence": 0.88,
+      "color_rgba": [145, 102, 68, 255]
+    },
+    {
+      "id": "Desk_01",
+      "category": "desk",
+      "center_xyz": [-1.25, 0.38, 0.15],
+      "size_whd": [0.75, 0.76, 1.4],
+      "yaw_deg": 90.0,
+      "confidence": 0.92,
+      "color_rgba": [168, 126, 86, 255]
+    },
+    {
+      "id": "Chair_01",
+      "category": "chair",
+      "center_xyz": [-0.62, 0.43, 0.15],
+      "size_whd": [0.55, 0.86, 0.55],
+      "yaw_deg": -90.0,
+      "confidence": 0.89,
+      "color_rgba": [64, 72, 86, 255]
+    },
+    {
+      "id": "Wardrobe_01",
+      "category": "wardrobe",
+      "center_xyz": [1.35, 0.98, 1.45],
+      "size_whd": [1.1, 1.96, 0.58],
+      "yaw_deg": 180.0,
+      "confidence": 0.91,
+      "color_rgba": [132, 98, 72, 255]
+    }
+  ]
+}

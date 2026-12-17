@@ -1,0 +1,30 @@
+# Heavy media, weights, and generated artifacts belong in Google Drive, not GitHub
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+
+# AI checkpoints & point clouds
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.onnx
+*.ply
+*.npz
+*.npy
+
+# Generated outputs & caches
+outputs/
+weights/
+keyframes/
+assets_cc0/raw/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

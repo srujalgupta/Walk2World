@@ -1,0 +1,5 @@
+trimesh>=5.0.0
+shapely>=2.0.0
+numpy>=1.26.0
+scipy>=1.11.0
+opencv-python>=4.9.0

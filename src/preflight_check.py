@@ -1,0 +1,225 @@
+"""Pre-flight video quality checker and sharpest-bin keyframe sampler."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
+
+
+def find_latest_video(video_dir: str | Path, preferred_name: str = "room_01.mp4") -> Path:
+    """Locate preferred test video or fallback to the newest supported video in folder."""
+    folder = Path(video_dir)
+    if not folder.exists():
+        raise FileNotFoundError(f"Video directory does not exist: {folder}")
+
+    preferred = folder / preferred_name
+    if preferred.is_file():
+        return preferred
+
+    candidates = [
+        p for p in folder.iterdir()
+        if p.is_file() and p.suffix.lower() in VIDEO_EXTENSIONS
+    ]
+    if not candidates:
+        raise FileNotFoundError(f"No video files ({sorted(VIDEO_EXTENSIONS)}) found in {folder}")
+
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return candidates[0]
+
+
+def _frame_metrics(frame_bgr: np.ndarray) -> tuple[float, float]:
+    """Return (mean_brightness_0_255, laplacian_sharpness_variance)."""
+    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    brightness = float(np.mean(gray))
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    return brightness, sharpness
+
+
+def check_video_quality(
+    video_path: str | Path,
+    sample_count: int = 24,
+    min_duration_s: float = 8.0,
+    max_duration_s: float = 120.0,
+    min_sharpness: float = 55.0,
+    min_brightness: float = 35.0,
+    max_brightness: float = 235.0,
+) -> dict[str, Any]:
+    """Run fast quality gate checks on a walkthrough video before GPU inference."""
+    path = Path(video_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Video file not found: {path}")
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise RuntimeError(f"OpenCV could not open video: {path}")
+
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        duration_s = (total_frames / fps) if fps > 0 else 0.0
+
+        indices = np.linspace(0, max(total_frames - 1, 0), min(sample_count, max(total_frames, 1)), dtype=int)
+        brightness_vals: list[float] = []
+        sharpness_vals: list[float] = []
+
+        for idx in indices:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            b, s = _frame_metrics(frame)
+            brightness_vals.append(b)
+            sharpness_vals.append(s)
+    finally:
+        cap.release()
+
+    if not sharpness_vals:
+        raise RuntimeError(f"No readable frames extracted from {path}")
+
+    mean_brightness = float(np.mean(brightness_vals))
+    median_sharpness = float(np.median(sharpness_vals))
+    blurry_fraction = float(np.mean([s < min_sharpness for s in sharpness_vals]))
+
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if duration_s < min_duration_s:
+        errors.append(f"Video too short ({duration_s:.1f}s < {min_duration_s:.0f}s). Walk slowly for 20-45s.")
+    elif duration_s > max_duration_s:
+        warnings.append(f"Video is long ({duration_s:.1f}s). Only sampled keyframes will be processed.")
+
+    if mean_brightness < min_brightness:
+        errors.append(f"Video is too dark (brightness {mean_brightness:.1f}/255). Turn on room lights.")
+    elif mean_brightness > max_brightness:
+        warnings.append(f"Video may be overexposed (brightness {mean_brightness:.1f}/255).")
+
+    if blurry_fraction > 0.60:
+        errors.append(
+            f"{blurry_fraction * 100:.0f}% of sampled frames are blurry "
+            f"(median sharpness {median_sharpness:.1f} < {min_sharpness:.0f}). Pan slower."
+        )
+    elif blurry_fraction > 0.30:
+        warnings.append(
+            f"{blurry_fraction * 100:.0f}% of sampled frames show motion blur "
+            f"(sharpest-bin sampling will filter them)."
+        )
+
+    if min(width, height) < 480:
+        warnings.append(f"Low resolution ({width}x{height}); 1080p recommended.")
+
+    return {
+        "video_path": str(path),
+        "passed": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings,
+        "stats": {
+            "width": width,
+            "height": height,
+            "fps": round(fps, 2),
+            "total_frames": total_frames,
+            "duration_s": round(duration_s, 2),
+            "mean_brightness": round(mean_brightness, 2),
+            "median_sharpness": round(median_sharpness, 2),
+            "blurry_fraction": round(blurry_fraction, 3),
+        },
+    }
+
+
+def _resize_max_side(frame_bgr: np.ndarray, max_side: int) -> np.ndarray:
+    h, w = frame_bgr.shape[:2]
+    largest = max(h, w)
+    if largest <= max_side:
+        return frame_bgr
+    scale = max_side / float(largest)
+    new_w = max(2, int(round(w * scale)))
+    new_h = max(2, int(round(h * scale)))
+    return cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+
+def extract_sharp_keyframes(
+    video_path: str | Path,
+    output_dir: str | Path,
+    num_keyframes: int = 16,
+    max_side: int = 1024,
+    candidates_per_bin: int = 5,
+) -> list[Path]:
+    """Sample evenly spaced temporal bins and save the sharpest frame per bin."""
+    path = Path(video_path)
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Clear stale keyframes so consecutive runs stay clean
+    for old in out_dir.glob("frame_*.jpg"):
+        old.unlink()
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise RuntimeError(f"OpenCV could not open video: {path}")
+
+    saved_paths: list[Path] = []
+    try:
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        if total_frames <= 0:
+            raise RuntimeError(f"Video reports zero frames: {path}")
+
+        actual_bins = min(num_keyframes, total_frames)
+        bin_edges = np.linspace(0, total_frames, actual_bins + 1, dtype=int)
+
+        for bin_idx in range(actual_bins):
+            start_f = int(bin_edges[bin_idx])
+            end_f = max(start_f + 1, int(bin_edges[bin_idx + 1]))
+            probe_indices = np.unique(
+                np.linspace(start_f, end_f - 1, min(candidates_per_bin, end_f - start_f), dtype=int)
+            )
+
+            best_frame = None
+            best_score = -1.0
+            for f_idx in probe_indices:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, int(f_idx))
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    continue
+                _, sharpness = _frame_metrics(frame)
+                if sharpness > best_score:
+                    best_score = sharpness
+                    best_frame = frame
+
+            if best_frame is not None:
+                resized = _resize_max_side(best_frame, max_side)
+                out_file = out_dir / f"frame_{bin_idx:03d}.jpg"
+                cv2.imwrite(str(out_file), resized, [cv2.IMWRITE_JPEG_QUALITY, 95])
+                saved_paths.append(out_file)
+    finally:
+        cap.release()
+
+    return saved_paths
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Walk2World Pre-Flight Check & Keyframe Extractor")
+    parser.add_argument("video", help="Path to input .mp4/.mov video")
+    parser.add_argument("--out", default="keyframes", help="Directory to write sampled keyframes")
+    parser.add_argument("--count", type=int, default=16, help="Number of keyframes to extract")
+    parser.add_argument("--max-side", type=int, default=1024, help="Max image dimension in pixels")
+    args = parser.parse_args()
+
+    report = check_video_quality(args.video)
+    print(json.dumps(report, indent=2))
+    if not report["passed"]:
+        raise SystemExit(1)
+
+    saved = extract_sharp_keyframes(args.video, args.out, num_keyframes=args.count, max_side=args.max_side)
+    print(f"Extracted {len(saved)} sharp keyframes to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
