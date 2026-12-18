@@ -44,8 +44,12 @@
   - Polished `viewer/index.html` with CAD edges, soft shadows, floating 3D object labels, camera presets (`3/4 View`, `Top Plan`, `Inside`), WebGL disposal, and live Room Size controls.
   - Verified both `room_01` (`4` walls, `3` openings, `5` props, `scale 3.6588`) and `room_02` kitchen (`6` walls, `4` openings, `10` props, `5.19m × 4.31m`, `scale 3.9987`), plus `sample_bedroom_01.glb` (`13/13` pytest, `0` browser console errors).
 
-## 5. Immediate Next Step (Resume Tomorrow): Milestone 2
-Add Dual Visual Modes (**Realistic PBR** + **Stylized CC0**) on top of verified `scene_manifest.json` + `src/room_builder.py`:
-1. **Realistic Mode:** Extract and de-light wall/floor texture patches (`OpenCV`) + generate top 3–5 hero prop `.glb` meshes via `TripoSR` (MIT, using `SAM 2` masks directly + `skimage.measure.marching_cubes` fallback).
-2. **Stylized Mode:** Map detected prop categories to pre-normalized CC0 `Kenney` / `Quaternius` furniture assets + `Poly Haven` CC0 materials with metric UV tiling (`1 UV unit = 1 meter`).
-3. **Viewer Toggle:** Add a 1-click **Realistic vs. Stylized** switcher in `viewer/index.html`.
+- **Milestone 2: Dual Visual Modes — Realistic PBR + Stylized CC0 (Completed & Verified):**
+  - Built `src/asset_library.py` and cached/normalized 27 CC0 Kenney Furniture Kit `.glb` prefabs (`y=0` bottom-center pivot, `+Z` forward, lit PBR materials, incl. countertop `sink_countertop`/`stove_countertop`) + 5 Poly Haven 512px CC0 PBR texture packs (`floor_wood`, `floor_tile`, `wall_plaster`, `door_wood`, `counter_stone`) + `low_poly`/`ps1_retro`/`horror` presets in `assets_cc0/`.
+  - Built `src/texture_extractor.py` for occlusion-masked wall/floor/door/prop patch extraction, LAB illumination de-lighting, 4-phase seamless tiling, glTF-compliant roughness/normal synthesis, and SAM 2 RGBA hero prop crops (`triposr_crops/`).
+  - Built `src/triposr_runner.py` (MIT TripoSR hero prop `.glb` generator with `skimage.measure.marching_cubes` fallback for `torchmcubes`) and integrated Stage 4 into `notebooks/Walk2World_Phase0.ipynb` + `src/phase2_pipeline.py`.
+  - Upgraded `src/room_builder.py` (`greybox`, `realistic`, `stylized`, metric `1 UV unit = 1 meter` UVs, modular tiled kitchen counters, hinged handles) and upgraded `viewer/index.html` with a 1-click **Realistic / Stylized / Greybox** switcher preserving camera & scale.
+  - Verified locally across `room_01`, `room_02`, and `sample_bedroom_01` (`19/19` pytest, `0` browser console/page errors in Playwright).
+
+## 5. Immediate Next Step: Milestone 3 (Unity 1-Click Importer)
+Write `unity/MapStudioImporter.cs` + `DoorInteractable.cs` using `com.unity.cloud.gltfast` (`glTFast`) to auto-attach `MeshCollider`/`BoxCollider`, pivot `Door_*` hinges, configure lighting, and spawn a playable First-Person Controller.

@@ -1,0 +1,389 @@
+{
+  "schema_version": "1.0",
+  "license": "CC0-1.0",
+  "coordinate_frame": {
+    "up": "+Y",
+    "forward": "+Z",
+    "pivot": "bottom_center"
+  },
+  "props": {
+    "kenney/bed_double": {
+      "path": "props/bed_double.glb",
+      "category": "bed",
+      "source": "Kenney Furniture Kit (bedDouble.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.956,
+        0.375,
+        1.125
+      ],
+      "triangles": 264
+    },
+    "kenney/bed_single": {
+      "path": "props/bed_single.glb",
+      "category": "bed",
+      "source": "Kenney Furniture Kit (bedSingle.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.571,
+        0.375,
+        1.125
+      ],
+      "triangles": 214
+    },
+    "kenney/chair_wooden": {
+      "path": "props/chair_wooden.glb",
+      "category": "chair",
+      "source": "Kenney Furniture Kit (chair.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.2,
+        0.47,
+        0.2
+      ],
+      "triangles": 170
+    },
+    "kenney/chair_office": {
+      "path": "props/chair_office.glb",
+      "category": "chair",
+      "source": "Kenney Furniture Kit (chairDesk.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.33495,
+        0.6076,
+        0.3143
+      ],
+      "triangles": 588
+    },
+    "kenney/sofa_3seat": {
+      "path": "props/sofa_3seat.glb",
+      "category": "sofa",
+      "source": "Kenney Furniture Kit (loungeSofa.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.98,
+        0.46,
+        0.41
+      ],
+      "triangles": 128
+    },
+    "kenney/sofa_armchair": {
+      "path": "props/sofa_armchair.glb",
+      "category": "sofa",
+      "source": "Kenney Furniture Kit (loungeChair.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.49,
+        0.46,
+        0.41
+      ],
+      "triangles": 128
+    },
+    "kenney/desk_modern": {
+      "path": "props/desk_modern.glb",
+      "category": "desk",
+      "source": "Kenney Furniture Kit (desk.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.73448,
+        0.38441,
+        0.3923
+      ],
+      "triangles": 198
+    },
+    "kenney/table_dining": {
+      "path": "props/table_dining.glb",
+      "category": "table",
+      "source": "Kenney Furniture Kit (table.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.84149,
+        0.32673,
+        0.44737
+      ],
+      "triangles": 120
+    },
+    "kenney/table_coffee": {
+      "path": "props/table_coffee.glb",
+      "category": "table",
+      "source": "Kenney Furniture Kit (tableCoffee.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.661,
+        0.23,
+        0.4
+      ],
+      "triangles": 124
+    },
+    "kenney/cabinet_floor": {
+      "path": "props/cabinet_floor.glb",
+      "category": "cabinet",
+      "source": "Kenney Furniture Kit (kitchenCabinet.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.45,
+        0.45
+      ],
+      "triangles": 114
+    },
+    "kenney/cabinet_drawer": {
+      "path": "props/cabinet_drawer.glb",
+      "category": "cabinet",
+      "source": "Kenney Furniture Kit (kitchenCabinetDrawer.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.45,
+        0.45
+      ],
+      "triangles": 174
+    },
+    "kenney/cabinet_upper": {
+      "path": "props/cabinet_upper.glb",
+      "category": "cabinet",
+      "source": "Kenney Furniture Kit (kitchenCabinetUpper.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.39,
+        0.22
+      ],
+      "triangles": 80
+    },
+    "kenney/cabinet_tv": {
+      "path": "props/cabinet_tv.glb",
+      "category": "cabinet",
+      "source": "Kenney Furniture Kit (cabinetTelevision.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.8,
+        0.31,
+        0.25
+      ],
+      "triangles": 154
+    },
+    "kenney/wardrobe": {
+      "path": "props/wardrobe.glb",
+      "category": "wardrobe",
+      "source": "Kenney Furniture Kit (bookcaseClosedDoors.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.4,
+        0.85,
+        0.25
+      ],
+      "triangles": 296
+    },
+    "kenney/bookshelf": {
+      "path": "props/bookshelf.glb",
+      "category": "bookshelf",
+      "source": "Kenney Furniture Kit (bookcaseOpen.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.4,
+        0.88,
+        0.25
+      ],
+      "triangles": 320
+    },
+    "kenney/counter_module": {
+      "path": "props/counter_module.glb",
+      "category": "counter",
+      "source": "Kenney Furniture Kit (kitchenCabinet.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.45,
+        0.45
+      ],
+      "triangles": 114
+    },
+    "kenney/refrigerator": {
+      "path": "props/refrigerator.glb",
+      "category": "refrigerator",
+      "source": "Kenney Furniture Kit (kitchenFridgeLarge.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.52,
+        0.92,
+        0.40555
+      ],
+      "triangles": 436
+    },
+    "kenney/stove_full": {
+      "path": "props/stove_full.glb",
+      "category": "stove",
+      "source": "Kenney Furniture Kit (kitchenStove.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.45,
+        0.45
+      ],
+      "triangles": 830
+    },
+    "kenney/stove_countertop": {
+      "path": "props/stove_countertop.glb",
+      "category": "stove",
+      "source": "Kenney Furniture Kit (kitchenStove.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.06,
+        0.45
+      ],
+      "triangles": 692
+    },
+    "kenney/sink_full": {
+      "path": "props/sink_full.glb",
+      "category": "sink",
+      "source": "Kenney Furniture Kit (kitchenSink.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.49,
+        0.45
+      ],
+      "triangles": 318
+    },
+    "kenney/sink_countertop": {
+      "path": "props/sink_countertop.glb",
+      "category": "sink",
+      "source": "Kenney Furniture Kit (kitchenSink.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.43,
+        0.17,
+        0.45
+      ],
+      "triangles": 222
+    },
+    "kenney/microwave": {
+      "path": "props/microwave.glb",
+      "category": "microwave",
+      "source": "Kenney Furniture Kit (kitchenMicrowave.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.29,
+        0.18,
+        0.23
+      ],
+      "triangles": 152
+    },
+    "kenney/appliance": {
+      "path": "props/appliance.glb",
+      "category": "appliance",
+      "source": "Kenney Furniture Kit (washer.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.39,
+        0.47,
+        0.39
+      ],
+      "triangles": 720
+    },
+    "kenney/tv_flatscreen": {
+      "path": "props/tv_flatscreen.glb",
+      "category": "tv",
+      "source": "Kenney Furniture Kit (televisionModern.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.6848,
+        0.45475,
+        0.1284
+      ],
+      "triangles": 72
+    },
+    "kenney/laptop": {
+      "path": "props/laptop.glb",
+      "category": "tv",
+      "source": "Kenney Furniture Kit (laptop.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.264,
+        0.16181,
+        0.24007
+      ],
+      "triangles": 68
+    },
+    "kenney/lamp_floor": {
+      "path": "props/lamp_floor.glb",
+      "category": "lamp",
+      "source": "Kenney Furniture Kit (lampRoundFloor.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.15204,
+        0.86,
+        0.17556
+      ],
+      "triangles": 76
+    },
+    "kenney/lamp_table": {
+      "path": "props/lamp_table.glb",
+      "category": "lamp",
+      "source": "Kenney Furniture Kit (lampRoundTable.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        0.15204,
+        0.31425,
+        0.17556
+      ],
+      "triangles": 76
+    },
+    "kenney/rug_rect": {
+      "path": "props/rug_rect.glb",
+      "category": "rug",
+      "source": "Kenney Furniture Kit (rugRectangle.glb)",
+      "license": "CC0-1.0",
+      "native_size_whd": [
+        1.57,
+        0.01,
+        0.92
+      ],
+      "triangles": 28
+    }
+  },
+  "materials": {
+    "floor_wood": {
+      "slug": "oak_wood_planks",
+      "kind": "wood",
+      "license": "CC0-1.0",
+      "diffuse": "materials/floor_wood/diffuse.jpg",
+      "roughness": "materials/floor_wood/roughness.jpg",
+      "normal": "materials/floor_wood/normal.jpg"
+    },
+    "floor_tile": {
+      "slug": "floor_tiles_04",
+      "kind": "tile",
+      "license": "CC0-1.0",
+      "diffuse": "materials/floor_tile/diffuse.jpg",
+      "roughness": "materials/floor_tile/roughness.jpg",
+      "normal": "materials/floor_tile/normal.jpg"
+    },
+    "wall_plaster": {
+      "slug": "painted_plaster_wall",
+      "kind": "plaster",
+      "license": "CC0-1.0",
+      "diffuse": "materials/wall_plaster/diffuse.jpg",
+      "roughness": "materials/wall_plaster/roughness.jpg",
+      "normal": "materials/wall_plaster/normal.jpg"
+    },
+    "door_wood": {
+      "slug": "fine_grained_wood",
+      "kind": "wood",
+      "license": "CC0-1.0",
+      "diffuse": "materials/door_wood/diffuse.jpg",
+      "roughness": "materials/door_wood/roughness.jpg",
+      "normal": "materials/door_wood/normal.jpg"
+    },
+    "counter_stone": {
+      "slug": "marble_01",
+      "kind": "stone",
+      "license": "CC0-1.0",
+      "diffuse": "materials/counter_stone/diffuse.jpg",
+      "roughness": "materials/counter_stone/roughness.jpg",
+      "normal": "materials/counter_stone/normal.jpg"
+    }
+  }
+}

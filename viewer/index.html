@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Walk2World — 3D Room Inspector</title>
+  <title>Walk2World — 3D Room Studio</title>
   <style>
     * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
     body { margin: 0; display: flex; height: 100vh; background: #0f172a; color: #e2e8f0; overflow: hidden; }
     #sidebar {
-      width: 310px; background: #1e293b; border-right: 1px solid #334155;
+      width: 320px; background: #1e293b; border-right: 1px solid #334155;
       display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow-y: auto;
     }
     h1 { font-size: 18px; margin: 0; color: #fff; }
@@ -21,10 +21,13 @@
     button, label.btn {
       background: #4f46e5; color: #fff; border: none; border-radius: 6px;
       padding: 8px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: center;
+      transition: background 0.12s ease;
     }
     button:hover, label.btn:hover { background: #4338ca; }
     button.secondary { background: #334155; }
     button.secondary:hover { background: #475569; }
+    button.active-toggle, button.active-mode { background: #4f46e5; color: #fff; box-shadow: inset 0 0 0 1px #818cf8; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     input[type="file"] { display: none; }
     .node-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -36,19 +39,30 @@
     .node-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #viewport { flex: 1; position: relative; }
     #hud {
-      position: absolute; top: 12px; left: 12px; background: rgba(15,23,42,0.82);
+      position: absolute; top: 12px; left: 12px; background: rgba(15,23,42,0.85);
       border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-size: 12px;
       pointer-events: none;
     }
+    #modeBadge {
+      position: absolute; top: 12px; right: 12px; background: rgba(79,70,229,0.9);
+      border: 1px solid #a5b4fc; border-radius: 999px; padding: 5px 12px; font-size: 11.5px;
+      font-weight: 700; color: #fff; pointer-events: none; letter-spacing: 0.4px;
+    }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
     .dim-input {
       width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569;
       border-radius: 5px; padding: 6px 8px; font-size: 12px;
     }
     .dim-label { font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 3px; }
+    #diagramOverlay {
+      display: none; position: absolute; inset: 16px; background: rgba(15, 23, 42, 0.96);
+      border: 1px solid #475569; border-radius: 12px; padding: 14px; z-index: 20;
+      flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    }
+    #diagramOverlay.open { display: flex; }
+    #diagramImg { max-width: 100%; max-height: calc(100% - 44px); border-radius: 8px; border: 1px solid #334155; }
     .hint { font-size: 11px; color: #94a3b8; line-height: 1.4; }
-    .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-    button.active-toggle { background: #4f46e5; color: #fff; }
     .node-tag { font-size: 10.5px; color: #94a3b8; margin-left: 6px; flex-shrink: 0; }
     #labelsLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .label-pill {
@@ -67,22 +81,32 @@
 <body>
   <aside id="sidebar">
     <div>
-      <h1>Walk2World Viewer</h1>
-      <div class="sub">Inspect &amp; edit separated .GLB room hierarchy</div>
+      <h1>Walk2World Studio</h1>
+      <div class="sub">Realistic PBR • Stylized CC0 • Greybox Inspector</div>
+    </div>
+
+    <div class="card">
+      <h2>Visual Mode</h2>
+      <div class="btn-row-3">
+        <button class="secondary" id="modeRealisticBtn">Realistic</button>
+        <button class="secondary" id="modeStylizedBtn">Stylized</button>
+        <button class="secondary active-mode" id="modeGreyboxBtn">Greybox</button>
+      </div>
+      <div id="modeHint" class="hint">1-click switch between extracted PBR textures, CC0 Kenney assets, and greybox layout.</div>
     </div>
 
     <div class="card">
       <h2>Load Room (.GLB)</h2>
-      <label class="btn">
-        Open .GLB File
-        <input id="fileInput" type="file" accept=".glb,.gltf" />
-      </label>
       <div class="btn-row">
         <button class="secondary" id="loadSampleBtn">Sample Room</button>
         <button class="secondary" id="loadPhase0Btn">Room 1</button>
       </div>
       <button class="secondary" id="loadRoom2Btn">Room 2 (Kitchen)</button>
-      <div class="hint">Tip: You can also drag and drop any .glb file onto the 3D view.</div>
+      <label class="btn">
+        Open Custom .GLB File
+        <input id="fileInput" type="file" accept=".glb,.gltf" />
+      </label>
+      <div class="hint">Tip: Drag and drop any .glb file directly onto the 3D view.</div>
     </div>
 
     <div class="card">
@@ -93,9 +117,10 @@
         <button class="secondary" id="viewTopBtn">Top Plan</button>
         <button class="secondary" id="viewInsideBtn">Inside</button>
       </div>
-      <div class="btn-row">
+      <div class="btn-row-3">
         <button class="secondary active-toggle" id="toggleLabelsBtn">Labels: ON</button>
         <button class="secondary active-toggle" id="toggleEdgesBtn">Edges: ON</button>
+        <button class="secondary" id="viewDiagramBtn">2D Diagram</button>
       </div>
     </div>
 
@@ -133,6 +158,14 @@
   <main id="viewport">
     <div id="labelsLayer"></div>
     <div id="hud">Left-drag: Orbit • Right-drag: Pan • Scroll: Zoom • Click mesh to select</div>
+    <div id="modeBadge">GREYBOX</div>
+    <div id="diagramOverlay">
+      <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:720px;">
+        <span style="font-size:14px;font-weight:700;color:#e2e8f0;">2D Architectural Floorplan Diagram</span>
+        <button class="secondary" id="closeDiagramBtn" style="padding:5px 12px;">Close Diagram</button>
+      </div>
+      <img id="diagramImg" alt="2D CAD Floorplan Diagram" />
+    </div>
     <script>
       if (window.location.protocol === "file:") {
         document.getElementById("hud").textContent = "Open via HTTP server: run 'python -m http.server 8080' then visit http://127.0.0.1:8080/viewer/";
@@ -152,6 +185,30 @@
     import * as THREE from "three";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+    const ROOM_PRESETS = {
+      sample: {
+        label: "Sample Room",
+        greybox: "../outputs/sample_bedroom_01.glb",
+        realistic: "../outputs/sample_bedroom_01_realistic.glb",
+        stylized: "../outputs/sample_bedroom_01_stylized.glb",
+      },
+      phase0: {
+        label: "Room 1",
+        greybox: "../outputs/phase0/room_scene.glb",
+        realistic: "../outputs/phase0/room_realistic.glb",
+        stylized: "../outputs/phase0/room_stylized.glb",
+        diagram: "../outputs/phase0/floorplan_diagram.png",
+      },
+      room_02: {
+        label: "Room 2 (Kitchen)",
+        greybox: "../outputs/room_02/room_scene.glb",
+        realistic: "../outputs/room_02/room_realistic.glb",
+        stylized: "../outputs/room_02/room_stylized.glb",
+        diagram: "../outputs/room_02/floorplan_diagram.png",
+      },
+    };
 
     const viewport = document.getElementById("viewport");
     const scene = new THREE.Scene();
@@ -165,21 +222,29 @@
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     viewport.appendChild(renderer.domElement);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.68;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.target.set(0, 0.9, 0);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.45));
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.55));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.42));
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.56));
+    const dirLight = new THREE.DirectionalLight(0xfffcf5, 1.18);
     dirLight.position.set(5, 9, 6);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
-    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.bias = -0.0004;
+    dirLight.shadow.normalBias = 0.02;
     scene.add(dirLight);
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.35);
+    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.46);
     fillLight.position.set(-5, 4, -4);
     scene.add(fillLight);
     const gridHelper = new THREE.GridHelper(16, 32, 0x334155, 0x1e293b);
@@ -192,6 +257,9 @@
     const labelsLayer = document.getElementById("labelsLayer");
 
     let currentRoot = null;
+    let activeRoomKey = "phase0";
+    let activeMode = "realistic";
+    let userSetEdges = false;
     let baseRoomSize = { x: 1, z: 1 };
     let roomCenter = new THREE.Vector3();
     let selectableNodes = [];
@@ -199,9 +267,37 @@
     let selectionBoxHelper = null;
     let edgeHelpers = [];
     let labelEntries = [];
+    let wallOccluders = [];
     let showLabels = true;
-    let showEdges = true;
-    let doorOpen = false;
+    let showEdges = false;
+    let totalTriCount = 0;
+
+    function syncModeUI() {
+      const modeButtons = {
+        realistic: document.getElementById("modeRealisticBtn"),
+        stylized: document.getElementById("modeStylizedBtn"),
+        greybox: document.getElementById("modeGreyboxBtn"),
+      };
+      Object.entries(modeButtons).forEach(([k, btn]) => {
+        btn.classList.toggle("active-mode", activeRoomKey !== "custom" && activeMode === k);
+        btn.disabled = activeRoomKey === "custom";
+      });
+      const badgeMap = {
+        realistic: "REALISTIC PBR",
+        stylized: "STYLIZED CC0",
+        greybox: "GREYBOX",
+        custom: "CUSTOM GLB",
+      };
+      document.getElementById("modeBadge").textContent = activeRoomKey === "custom" ? badgeMap.custom : (badgeMap[activeMode] || "GREYBOX");
+
+      document.getElementById("loadSampleBtn").classList.toggle("active-toggle", activeRoomKey === "sample");
+      document.getElementById("loadPhase0Btn").classList.toggle("active-toggle", activeRoomKey === "phase0");
+      document.getElementById("loadRoom2Btn").classList.toggle("active-toggle", activeRoomKey === "room_02");
+
+      const edgeBtn = document.getElementById("toggleEdgesBtn");
+      edgeBtn.textContent = `Edges: ${showEdges ? "ON" : "OFF"}`;
+      edgeBtn.classList.toggle("active-toggle", showEdges);
+    }
 
     function friendlyTag(name, node) {
       const n = (name || "").toLowerCase();
@@ -220,53 +316,144 @@
       return name ? name.split("_")[0] : "";
     }
 
+    function collectFloorInteriorPoints() {
+      const pts = [];
+      if (!currentRoot) return pts;
+      const floorObj = currentRoot.getObjectByName("Floor");
+      if (!floorObj) return pts;
+      floorObj.updateWorldMatrix(true, true);
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const ab = new THREE.Vector3(), ac = new THREE.Vector3(), nrm = new THREE.Vector3();
+      floorObj.traverse((m) => {
+        if (!m.isMesh || !m.geometry) return;
+        const pos = m.geometry.attributes.position;
+        if (!pos) return;
+        const idx = m.geometry.index;
+        const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+        const step = Math.max(1, Math.floor(triCount / 24));
+        for (let t = 0; t < triCount; t += step) {
+          const i0 = idx ? idx.getX(3 * t) : 3 * t;
+          const i1 = idx ? idx.getX(3 * t + 1) : 3 * t + 1;
+          const i2 = idx ? idx.getX(3 * t + 2) : 3 * t + 2;
+          a.fromBufferAttribute(pos, i0).applyMatrix4(m.matrixWorld);
+          b.fromBufferAttribute(pos, i1).applyMatrix4(m.matrixWorld);
+          c.fromBufferAttribute(pos, i2).applyMatrix4(m.matrixWorld);
+          ab.subVectors(b, a);
+          ac.subVectors(c, a);
+          nrm.crossVectors(ab, ac).normalize();
+          if (Math.abs(nrm.y) > 0.65 && Math.max(a.y, b.y, c.y) > -0.04) {
+            const cent = new THREE.Vector3().add(a).add(b).add(c).divideScalar(3);
+            pts.push(cent);
+            pts.push(cent.clone().lerp(a, 0.35));
+            pts.push(cent.clone().lerp(b, 0.35));
+          }
+        }
+      });
+      return pts;
+    }
+
     function setCameraView(mode) {
       if (!currentRoot) return;
+      currentRoot.updateWorldMatrix(true, true);
       const box = new THREE.Box3().setFromObject(currentRoot);
       if (box.isEmpty()) return;
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const radius = Math.max(size.x, size.y, size.z, 2.0);
+      const wallMeshes = [];
+      const propCenters = [];
+      const tmpBox = new THREE.Box3();
+      selectableNodes.forEach((n) => {
+        const ln = (n.name || "").toLowerCase();
+        if (ln.startsWith("wall") || ln.startsWith("door")) {
+          n.traverse((m) => { if (m.isMesh) wallMeshes.push(m); });
+        } else if (ln !== "floor") {
+          tmpBox.setFromObject(n);
+          if (!tmpBox.isEmpty()) propCenters.push(tmpBox.getCenter(new THREE.Vector3()));
+        }
+      });
+
       if (mode === "top") {
         camera.fov = 32;
         camera.updateProjectionMatrix();
         controls.target.set(center.x, 0, center.z);
         camera.position.set(center.x, radius * 2.15, center.z + 0.01);
       } else if (mode === "inside") {
-        camera.fov = 58;
+        camera.fov = 60;
         camera.updateProjectionMatrix();
-        controls.target.set(center.x, 1.15, center.z + 0.35 * size.z);
-        camera.position.set(center.x, 1.55, center.z - 0.15 * size.z);
-      } else {
-        camera.fov = 52;
-        camera.updateProjectionMatrix();
-        // Orbit from the side opposite the main furniture/doorway walls so low perimeter walls don't block counters/beds
-        const propSum = new THREE.Vector3();
-        let propN = 0;
-        const pBox = new THREE.Box3();
-        selectableNodes.forEach((n) => {
-          const ln = (n.name || "").toLowerCase();
-          if (ln !== "floor" && !ln.startsWith("wall") && !ln.startsWith("door")) {
-            pBox.setFromObject(n);
-            if (!pBox.isEmpty()) {
-              propSum.add(pBox.getCenter(new THREE.Vector3()));
-              propN += 1;
-            }
+        const candidates = collectFloorInteriorPoints();
+        let bestPos = new THREE.Vector3(center.x, 1.52, center.z);
+        let bestTarget = new THREE.Vector3(center.x, 1.05, center.z + 1.0);
+        let bestScore = -1e9;
+        const eyeRc = new THREE.Raycaster();
+        const dirs = [];
+        for (let k = 0; k < 12; k++) {
+          const ang = (k / 12) * Math.PI * 2;
+          dirs.push(new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang)));
+        }
+        const checkPts = candidates.length ? candidates : [new THREE.Vector3(center.x, 0, center.z)];
+        checkPts.forEach((pt) => {
+          const eye = new THREE.Vector3(pt.x, 1.52, pt.z);
+          let minClear = 99;
+          let maxReach = 0;
+          let bestDir = dirs[0];
+          dirs.forEach((d) => {
+            eyeRc.set(eye, d);
+            const hits = eyeRc.intersectObjects(wallMeshes, false);
+            const dist = hits.length > 0 ? hits[0].distance : 6.0;
+            if (dist < minClear) minClear = dist;
+            if (dist > maxReach) { maxReach = dist; bestDir = d; }
+          });
+          let visProps = 0;
+          propCenters.forEach((pc) => {
+            const lookDot = pc.clone().sub(eye).setY(0).normalize().dot(bestDir);
+            if (lookDot > 0.2) visProps += 1;
+          });
+          const score = Math.min(minClear, 1.2) * 3.0 + Math.min(maxReach, 4.5) + visProps * 0.6;
+          if (score > bestScore) {
+            bestScore = score;
+            bestPos.copy(eye);
+            bestTarget.copy(eye).addScaledVector(bestDir, Math.min(2.4, Math.max(1.2, maxReach * 0.6)));
+            bestTarget.y = 0.92;
           }
         });
-        let dirX = 0.75, dirZ = -0.9;
-        if (propN > 0) {
-          const pCenter = propSum.divideScalar(propN);
-          const awayX = center.x - pCenter.x;
-          const awayZ = center.z - pCenter.z;
-          const len = Math.hypot(awayX, awayZ);
-          if (len > 0.15) {
-            dirX = awayX / len;
-            dirZ = awayZ / len;
+        controls.target.copy(bestTarget);
+        camera.position.copy(bestPos);
+      } else {
+        camera.fov = 48;
+        camera.updateProjectionMatrix();
+        const rc = new THREE.Raycaster();
+        let bestCorner = null;
+        let bestCornerScore = -1e9;
+        const corners = [
+          [0.85, -0.95],
+          [-0.85, -0.95],
+          [0.85, 0.95],
+          [-0.85, 0.95],
+        ];
+        corners.forEach(([sx, sz]) => {
+          const probe = new THREE.Vector3(center.x + radius * 1.05 * sx, center.y + radius * 0.72, center.z + radius * 1.05 * sz);
+          let clearCount = 0;
+          propCenters.forEach((pc) => {
+            const rayDir = pc.clone().sub(probe);
+            const targetDist = rayDir.length();
+            if (targetDist < 0.05) return;
+            rayDir.normalize();
+            rc.set(probe, rayDir);
+            const hits = rc.intersectObjects(wallMeshes, false);
+            if (hits.length === 0 || hits[0].distance >= targetDist - 0.15) {
+              clearCount += 1;
+            }
+          });
+          const tieBreak = sz < 0 ? 0.15 : 0.0;
+          if (clearCount + tieBreak > bestCornerScore) {
+            bestCornerScore = clearCount + tieBreak;
+            bestCorner = [sx, sz];
           }
-        }
-        controls.target.set(center.x, center.y * 0.72, center.z);
-        camera.position.set(center.x + radius * 1.15 * dirX, center.y + radius * 0.92, center.z + radius * 1.15 * dirZ);
+        });
+        controls.target.set(center.x, 0.45, center.z);
+        const [bx, bz] = bestCorner || [0.85, -0.95];
+        camera.position.set(center.x + radius * 0.96 * bx, radius * 1.48, center.z + radius * 0.96 * bz);
       }
       controls.update();
     }
@@ -345,7 +532,10 @@
       const w = viewport.clientWidth;
       const h = viewport.clientHeight;
       const pt = new THREE.Vector3();
+      const proj = new THREE.Vector3();
       const box = new THREE.Box3();
+      const occRc = new THREE.Raycaster();
+      const rayDir = new THREE.Vector3();
       const placed = [];
       const sortedEntries = [...labelEntries].sort((a, b) => (a.node === selectedNode ? -1 : b.node === selectedNode ? 1 : 0));
       sortedEntries.forEach(({ node, el }) => {
@@ -360,13 +550,28 @@
         }
         box.getCenter(pt);
         pt.y = box.max.y + 0.08;
-        pt.project(camera);
-        if (pt.z < -1 || pt.z > 1) {
+
+        // Hide interior prop labels that sit directly behind solid walls or closed doors
+        if (wallOccluders.length > 0 && !(node.name || "").toLowerCase().startsWith("door")) {
+          rayDir.subVectors(pt, camera.position);
+          const dist = rayDir.length();
+          if (dist > 0.25) {
+            occRc.set(camera.position, rayDir.normalize());
+            const hits = occRc.intersectObjects(wallOccluders, false);
+            if (hits.length > 0 && hits[0].distance < dist - 0.16 && !node.getObjectById(hits[0].object.id)) {
+              el.style.display = "none";
+              return;
+            }
+          }
+        }
+
+        proj.copy(pt).project(camera);
+        if (proj.z < -1 || proj.z > 1) {
           el.style.display = "none";
           return;
         }
-        const x = (pt.x * 0.5 + 0.5) * w;
-        const y = (-pt.y * 0.5 + 0.5) * h;
+        const x = (proj.x * 0.5 + 0.5) * w;
+        const y = (-proj.y * 0.5 + 0.5) * h;
         if (x < 0 || x > w || y < 0 || y > h) {
           el.style.display = "none";
           return;
@@ -383,13 +588,21 @@
       });
     }
 
+    function disposeMaterial(m) {
+      if (!m) return;
+      ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"].forEach((k) => {
+        if (m[k] && m[k].dispose) m[k].dispose();
+      });
+      if (m.dispose) m.dispose();
+    }
+
     function disposeNodeTree(root) {
       if (!root) return;
       root.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach((m) => m && m.dispose && m.dispose());
+          mats.forEach(disposeMaterial);
         }
       });
     }
@@ -398,44 +611,64 @@
       const wallCount = selectableNodes.filter((n) => n.name.toLowerCase().startsWith("wall")).length;
       const doorCount = selectableNodes.filter((n) => n.name.toLowerCase().startsWith("door")).length;
       const propCount = selectableNodes.filter((n) => !n.name.toLowerCase().startsWith("wall") && !n.name.toLowerCase().startsWith("door") && n.name.toLowerCase() !== "floor").length;
-      document.getElementById("roomSummary").textContent =
-        `${wM.toFixed(2)}m × ${lM.toFixed(2)}m • ${wallCount} ${wallCount === 1 ? "wall" : "walls"} • ${doorCount} ${doorCount === 1 ? "door" : "doors"} • ${propCount} ${propCount === 1 ? "item" : "items"}`;
+      document.getElementById("roomSummary").innerHTML =
+        `${wM.toFixed(2)}m × ${lM.toFixed(2)}m • ${wallCount} ${wallCount === 1 ? "wall" : "walls"} • ${doorCount} ${doorCount === 1 ? "door" : "doors"}<br/>${propCount} ${propCount === 1 ? "item" : "items"} • ${totalTriCount.toLocaleString()} tris`;
     }
 
-    function mountGLTF(gltf) {
+    function mountGLTF(gltf, preserveCamera = false) {
+      const prevSelectedName = selectedNode ? selectedNode.name : null;
+      const prevScale = currentRoot ? currentRoot.scale.clone() : new THREE.Vector3(1, 1, 1);
+
       if (currentRoot) {
         scene.remove(currentRoot);
         disposeNodeTree(currentRoot);
       }
       if (selectionBoxHelper) { scene.remove(selectionBoxHelper); selectionBoxHelper = null; }
       edgeHelpers = [];
+      wallOccluders = [];
+      totalTriCount = 0;
       currentRoot = gltf.scene;
-      currentRoot.scale.set(1, 1, 1);
+      currentRoot.scale.copy(preserveCamera ? prevScale : new THREE.Vector3(1, 1, 1));
       scene.add(currentRoot);
 
       currentRoot.traverse((obj) => {
         if (!obj.isMesh) return;
         const n = (obj.name || (obj.parent && obj.parent.name) || "").toLowerCase();
-        obj.receiveShadow = true;
-        obj.castShadow = !n.startsWith("floor");
-        if (obj.material) obj.material.side = THREE.DoubleSide;
+        const isGlass = n.includes("glass");
+        if ((n.startsWith("wall") || n.startsWith("door")) && !isGlass) {
+          wallOccluders.push(obj);
+        }
+        obj.receiveShadow = !isGlass;
+        obj.castShadow = !n.startsWith("floor") && !isGlass;
+        if (obj.material) {
+          obj.material.side = THREE.DoubleSide;
+          if (isGlass || obj.material.transparent) {
+            obj.material.depthWrite = false;
+          }
+        }
+        if (obj.geometry) {
+          const idxCount = obj.geometry.index ? obj.geometry.index.count : obj.geometry.attributes.position.count;
+          totalTriCount += Math.floor(idxCount / 3);
+        }
         const edges = new THREE.EdgesGeometry(obj.geometry, 25);
-        const lineMat = new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: n.startsWith("wall") ? 0.22 : 0.36 });
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: n.startsWith("wall") ? 0.22 : 0.34 });
         const line = new THREE.LineSegments(edges, lineMat);
         line.raycast = () => {};
+        line.userData.__isEdgeHelper = true;
         line.visible = showEdges;
         obj.add(line);
         edgeHelpers.push(line);
       });
 
-      // Auto-frame camera and orbit target to the loaded room bounds
       const box = new THREE.Box3().setFromObject(currentRoot);
       if (!box.isEmpty()) {
         roomCenter = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
-        baseRoomSize = { x: Math.max(size.x, 0.5), z: Math.max(size.z, 0.5) };
-        document.getElementById("roomWidthInput").value = baseRoomSize.x.toFixed(2);
-        document.getElementById("roomLengthInput").value = baseRoomSize.z.toFixed(2);
+        if (!preserveCamera) {
+          baseRoomSize = { x: Math.max(size.x, 0.5), z: Math.max(size.z, 0.5) };
+          document.getElementById("roomWidthInput").value = baseRoomSize.x.toFixed(2);
+          document.getElementById("roomLengthInput").value = baseRoomSize.z.toFixed(2);
+        }
         dirLight.shadow.camera.left = -Math.max(size.x, size.z);
         dirLight.shadow.camera.right = Math.max(size.x, size.z);
         dirLight.shadow.camera.top = Math.max(size.x, size.z);
@@ -452,24 +685,52 @@
       if (selectableNodes.length === 0) {
         currentRoot.traverse((obj) => { if (obj.isMesh) selectableNodes.push(obj); });
       }
-      updateSummaryText(baseRoomSize.x, baseRoomSize.z);
+      const dispW = preserveCamera ? parseFloat(document.getElementById("roomWidthInput").value) || baseRoomSize.x : baseRoomSize.x;
+      const dispL = preserveCamera ? parseFloat(document.getElementById("roomLengthInput").value) || baseRoomSize.z : baseRoomSize.z;
+      updateSummaryText(dispW, dispL);
 
-      doorOpen = false;
-      setCameraView("34");
+      if (!preserveCamera) {
+        setCameraView("34");
+      }
       rebuildLabels();
-      selectNode(selectableNodes[0] || null);
+      const keptNode = prevSelectedName ? selectableNodes.find((n) => n.name === prevSelectedName) : null;
+      selectNode(keptNode || selectableNodes[0] || null);
+      syncModeUI();
     }
 
-    function loadUrl(url) {
-      loader.load(url, mountGLTF, undefined, (err) => {
-        alert("Could not load .glb (" + url + "). Run room_builder or scene_reconstructor first.");
+    function loadUrl(url, preserveCamera = false) {
+      loader.load(url, (gltf) => mountGLTF(gltf, preserveCamera), undefined, (err) => {
+        alert("Could not load .glb (" + url + "). Run room_builder or phase2_pipeline first.");
         console.error(err);
       });
     }
 
-    document.getElementById("loadSampleBtn").onclick = () => loadUrl("../outputs/sample_bedroom_01.glb");
-    document.getElementById("loadPhase0Btn").onclick = () => loadUrl("../outputs/phase0/room_scene.glb");
-    document.getElementById("loadRoom2Btn").onclick = () => loadUrl("../outputs/room_02/room_scene.glb");
+    function loadRoomPreset(roomKey, modeKey = activeMode, preserveCamera = false) {
+      activeRoomKey = roomKey;
+      activeMode = modeKey;
+      if (!userSetEdges) {
+        showEdges = (modeKey === "greybox");
+      }
+      document.getElementById("diagramOverlay").classList.remove("open");
+      syncModeUI();
+      const preset = ROOM_PRESETS[roomKey] || ROOM_PRESETS.sample;
+      document.getElementById("viewDiagramBtn").disabled = !preset.diagram;
+      loadUrl(preset[modeKey] || preset.greybox, preserveCamera);
+    }
+
+    document.getElementById("modeRealisticBtn").onclick = () => {
+      if (activeRoomKey !== "custom") loadRoomPreset(activeRoomKey, "realistic", true);
+    };
+    document.getElementById("modeStylizedBtn").onclick = () => {
+      if (activeRoomKey !== "custom") loadRoomPreset(activeRoomKey, "stylized", true);
+    };
+    document.getElementById("modeGreyboxBtn").onclick = () => {
+      if (activeRoomKey !== "custom") loadRoomPreset(activeRoomKey, "greybox", true);
+    };
+
+    document.getElementById("loadSampleBtn").onclick = () => loadRoomPreset("sample", activeMode, false);
+    document.getElementById("loadPhase0Btn").onclick = () => loadRoomPreset("phase0", activeMode, false);
+    document.getElementById("loadRoom2Btn").onclick = () => loadRoomPreset("room_02", activeMode, false);
 
     document.getElementById("view34Btn").onclick = () => setCameraView("34");
     document.getElementById("viewTopBtn").onclick = () => setCameraView("top");
@@ -480,24 +741,40 @@
       e.currentTarget.textContent = `Labels: ${showLabels ? "ON" : "OFF"}`;
       e.currentTarget.classList.toggle("active-toggle", showLabels);
     };
-    document.getElementById("toggleEdgesBtn").onclick = (e) => {
+    document.getElementById("toggleEdgesBtn").onclick = () => {
+      userSetEdges = true;
       showEdges = !showEdges;
       edgeHelpers.forEach((l) => { l.visible = showEdges; });
-      e.currentTarget.textContent = `Edges: ${showEdges ? "ON" : "OFF"}`;
-      e.currentTarget.classList.toggle("active-toggle", showEdges);
+      syncModeUI();
     };
 
     document.getElementById("fileInput").onchange = (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      loadUrl(URL.createObjectURL(file));
+      activeRoomKey = "custom";
+      syncModeUI();
+      loadUrl(URL.createObjectURL(file), false);
     };
 
     viewport.ondragover = (e) => e.preventDefault();
     viewport.ondrop = (e) => {
       e.preventDefault();
       const file = e.dataTransfer.files[0];
-      if (file) loadUrl(URL.createObjectURL(file));
+      if (file) {
+        activeRoomKey = "custom";
+        syncModeUI();
+        loadUrl(URL.createObjectURL(file), false);
+      }
+    };
+
+    document.getElementById("viewDiagramBtn").onclick = () => {
+      const preset = ROOM_PRESETS[activeRoomKey];
+      if (!preset || !preset.diagram) return;
+      document.getElementById("diagramImg").src = preset.diagram + "?t=" + Date.now();
+      document.getElementById("diagramOverlay").classList.add("open");
+    };
+    document.getElementById("closeDiagramBtn").onclick = () => {
+      document.getElementById("diagramOverlay").classList.remove("open");
     };
 
     document.getElementById("rotLeftBtn").onclick = () => {
@@ -583,8 +860,18 @@
       renderer.render(scene, camera);
     }
     animate();
-    const initialGlb = new URLSearchParams(window.location.search).get("glb") || "../outputs/sample_bedroom_01.glb";
-    loadUrl(initialGlb);
+
+    const params = new URLSearchParams(window.location.search);
+    const initialGlb = params.get("glb");
+    if (initialGlb) {
+      activeRoomKey = "custom";
+      syncModeUI();
+      loadUrl(initialGlb, false);
+    } else {
+      const initRoom = ROOM_PRESETS[params.get("room")] ? params.get("room") : "phase0";
+      const initMode = ["realistic", "stylized", "greybox"].includes(params.get("mode")) ? params.get("mode") : "realistic";
+      loadRoomPreset(initRoom, initMode, false);
+    }
   </script>
 </body>
 </html>

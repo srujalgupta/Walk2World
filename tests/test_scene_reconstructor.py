@@ -11,9 +11,11 @@ import trimesh
 
 from src.scene_reconstructor import (
     LiftedDetection,
+    _apply_prop_min_dimensions,
     _attach_wall_prop_flush,
     _decompose_hollow_prop_points,
     _extract_props,
+    _extract_walls_floor_and_openings,
     _merge_1d_openings,
     _seat_counter_appliances_and_cleanup,
     apply_target_room_dimensions,
@@ -533,4 +535,85 @@ def test_calibration_ignores_short_cabinet_doors_and_cross_opening_overlap() -> 
         {"type": "window", "id": "Window_01", "offset_m": 0.6, "width_m": 0.7, "sill_m": 1.0, "height_m": 0.8},
     ])
     assert len(merged) == 1 and merged[0]["id"] == "Door_01"
+
+
+def test_l_counter_joining_overhang_clamping_and_bed_top_tv() -> None:
+    w, h, d = _apply_prop_min_dimensions("chair", 0.65, 0.80, 0.22, 0.0)
+    assert d >= 0.48
+
+    c1 = {"id": "Counter_01", "category": "counter", "center_xyz": [-0.50, 0.445, 4.20], "size_whd": [2.00, 0.89, 0.76], "yaw_deg": 180.0}
+    c2 = {"id": "Counter_02", "category": "counter", "center_xyz": [0.95, 0.455, 3.05], "size_whd": [1.30, 0.91, 0.70], "yaw_deg": -90.0}
+    c3 = {"id": "Counter_03", "category": "counter", "center_xyz": [-1.45, 0.44, 2.55], "size_whd": [0.84, 0.88, 0.62], "yaw_deg": 0.0}
+    mw = {"id": "Microwave_01", "category": "microwave", "center_xyz": [-2.02, 0.96, 2.55], "size_whd": [0.42, 0.26, 0.30], "yaw_deg": 0.0, "elevation_m": 0.83}
+    bed = {"id": "Bed_01", "category": "bed", "center_xyz": [0.0, 0.365, -4.40], "size_whd": [1.60, 0.73, 1.90], "yaw_deg": 0.0}
+    tv = {"id": "Tv_01", "category": "tv", "center_xyz": [0.35, 0.60, -4.20], "size_whd": [0.45, 0.24, 0.18], "yaw_deg": 0.0, "elevation_m": 0.48}
+
+    out = _seat_counter_appliances_and_cleanup([c1, c2, c3, mw, bed, tv])
+    by_id = {p["id"]: p for p in out}
+
+    # L-counter corner meets without gap (Counter_01 reaches Counter_02 outer X edge; Counter_02 butts Counter_01 front Z)
+    c1_xmax = by_id["Counter_01"]["center_xyz"][0] + 0.5 * by_id["Counter_01"]["size_whd"][0]
+    c2_xmax = by_id["Counter_02"]["center_xyz"][0] + 0.5 * by_id["Counter_02"]["size_whd"][2]
+    assert abs(c1_xmax - c2_xmax) <= 0.01
+    c1_zmin = by_id["Counter_01"]["center_xyz"][2] - 0.5 * by_id["Counter_01"]["size_whd"][2]
+    c2_zmax = by_id["Counter_02"]["center_xyz"][2] + 0.5 * by_id["Counter_02"]["size_whd"][0]
+    assert abs(c1_zmin - c2_zmax) <= 0.01
+
+    # Overhanging Microwave_01 clamped strictly inside Counter_03 top
+    c3_xmin = by_id["Counter_03"]["center_xyz"][0] - 0.5 * by_id["Counter_03"]["size_whd"][0]
+    mw_xmin = by_id["Microwave_01"]["center_xyz"][0] - 0.5 * by_id["Microwave_01"]["size_whd"][0]
+    assert mw_xmin >= c3_xmin - 1e-3
+    assert by_id["Microwave_01"]["elevation_m"] >= 0.875
+
+    # Tv_01 lifted flush onto Bed_01 top surface (0.73m) instead of clipping inside mattress
+    assert by_id["Tv_01"]["elevation_m"] >= 0.729
+
+
+def test_opening_multiframe_consensus_filters_single_frame_artifacts() -> None:
+    rng = np.random.default_rng(11)
+    hw = (480, 640)
+    floor_pts = rng.uniform([-2.0, 0.0, -2.0], [2.0, 0.01, 2.0], size=(600, 3))
+    w_n = rng.uniform([-2.0, 0.1, 1.98], [2.0, 2.6, 2.02], size=(800, 3))
+    w_s = rng.uniform([-2.0, 0.1, -2.02], [2.0, 2.6, -1.98], size=(800, 3))
+    w_e = rng.uniform([1.98, 0.1, -2.0], [2.02, 2.6, 2.0], size=(800, 3))
+    w_w = rng.uniform([-2.02, 0.1, -2.0], [-1.98, 2.6, 2.0], size=(800, 3))
+
+    real_door = rng.uniform([-0.5, 0.05, 1.97], [0.4, 2.05, 2.03], size=(500, 3))
+    fake_door = rng.uniform([-1.99, 0.25, -0.5], [-1.95, 1.50, 0.15], size=(500, 3))
+    fake_win = rng.uniform([-1.5, 1.15, 1.97], [-0.9, 1.85, 2.03], size=(500, 3))
+    real_win = rng.uniform([0.8, 1.05, 1.97], [1.6, 1.85, 2.03], size=(500, 3))
+
+    lifted = [
+        LiftedDetection("frame_000.jpg", 0, 0, "floor", "floor", 0.90, (0, 240, 640, 480), hw, floor_pts, floor_pts),
+        LiftedDetection("frame_000.jpg", 0, 1, "wall", "wall", 0.85, (0, 0, 640, 260), hw, w_n, w_n),
+        LiftedDetection("frame_001.jpg", 1, 0, "wall", "wall", 0.85, (0, 0, 640, 260), hw, w_s, w_s),
+        LiftedDetection("frame_002.jpg", 2, 0, "wall", "wall", 0.85, (0, 0, 640, 260), hw, w_e, w_e),
+        LiftedDetection("frame_003.jpg", 3, 0, "wall", "wall", 0.85, (0, 0, 640, 260), hw, w_w, w_w),
+        LiftedDetection("frame_004.jpg", 4, 0, "door", "door", 0.52, (200, 50, 360, 450), hw, real_door, real_door),
+        LiftedDetection("frame_005.jpg", 5, 0, "door", "door", 0.31, (200, 150, 310, 410), hw, fake_door, fake_door),
+        LiftedDetection("frame_006.jpg", 6, 0, "window", "window", 0.42, (80, 100, 180, 260), hw, fake_win, fake_win),
+        LiftedDetection("frame_007.jpg", 7, 0, "window", "window", 0.52, (360, 100, 480, 260), hw, real_win, real_win),
+        LiftedDetection("frame_008.jpg", 8, 0, "window", "window", 0.55, (360, 100, 480, 260), hw, real_win, real_win),
+    ]
+    cams = np.zeros((16, 3), dtype=np.float64)
+    _, walls_cfg = _extract_walls_floor_and_openings(lifted, cams, [], 2.75, None, None, room_shape="box", total_keyframes=16)
+    ops = [op for w in walls_cfg for op in w["openings"]]
+    assert sum(1 for o in ops if o["type"] == "door") == 1
+    assert sum(1 for o in ops if o["type"] == "window") == 1
+
+
+def test_elevated_upper_cupboard_not_suppressed_by_floor_counter() -> None:
+    rng = np.random.default_rng(19)
+    hw = (480, 640)
+    ctr_pts = rng.uniform([-2.0, 0.05, 2.2], [-1.0, 0.88, 2.7], size=(400, 3))
+    cab_pts = rng.uniform([-1.9, 1.72, 2.25], [-1.2, 2.32, 2.6], size=(400, 3))
+    lifted = [
+        LiftedDetection("frame_001.jpg", 1, 0, "counter", "counter", 0.55, (50, 220, 420, 440), hw, ctr_pts, ctr_pts),
+        LiftedDetection("frame_002.jpg", 2, 0, "wardrobe", "wardrobe", 0.37, (80, 20, 360, 180), hw, cab_pts, cab_pts),
+        LiftedDetection("frame_003.jpg", 3, 0, "cabinet", "cabinet", 0.35, (80, 20, 360, 180), hw, cab_pts, cab_pts),
+    ]
+    cams = np.zeros((16, 3), dtype=np.float64)
+    props = _extract_props(lifted, cams, None, None, ceiling_height_m=2.9, total_keyframes=16)
+    elevated = [p for p in props if float(p.get("elevation_m", 0.0)) >= 1.5]
+    assert len(elevated) == 1 and elevated[0]["category"] == "cabinet"
 

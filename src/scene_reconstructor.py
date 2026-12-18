@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from src.room_builder import export_manifest_to_glb
+from src.room_builder import export_manifest_to_glb, render_floorplan_diagram
 
 ARCHITECTURE_LABELS = {"floor", "wall", "ceiling"}
 OPENING_LABELS = {"door", "window"}
@@ -728,9 +728,10 @@ def calibrate_metric_scale(
     """
     cam_y_med = float(np.median(cam_centers_aligned[:, 1])) if len(cam_centers_aligned) > 0 else 0.35
 
-    # Estimate ceiling height in raw aligned units from ceiling/wall detections
+    # Estimate ceiling height in raw aligned units from ceiling/wall/tall-cabinet detections
     ceil_ys: list[float] = []
     wall_top_ys: list[float] = []
+    high_storage_tops: list[float] = []
     for det in lifted_detections:
         if len(det.points_aligned) < 80:
             continue
@@ -738,8 +739,19 @@ def calibrate_metric_scale(
             ceil_ys.append(float(np.median(det.points_aligned[:, 1])))
         elif det.label == "wall":
             wall_top_ys.append(float(np.percentile(det.points_aligned[:, 1], 97)))
+        elif det.label in {"cabinet", "wardrobe", "refrigerator"} and len(det.points_aligned) >= 1200 and det.score >= 0.35:
+            high_storage_tops.append(float(np.percentile(det.points_aligned[:, 1], 95)))
 
-    raw_ceil_y = float(np.median(ceil_ys)) if ceil_ys else (float(np.percentile(wall_top_ys, 85)) if wall_top_ys else max(cam_y_med * 1.7, 0.55))
+    if ceil_ys:
+        raw_ceil_y = float(np.percentile(ceil_ys, 85)) if len(ceil_ys) >= 3 else max(ceil_ys)
+    elif wall_top_ys:
+        raw_ceil_y = float(np.percentile(wall_top_ys, 85))
+    else:
+        raw_ceil_y = max(cam_y_med * 1.7, 0.55)
+    if wall_top_ys:
+        raw_ceil_y = max(raw_ceil_y, float(np.percentile(wall_top_ys, 90)) + 0.02)
+    if len(high_storage_tops) >= 2:
+        raw_ceil_y = max(raw_ceil_y, float(np.percentile(high_storage_tops, 85)) + 0.015)
 
     if manual_scale is not None and manual_scale > 0.0:
         ceil_m = max(2.2, min(4.2, raw_ceil_y * float(manual_scale)))
@@ -804,9 +816,9 @@ def calibrate_metric_scale(
         cam_y_m = cam_y_med * cand_scale
         if 1.00 <= cam_y_m <= 2.15:
             ceil_m = max(2.25, min(3.8, raw_ceil_y * cand_scale))
-            if not ceil_ys and ceil_m < 2.35:
-                # Wall crop tops often fall ~15-20 cm below ceiling slab when ceiling was cropped
-                ceil_m = max(2.45, target_door_height_m + 0.55)
+            if (not ceil_ys or len(high_storage_tops) >= 2) and ceil_m < 2.45:
+                # Wall crop tops / low lintel masks often fall below true ceiling slab
+                ceil_m = max(ceil_m, target_door_height_m + 0.55)
             return float(cand_scale), round(float(ceil_m), 3), f"door_height_{target_door_height_m:.2f}m"
 
     if ceil_ys and raw_ceil_y > 1e-4:
@@ -1122,6 +1134,7 @@ def _extract_walls_floor_and_openings(
     color_tree: cKDTree | None,
     tree_colors: np.ndarray | None,
     room_shape: str = "auto",
+    total_keyframes: int = 0,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Extract clean Manhattan room floor polygon (4+ walls), perimeter walls, and door/window cutouts."""
     x_wall_coords: list[tuple[float, float, int]] = []
@@ -1294,6 +1307,7 @@ def _extract_walls_floor_and_openings(
             if cl["type"] == det.label and math.hypot(med[0] - cl["med"][0], med[2] - cl["med"][2]) <= 0.70:
                 cl["pts"].append(pts)
                 cl["raw_pts"].append(det.points_raw)
+                cl["frames"].add(det.frame_idx)
                 all_p = np.vstack(cl["pts"])
                 cl["med"] = np.median(all_p, axis=0)
                 cl["score"] = max(cl["score"], det.score)
@@ -1304,6 +1318,7 @@ def _extract_walls_floor_and_openings(
                 "type": det.label,
                 "pts": [pts],
                 "raw_pts": [det.points_raw],
+                "frames": {det.frame_idx},
                 "med": med,
                 "score": det.score,
                 "p10": p10,
@@ -1348,8 +1363,13 @@ def _extract_walls_floor_and_openings(
         s1 = float(np.percentile(proj_s, 92))
         raw_w = s1 - s0
 
+        n_op_frames = len(cl.get("frames", ()))
         if cl["type"] == "door":
             if wlen < 0.85 or raw_w < 0.45 or float(p90[1] - p10[1]) < 0.55 or float(p10[1]) > 1.10 or float(p90[1]) < 1.15:
+                continue
+            if total_keyframes >= 12 and float(cl["score"]) < 0.40 and not (
+                n_op_frames >= 2 and float(cl["score"]) >= 0.36 and float(p90[1]) >= 1.70
+            ):
                 continue
             width_m = min(max(raw_w, 0.75), min(1.30, wlen - 0.24))
             center_s = 0.5 * (s0 + s1)
@@ -1368,6 +1388,8 @@ def _extract_walls_floor_and_openings(
             })
         else:
             if wlen < 0.65 or raw_w < 0.35 or float(p10[1]) >= 1.50:
+                continue
+            if total_keyframes >= 12 and n_op_frames < 2 and float(cl["score"]) < 0.60:
                 continue
             width_m = min(max(raw_w, 0.55), wlen - 0.24)
             center_s = 0.5 * (s0 + s1)
@@ -1630,7 +1652,8 @@ def _extract_props(
                     # Keep upper wall-mounted cupboards separate from lower/floor cupboards
                     if target["group"] == "storage":
                         y_overlap = min(float(target["max"][1]), float(cl["max"][1])) - max(float(target["min"][1]), float(cl["min"][1]))
-                        if y_overlap < -0.15 and (float(target["min"][1]) >= 1.05 or float(cl["min"][1]) >= 1.05):
+                        tiers_disjoint = min(float(target["min"][1]), float(cl["min"][1])) < 0.95 and max(float(target["min"][1]), float(cl["min"][1])) >= 1.35
+                        if (y_overlap < -0.10 and (float(target["min"][1]) >= 1.05 or float(cl["min"][1]) >= 1.05)) or tiers_disjoint:
                             continue
                     _merge_cluster_into(target, cl)
                     merged = True
@@ -1649,11 +1672,13 @@ def _extract_props(
             for kept in filtered_clusters:
                 if kept["score"] >= cl["score"] + 0.08:
                     iou, cont = _xz_box_iou_and_contain(cl["min"][[0, 2]], cl["max"][[0, 2]], kept["min"][[0, 2]], kept["max"][[0, 2]])
-                    if cont >= 0.55 and cl["score"] < 0.42:
+                    y_overlap = min(float(cl["max"][1]), float(kept["max"][1])) - max(float(cl["min"][1]), float(kept["min"][1]))
+                    # Never suppress upper wall cupboards suspended clearly above floor counters
+                    if cont >= 0.55 and cl["score"] < 0.42 and y_overlap > -0.15:
                         contained = True
                         break
                     # Special case: desk + cabinet overlapping at identical position -> keep higher-scored category and absorb points
-                    if iou >= 0.45 and {cl["category"], kept["category"]} <= {"desk", "table", "cabinet", "wardrobe"}:
+                    if iou >= 0.45 and y_overlap > -0.15 and {cl["category"], kept["category"]} <= {"desk", "table", "cabinet", "wardrobe"}:
                         kept["pts_list"].extend(cl["pts_list"])
                         kept["raw_list"].extend(cl["raw_list"])
                         kept["frames"].update(cl["frames"])
@@ -1712,32 +1737,39 @@ def _extract_props(
         below_ceil = cluster_pts[cluster_pts[:, 1] <= max_prop_y]
         if len(below_ceil) >= 20:
             cluster_pts = below_ceil
-        rgba = _sample_rgba(np.vstack(cl["raw_list"]), color_tree, tree_colors, DEFAULT_PROP_COLORS.get(cat, [150, 150, 160, 255]))
+        sample_luma = 24 if cat in {"refrigerator", "stove", "microwave", "tv"} else (38 if cat in {"cabinet", "wardrobe", "chair"} else 65)
+        rgba = _sample_rgba(np.vstack(cl["raw_list"]), color_tree, tree_colors, DEFAULT_PROP_COLORS.get(cat, [150, 150, 160, 255]), min_luma=sample_luma)
 
         for arm_pts in _decompose_hollow_prop_points(cluster_pts, cat):
-            p_min = np.percentile(arm_pts, 5, axis=0)
-            p_max = np.percentile(arm_pts, 95, axis=0)
+            lo_q = 2 if cat == "counter" else 5
+            hi_q = 98 if cat == "counter" else 95
+            p_min = np.percentile(arm_pts, lo_q, axis=0)
+            p_max = np.percentile(arm_pts, hi_q, axis=0)
+            if cat == "counter":
+                p_min[1] = float(np.percentile(arm_pts[:, 1], 5))
+                p_max[1] = float(np.percentile(arm_pts[:, 1], 95))
             min_xz = {"refrigerator": 0.48, "bed": 0.65}.get(cat, 0.18)
             dx = max(min_xz, float(p_max[0] - p_min[0]))
             dz = max(min_xz, float(p_max[2] - p_min[2]))
             y_bot = min(max(0.0, float(p_min[1])), max(0.0, max_prop_y - 0.12))
             y_top = min(max_prop_y, max(y_bot + 0.12, float(p_max[1])))
 
-            if (cat in ELEVATED_PROP_LABELS and y_bot > 0.25) or (cat == "cabinet" and y_bot >= 1.05):
+            arm_cat = "cabinet" if (cat == "wardrobe" and y_bot >= 1.05) else cat
+            if (arm_cat in ELEVATED_PROP_LABELS and y_bot > 0.25) or (arm_cat == "cabinet" and y_bot >= 1.05):
                 elevation_m = y_bot
-                h_m = max(0.18 if cat == "cabinet" else 0.12, y_top - y_bot)
+                h_m = max(0.18 if arm_cat == "cabinet" else 0.12, y_top - y_bot)
             else:
                 elevation_m = 0.0
                 h_m = min(max_prop_y, max(0.22, y_top))
 
-            counts[cat] = counts.get(cat, 0) + 1
-            pid = f"{cat.capitalize()}_{counts[cat]:02d}"
+            counts[arm_cat] = counts.get(arm_cat, 0) + 1
+            pid = f"{arm_cat.capitalize()}_{counts[arm_cat]:02d}"
             cx = 0.5 * float(p_min[0] + p_max[0])
             cz = 0.5 * float(p_min[2] + p_max[2])
 
             props.append({
                 "id": pid,
-                "category": cat,
+                "category": arm_cat,
                 "center_xyz": [round(cx, 3), round(elevation_m + 0.5 * h_m, 3), round(cz, 3)],
                 "size_whd": [round(dx, 3), round(h_m, 3), round(dz, 3)],
                 "yaw_deg": 0.0,
@@ -1811,7 +1843,7 @@ def _attach_wall_prop_flush(
         return cx + push * best_norm[0], cz + push * best_norm[1], w_m, d_m, True
 
     delta = best_gap - target_gap
-    max_ext_d = {"counter": 0.85, "desk": 0.75, "refrigerator": 0.70, "wardrobe": 0.60, "cabinet": 0.52, "bookshelf": 0.48}.get(cat, 0.62)
+    max_ext_d = {"counter": 0.85, "desk": 0.75, "refrigerator": 0.70, "wardrobe": 0.60, "cabinet": 0.40, "bookshelf": 0.48}.get(cat, 0.62)
     ext = min(delta, max(0.0, max_ext_d - d_m))
     if ext > 0.0:
         d_m += ext
@@ -1824,8 +1856,86 @@ def _attach_wall_prop_flush(
     return cx, cz, w_m, d_m, True
 
 
+def _apply_prop_min_dimensions(
+    cat: str,
+    w_m: float,
+    h_m: float,
+    d_m: float,
+    elev: float,
+) -> tuple[float, float, float]:
+    """Ensure squashed side-view depth/width detections stay physically plausible."""
+    mins: dict[str, tuple[float, float, float]] = {
+        "chair": (0.48, 0.72, 0.48),
+        "desk": (0.55, 0.48, 0.48),
+        "counter": (0.55, 0.75, 0.48),
+        "wardrobe": (0.50, 1.50, 0.46),
+        "refrigerator": (0.50, 1.40, 0.52),
+        "cabinet": (0.45, 0.42 if elev >= 1.0 else 0.65, 0.34 if elev >= 1.0 else 0.38),
+        "microwave": (0.42, 0.26, 0.30),
+        "sink": (0.48, 0.16, 0.40),
+        "stove": (0.55, 0.10, 0.45),
+        "tv": (0.38, 0.22, 0.18),
+    }
+    mw, mh, md = mins.get(cat, (0.0, 0.0, 0.0))
+    return max(w_m, mw), max(h_m, mh), max(d_m, md)
+
+
+def _connect_l_counters(props: list[dict[str, Any]]) -> None:
+    """Close empty corner gaps where two perpendicular counter arms meet near a shared corner."""
+    counters = [p for p in props if p["category"] == "counter" and float(p.get("elevation_m", 0.0)) == 0.0]
+    for i in range(len(counters)):
+        for j in range(i + 1, len(counters)):
+            ca, cb = counters[i], counters[j]
+            ya, yb = float(ca["yaw_deg"]), float(cb["yaw_deg"])
+            da = abs((ya - yb + 180.0) % 360.0 - 180.0)
+            if abs(da - 90.0) > 15.0:
+                continue
+            # Identify counter running along X (yaw ~ 0/180) vs along Z (yaw ~ +/-90)
+            if abs(abs(ya) - 90.0) >= 15.0 and abs(abs(yb) - 90.0) < 15.0:
+                cx_p, cz_p = ca, cb
+            elif abs(abs(yb) - 90.0) >= 15.0 and abs(abs(ya) - 90.0) < 15.0:
+                cx_p, cz_p = cb, ca
+            else:
+                continue
+
+            hx_x, hz_x = _prop_half_extents_xz(cx_p)
+            hx_z, hz_z = _prop_half_extents_xz(cz_p)
+            x_min_1, x_max_1 = float(cx_p["center_xyz"][0]) - hx_x, float(cx_p["center_xyz"][0]) + hx_x
+            z_min_1, z_max_1 = float(cx_p["center_xyz"][2]) - hz_x, float(cx_p["center_xyz"][2]) + hz_x
+            x_min_2, x_max_2 = float(cz_p["center_xyz"][0]) - hx_z, float(cz_p["center_xyz"][0]) + hx_z
+            z_min_2, z_max_2 = float(cz_p["center_xyz"][2]) - hz_z, float(cz_p["center_xyz"][2]) + hz_z
+
+            gap_x = max(0.0, max(x_min_1, x_min_2) - min(x_max_1, x_max_2))
+            gap_z = max(0.0, max(z_min_1, z_min_2) - min(z_max_1, z_max_2))
+            if gap_x > 1.05 or gap_z > 1.05:
+                continue
+
+            # Extend the X-running counter to the outer X edge of the Z-running counter,
+            # and butt the Z-running counter flush against the front Z face of the X-running counter.
+            if float(cx_p["center_xyz"][0]) <= float(cz_p["center_xyz"][0]):
+                new_x1_min, new_x1_max = x_min_1, max(x_max_1, x_max_2)
+            else:
+                new_x1_min, new_x1_max = min(x_min_1, x_min_2), x_max_1
+            if float(cz_p["center_xyz"][2]) <= float(cx_p["center_xyz"][2]):
+                new_z2_min, new_z2_max = z_min_2, z_min_1
+            else:
+                new_z2_min, new_z2_max = z_max_1, z_max_2
+
+            if (new_x1_max - new_x1_min) >= 0.4 and (new_z2_max - new_z2_min) >= 0.4:
+                h_avg = round(0.5 * (float(cx_p["size_whd"][1]) + float(cz_p["size_whd"][1])), 3)
+                if abs(float(cx_p["size_whd"][1]) - float(cz_p["size_whd"][1])) <= 0.08:
+                    cx_p["size_whd"][1] = h_avg
+                    cx_p["center_xyz"][1] = round(0.5 * h_avg, 3)
+                    cz_p["size_whd"][1] = h_avg
+                    cz_p["center_xyz"][1] = round(0.5 * h_avg, 3)
+                cx_p["center_xyz"][0] = round(0.5 * (new_x1_min + new_x1_max), 3)
+                cx_p["size_whd"][0] = round(new_x1_max - new_x1_min, 3)
+                cz_p["center_xyz"][2] = round(0.5 * (new_z2_min + new_z2_max), 3)
+                cz_p["size_whd"][0] = round(new_z2_max - new_z2_min, 3)
+
+
 def _seat_counter_appliances_and_cleanup(props: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop redundant under-counter cabinet shells covered by counter slabs and seat sinks/stoves flush on counters."""
+    """Drop redundant under-counter shells, connect L-counters, and seat fixtures/screens flush on supports."""
     counters = [p for p in props if p["category"] == "counter"]
     cleaned: list[dict[str, Any]] = []
     for p in props:
@@ -1848,7 +1958,10 @@ def _seat_counter_appliances_and_cleanup(props: list[dict[str, Any]]) -> list[di
                 continue
         cleaned.append(p)
 
-    # Seat countertop fixtures cleanly onto the top of overlapping/adjacent counters
+    _connect_l_counters(cleaned)
+    counters = [p for p in cleaned if p["category"] == "counter"]
+
+    # Seat countertop fixtures cleanly inside & onto the top of overlapping/adjacent counters
     for p in cleaned:
         if p["category"] not in {"sink", "stove", "microwave"} or not counters:
             continue
@@ -1864,13 +1977,61 @@ def _seat_counter_appliances_and_cleanup(props: list[dict[str, Any]]) -> list[di
                 best_dist = dist
                 best_c = c
         if best_c is not None:
+            p["yaw_deg"] = best_c["yaw_deg"]
+            chx, chz = _prop_half_extents_xz(best_c)
+            phx, phz = _prop_half_extents_xz(p)
+            # Ensure appliance never overhangs outside the supporting counter top
+            c_x_min, c_x_max = float(best_c["center_xyz"][0]) - chx, float(best_c["center_xyz"][0]) + chx
+            c_z_min, c_z_max = float(best_c["center_xyz"][2]) - chz, float(best_c["center_xyz"][2]) + chz
+            if 2.0 * phx > (c_x_max - c_x_min - 0.03):
+                shrink_x = max(0.24, c_x_max - c_x_min - 0.04)
+                if abs(abs(float(p["yaw_deg"])) - 90.0) < 1e-3:
+                    p["size_whd"][2] = round(shrink_x, 3)
+                else:
+                    p["size_whd"][0] = round(shrink_x, 3)
+                phx = 0.5 * shrink_x
+            if 2.0 * phz > (c_z_max - c_z_min - 0.03):
+                shrink_z = max(0.24, c_z_max - c_z_min - 0.04)
+                if abs(abs(float(p["yaw_deg"])) - 90.0) < 1e-3:
+                    p["size_whd"][0] = round(shrink_z, 3)
+                else:
+                    p["size_whd"][2] = round(shrink_z, 3)
+                phz = 0.5 * shrink_z
+
+            edge_x = min(0.025, max(0.0, 0.5 * (c_x_max - c_x_min - 2.0 * phx)))
+            edge_z = min(0.02, max(0.0, 0.5 * (c_z_max - c_z_min - 2.0 * phz)))
+            if c_x_max - phx - edge_x >= c_x_min + phx + edge_x:
+                px = min(max(px, c_x_min + phx + edge_x), c_x_max - phx - edge_x)
+            else:
+                px = float(best_c["center_xyz"][0])
+            if c_z_max - phz - edge_z >= c_z_min + phz + edge_z:
+                pz = min(max(pz, c_z_min + phz + edge_z), c_z_max - phz - edge_z)
+            else:
+                pz = float(best_c["center_xyz"][2])
+
             c_top = float(best_c["center_xyz"][1]) + 0.5 * float(best_c["size_whd"][1])
             h = float(p["size_whd"][1])
-            # Slight 1.5cm inset for sinks, flush rest for stoves/microwaves
             new_elev = round(max(0.15, c_top - (0.015 if p["category"] == "sink" else 0.002)), 3)
             p["elevation_m"] = new_elev
-            p["center_xyz"][1] = round(new_elev + 0.5 * h, 3)
-            p["yaw_deg"] = best_c["yaw_deg"]
+            p["center_xyz"] = [round(px, 3), round(new_elev + 0.5 * h, 3), round(pz, 3)]
+
+    # Seat elevated TVs/monitors/laptops resting on beds, desks, or tables cleanly ON TOP (never clipping inside)
+    surfaces = [p for p in cleaned if p["category"] in {"bed", "desk", "table", "counter"}]
+    for p in cleaned:
+        if p["category"] not in {"tv", "monitor"} or float(p.get("elevation_m", 0.0)) <= 0.15:
+            continue
+        px, _, pz = [float(v) for v in p["center_xyz"]]
+        for s in surfaces:
+            shx, shz = _prop_half_extents_xz(s)
+            dx = max(0.0, abs(px - float(s["center_xyz"][0])) - shx)
+            dz = max(0.0, abs(pz - float(s["center_xyz"][2])) - shz)
+            if math.hypot(dx, dz) <= 0.12:
+                s_top = float(s["center_xyz"][1]) + 0.5 * float(s["size_whd"][1])
+                if float(p.get("elevation_m", 0.0)) < s_top - 0.005:
+                    new_elev = round(s_top, 3)
+                    p["elevation_m"] = new_elev
+                    p["center_xyz"][1] = round(new_elev + 0.5 * float(p["size_whd"][1]), 3)
+                break
     return cleaned
 
 
@@ -1898,11 +2059,19 @@ def _finalize_prop_orientations_and_bounds(
         dz = prop.pop("_dz")
         cx, cy, cz = prop["center_xyz"]
         cat = prop["category"]
+        elev = float(prop.get("elevation_m", 0.0))
+        h_m = float(prop["size_whd"][1])
         max_wdist = 0.95 if cat in {"counter", "cabinet", "wardrobe", "bookshelf", "refrigerator", "desk"} else 0.65
 
         w_m, d_m, yaw_deg = _orient_prop_to_room_or_camera(
             np.array([cx, cz]), dx, dz, best_cam_xz, walls_cfg, max_wall_dist=max_wdist
         )
+        w_m, h_m, d_m = _apply_prop_min_dimensions(cat, w_m, h_m, d_m, elev)
+        if elev == 0.0:
+            cy = round(0.5 * h_m, 3)
+        else:
+            cy = round(elev + 0.5 * h_m, 3)
+
         cx, cz, w_m, d_m, attached = _attach_wall_prop_flush(cat, cx, cz, w_m, d_m, yaw_deg, walls_cfg)
         if abs(abs(yaw_deg) - 90.0) < 1e-3:
             dx, dz = d_m, w_m
@@ -1928,7 +2097,7 @@ def _finalize_prop_orientations_and_bounds(
                 cx, cz = float(snapped.x), float(snapped.y)
 
         prop["center_xyz"] = [round(cx, 3), cy, round(cz, 3)]
-        prop["size_whd"] = [round(w_m, 3), prop["size_whd"][1], round(d_m, 3)]
+        prop["size_whd"] = [round(w_m, 3), round(h_m, 3), round(d_m, 3)]
         prop["yaw_deg"] = round(yaw_deg, 1)
         if prop.get("elevation_m", 0.0) == 0.0:
             prop.pop("elevation_m", None)
@@ -2345,6 +2514,7 @@ def reconstruct_scene(
         color_tree,
         tree_colors,
         room_shape=effective_shape,
+        total_keyframes=len(detections),
     )
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
 
@@ -2403,6 +2573,7 @@ def reconstruct_from_phase0_dir(
     glb_out: Path | None = None
     if out_glb is not None:
         glb_out = export_manifest_to_glb(manifest_path, out_glb)
+    render_floorplan_diagram(manifest, manifest_path.parent / "floorplan_diagram.png")
     return manifest, glb_out
 
 
