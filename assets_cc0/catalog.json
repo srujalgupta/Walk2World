@@ -194,10 +194,10 @@
       "license": "CC0-1.0",
       "native_size_whd": [
         0.43,
-        0.45,
+        0.39,
         0.45
       ],
-      "triangles": 114
+      "triangles": 92
     },
     "kenney/refrigerator": {
       "path": "props/refrigerator.glb",
@@ -378,7 +378,7 @@
       "normal": "materials/door_wood/normal.jpg"
     },
     "counter_stone": {
-      "slug": "marble_01",
+      "slug": "seamless_granite_slab",
       "kind": "stone",
       "license": "CC0-1.0",
       "diffuse": "materials/counter_stone/diffuse.jpg",

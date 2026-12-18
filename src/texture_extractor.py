@@ -27,6 +27,7 @@ from src.scene_reconstructor import (
     _parse_frame_index,
     _rotate_y_matrix,
     compute_leveling_transform,
+    compute_vggt_crop_params,
     filter_frame_detections,
     fit_floor_plane_ransac,
     infer_vggt_preprocess_mode,
@@ -57,7 +58,7 @@ def delight_patch_bgr(
     strength: float = 0.85,
     min_target_l: float = 48.0,
 ) -> np.ndarray:
-    """Remove uneven shadows and lighting gradients in LAB space while preserving true albedo & texture."""
+    """Remove uneven shadows and 2D lighting ramps in LAB space while preserving true albedo & micro-texture."""
     if patch_bgr.size == 0:
         return patch_bgr
 
@@ -65,57 +66,96 @@ def delight_patch_bgr(
     if valid_mask is not None and valid_mask.shape[:2] == img.shape[:2]:
         missing = (~valid_mask.astype(bool)).astype(np.uint8) * 255
         if 0 < int(np.count_nonzero(missing)) < img.shape[0] * img.shape[1]:
-            img = cv2.inpaint(img, missing, 3, cv2.INPAINT_TELEA)
+            img = cv2.inpaint(img, missing, 4, cv2.INPAINT_TELEA)
 
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
     L, a, b = cv2.split(lab)
     h, w = L.shape[:2]
 
-    # Estimate smooth low-frequency illumination field via morphological close + Gaussian blur
-    k_morph = max(5, (min(h, w) // 16) | 1)
-    closed = cv2.morphologyEx(L, cv2.MORPH_CLOSE, np.ones((k_morph, k_morph), dtype=np.float32))
-    sigma_x = max(8.0, float(w) * 0.13)
-    sigma_y = max(8.0, float(h) * 0.13)
-    illum = cv2.GaussianBlur(closed, (0, 0), sigmaX=sigma_x, sigmaY=sigma_y, borderType=cv2.BORDER_REFLECT)
+    # 1. Remove global 2D linear illumination ramp so opposite patch edges match in brightness
+    if h >= 12 and w >= 12:
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        xn = (xx / max(1.0, float(w - 1))) - 0.5
+        yn = (yy / max(1.0, float(h - 1))) - 0.5
+        step = max(1, min(h, w) // 24)
+        A = np.column_stack([
+            xn[::step, ::step].ravel(),
+            yn[::step, ::step].ravel(),
+            np.ones_like(xn[::step, ::step]).ravel(),
+        ])
+        coef_L, _, _, _ = np.linalg.lstsq(A, L[::step, ::step].ravel(), rcond=None)
+        ramp_L = coef_L[0] * xn + coef_L[1] * yn
+        L = np.clip(L - 0.85 * strength * ramp_L, 8.0, 248.0)
+
+        coef_a, _, _, _ = np.linalg.lstsq(A, a[::step, ::step].ravel(), rcond=None)
+        coef_b, _, _, _ = np.linalg.lstsq(A, b[::step, ::step].ravel(), rcond=None)
+        a = np.clip(a - 0.55 * strength * (coef_a[0] * xn + coef_a[1] * yn), 0.0, 255.0)
+        b = np.clip(b - 0.55 * strength * (coef_b[0] * xn + coef_b[1] * yn), 0.0, 255.0)
+
+    # 2. Estimate smooth low-frequency illumination field (clip specular glints at p85 so bright lamps never darken floors)
+    l_cap = np.minimum(L, float(np.percentile(L, 86)))
+    sigma_x = max(8.0, float(w) * 0.14)
+    sigma_y = max(8.0, float(h) * 0.14)
+    illum = cv2.GaussianBlur(l_cap, (0, 0), sigmaX=sigma_x, sigmaY=sigma_y, borderType=cv2.BORDER_REFLECT)
     illum = np.maximum(illum, 28.0)
 
-    # Preserve overall natural brightness while lifting pitch-dark captures for clean PBR relighting
-    target_l = float(np.clip(np.median(L), min_target_l, 222.0))
-    l_norm = np.clip(L * (target_l / illum), 10.0, 245.0)
-    l_delit = np.clip(strength * l_norm + (1.0 - strength) * L, 8.0, 245.0)
+    target_l = float(np.clip(np.median(L), min_target_l, 224.0))
+    l_norm = np.clip(L * (target_l / illum), 10.0, 246.0)
+    l_delit = np.clip(strength * l_norm + (1.0 - strength) * L, 8.0, 246.0)
+    # Lock post-delight median cleanly to target_l so specular highlights cannot shift overall brightness darker
+    cur_med = float(np.median(l_delit))
+    if cur_med > 5.0 and abs(cur_med - target_l) > 1.0:
+        l_delit = np.clip(l_delit * (target_l / cur_med), 8.0, 246.0)
 
-    # Softly flatten extreme chromatic shadow/glare shifts on low-frequency chroma
+    # 3. Softly flatten uneven chromatic casts on low-frequency chroma while keeping surface hue
     a_blur = cv2.GaussianBlur(a, (0, 0), sigmaX=sigma_x, sigmaY=sigma_y, borderType=cv2.BORDER_REFLECT)
     b_blur = cv2.GaussianBlur(b, (0, 0), sigmaX=sigma_x, sigmaY=sigma_y, borderType=cv2.BORDER_REFLECT)
-    a_out = np.clip(a - 0.30 * (a_blur - float(np.median(a))), 0.0, 255.0)
-    b_out = np.clip(b - 0.30 * (b_blur - float(np.median(b))), 0.0, 255.0)
+    a_out = np.clip(a - 0.35 * (a_blur - float(np.median(a))), 0.0, 255.0)
+    b_out = np.clip(b - 0.35 * (b_blur - float(np.median(b))), 0.0, 255.0)
 
     merged = cv2.merge([l_delit, a_out, b_out]).astype(np.uint8)
     return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
 
 
-def make_tileable_patch(patch_bgr: np.ndarray, out_size: int = 512) -> np.ndarray:
-    """Turn a wall/floor crop into a seamless tileable texture while keeping the central 72% razor-sharp."""
+def _blend_axis_seamless(arr: np.ndarray, axis: int, border_frac: float) -> np.ndarray:
+    """Apply a 1D cosine-tapered periodic blend along one axis without introducing cross seams."""
+    n = arr.shape[axis]
+    half = n // 2
+    border = max(4, min(n // 2 - 1, int(round(border_frac * n))))
+    w1d = np.ones(n, dtype=np.float32)
+    ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, border, dtype=np.float32)))
+    w1d[:border] = ramp
+    w1d[-border:] = ramp[::-1]
+    if axis == 0:
+        w = w1d[:, None, None]
+    else:
+        w = w1d[None, :, None]
+    shifted = np.roll(arr, half, axis=axis)
+    return arr * w + shifted * (1.0 - w)
+
+
+def make_tileable_patch(patch_bgr: np.ndarray, out_size: int = 512, *, smooth_plain_wall: bool = False) -> np.ndarray:
+    """Turn a rectified wall/floor crop into a seamless multi-band tileable PBR texture with zero cross seams."""
     h_in, w_in = patch_bgr.shape[:2]
     interp = cv2.INTER_LANCZOS4 if max(h_in, w_in) < out_size else cv2.INTER_AREA
     sq = cv2.resize(patch_bgr, (out_size, out_size), interpolation=interp).astype(np.float32)
 
-    # Subtle contrast-preserving micro-sharpen so tile grout & grain stay crisp
-    blurred = cv2.GaussianBlur(sq, (0, 0), sigmaX=1.1, sigmaY=1.1)
-    sq = np.clip(sq + 0.22 * (sq - blurred), 0.0, 255.0)
+    micro_blur = cv2.GaussianBlur(sq, (0, 0), sigmaX=1.05, sigmaY=1.05)
+    sq = np.clip(sq + 0.24 * (sq - micro_blur), 0.0, 255.0)
 
-    half = out_size // 2
-    shifted = np.roll(np.roll(sq, half, axis=0), half, axis=1)
+    mid_blur = cv2.GaussianBlur(sq, (0, 0), sigmaX=max(3.5, out_size / 32.0), sigmaY=max(3.5, out_size / 32.0))
+    detail_energy = float(np.std(sq - mid_blur))
+    if smooth_plain_wall and detail_energy < 3.4:
+        sq = np.clip(0.26 * sq + 0.74 * (np.median(sq, axis=(0, 1), keepdims=True) + (sq - mid_blur) * 1.15), 0.0, 255.0)
 
-    border = max(4, int(round(0.14 * out_size)))
-    w1d = np.ones(out_size, dtype=np.float32)
-    ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, border, dtype=np.float32)))
-    w1d[:border] = ramp
-    w1d[-border:] = ramp[::-1]
-    w2d = np.outer(w1d, w1d)[:, :, None]
+    sigma_band = max(6.0, float(out_size) * 0.055)
+    low = cv2.GaussianBlur(sq, (0, 0), sigmaX=sigma_band, sigmaY=sigma_band, borderType=cv2.BORDER_REFLECT)
+    high = sq - low
 
-    blended = sq * w2d + shifted * (1.0 - w2d)
-    return np.clip(blended, 0.0, 255.0).astype(np.uint8)
+    # Sequential X -> Y 1D blends keep 100% periodic wrap without exposing outer corners along the center lines
+    low_t = _blend_axis_seamless(_blend_axis_seamless(low, axis=1, border_frac=0.28), axis=0, border_frac=0.28)
+    high_t = _blend_axis_seamless(_blend_axis_seamless(high, axis=1, border_frac=0.14), axis=0, border_frac=0.14)
+    return np.clip(low_t + high_t, 0.0, 255.0).astype(np.uint8)
 
 
 def synthesize_pbr_maps(
@@ -123,23 +163,24 @@ def synthesize_pbr_maps(
     surface_kind: str = "wall",
     base_roughness: float | None = None,
 ) -> tuple[Image.Image, Image.Image, Image.Image]:
-    """Generate (albedo_rgb, metallic_roughness_rgb, normal_rgb) PIL Images compliant with glTF 2.0."""
+    """Generate (albedo_rgb, metallic_roughness_rgb, normal_rgb) PIL Images compliant with glTF 2.0 (+Y OpenGL nor_gl)."""
     rgb = cv2.cvtColor(albedo_bgr, cv2.COLOR_BGR2RGB)
     gray = cv2.cvtColor(albedo_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
 
-    default_r = {"floor": 0.58, "wall": 0.86, "door": 0.62, "prop": 0.68}.get(surface_kind, 0.78)
+    default_r = {"floor": 0.50, "wall": 0.84, "door": 0.56, "prop": 0.66}.get(surface_kind, 0.78)
     r_center = (base_roughness if base_roughness is not None else default_r) * 255.0
-    # Micro-roughness modulated lightly around target roughness (darker grooves slightly rougher)
-    rough_g = np.clip(r_center - 0.22 * (gray - float(np.mean(gray))), 35.0, 248.0).astype(np.uint8)
+    rough_g = np.clip(r_center - 0.25 * (gray - float(np.mean(gray))), 32.0, 248.0).astype(np.uint8)
     mr_rgb = np.stack([np.full_like(rough_g, 255), rough_g, np.zeros_like(rough_g)], axis=-1)
 
-    # Tangent-space normal map from gentle Sobel height field
-    smooth_gray = cv2.GaussianBlur(gray, (3, 3), 0.7)
-    strength = {"floor": 0.028, "wall": 0.018, "door": 0.025, "prop": 0.025}.get(surface_kind, 0.020)
-    gx = cv2.Sobel(smooth_gray, cv2.CV_32F, 1, 0, ksize=3) * strength
-    gy = cv2.Sobel(smooth_gray, cv2.CV_32F, 0, 1, ksize=3) * strength
-    nz = np.ones_like(smooth_gray)
-    nrm = np.stack([-gx, -gy, nz], axis=-1)
+    # Periodic wrap-padded Sobel tangent-space normal map (+Y OpenGL nor_gl matching Poly Haven)
+    pad = 4
+    padded = np.pad(gray, ((pad, pad), (pad, pad)), mode="wrap")
+    smooth = cv2.GaussianBlur(padded, (3, 3), 0.7)
+    strength = {"floor": 0.032, "wall": 0.020, "door": 0.026, "prop": 0.026}.get(surface_kind, 0.020)
+    gx = cv2.Sobel(smooth, cv2.CV_32F, 1, 0, ksize=3)[pad:-pad, pad:-pad] * strength
+    gy = cv2.Sobel(smooth, cv2.CV_32F, 0, 1, ksize=3)[pad:-pad, pad:-pad] * strength
+    nz = np.ones_like(gray)
+    nrm = np.stack([-gx, gy, nz], axis=-1)
     nrm /= np.maximum(1e-6, np.linalg.norm(nrm, axis=-1, keepdims=True))
     nrm_u8 = np.clip((nrm * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
 
@@ -323,6 +364,187 @@ def _clean_median_rgba(patch_bgr: np.ndarray, min_l: int = 55) -> list[int]:
     return rgb + [255]
 
 
+def _rectified_planar_crop(
+    img_bgr: np.ndarray,
+    clean_mask: np.ndarray,
+    world_pts_frame: np.ndarray,
+    valid_grid_frame: np.ndarray,
+    R_total: np.ndarray,
+    floor_y_raw: float,
+    scale: float,
+    vggt_mode: str,
+    *,
+    plane_origin: np.ndarray,
+    axis_u: np.ndarray,
+    axis_v: np.ndarray,
+    plane_normal: np.ndarray,
+    out_size: int = 512,
+    perp_tol_m: float = 0.28,
+    min_side_px: int = 36,
+    u_bounds: tuple[float, float] | None = None,
+    v_bounds: tuple[float, float] | None = None,
+    flip_v_output: bool = False,
+) -> tuple[np.ndarray, float, float] | None:
+    """Orthographically rectify a wall/floor surface from perspective camera view into metric (u, v) space."""
+    h_img, w_img = img_bgr.shape[:2]
+    h_vggt, w_vggt = world_pts_frame.shape[:2]
+    if clean_mask.shape[:2] != (h_img, w_img):
+        clean_mask = cv2.resize(clean_mask.astype(np.uint8), (w_img, h_img), interpolation=cv2.INTER_NEAREST) > 0
+
+    vmask = map_mask_to_vggt(clean_mask, (h_vggt, w_vggt), mode=vggt_mode) & valid_grid_frame
+    vy, vx = np.where(vmask)
+    if len(vx) < 60:
+        return None
+
+    pts_raw = world_pts_frame[vy, vx].astype(np.float64)
+    pts_m = pts_raw @ R_total.T
+    pts_m[:, 1] -= floor_y_raw
+    pts_m *= scale
+
+    rel = pts_m - plane_origin.reshape(1, 3)
+    perp = np.abs(rel @ plane_normal)
+    u_m = rel @ axis_u
+    v_m = rel @ axis_v
+
+    keep = perp <= perp_tol_m
+    if u_bounds is not None:
+        keep &= (u_m >= u_bounds[0]) & (u_m <= u_bounds[1])
+    if v_bounds is not None:
+        keep &= (v_m >= v_bounds[0]) & (v_m <= v_bounds[1])
+
+    if int(np.count_nonzero(keep)) < 50:
+        return None
+
+    params = compute_vggt_crop_params((h_img, w_img), (h_vggt, w_vggt), mode=vggt_mode)
+    sx, sy = float(params["scale_x"]), float(params["scale_y"])
+    ox_off, oy_off = float(params["offset_x"]), float(params["offset_y"])
+
+    # Convert kept VGGT grid coords back to original keyframe pixel coords
+    img_x = (vx[keep].astype(np.float64) + 0.5 + ox_off) / sx - 0.5
+    img_y = (vy[keep].astype(np.float64) + 0.5 + oy_off) / sy - 0.5
+    valid_px = (img_x >= 1.0) & (img_x < w_img - 1.0) & (img_y >= 1.0) & (img_y < h_img - 1.0)
+    if int(np.count_nonzero(valid_px)) < 50:
+        return None
+
+    src_uv = np.column_stack([u_m[keep][valid_px], v_m[keep][valid_px]]).astype(np.float32)
+    dst_xy = np.column_stack([img_x[valid_px], img_y[valid_px]]).astype(np.float32)
+    if float(np.ptp(src_uv[:, 0])) < 0.35 or float(np.ptp(src_uv[:, 1])) < 0.35:
+        return None
+
+    H_m_to_img, inl = cv2.findHomography(src_uv, dst_xy, cv2.RANSAC, ransacReprojThreshold=4.5)
+    if H_m_to_img is None or inl is None or int(inl.sum()) < max(35, int(0.32 * len(src_uv))):
+        return None
+
+    inl_uv = src_uv[inl.ravel() > 0]
+    u0_min, v0_min = np.percentile(inl_uv, 4, axis=0)
+    u0_max, v0_max = np.percentile(inl_uv, 96, axis=0)
+
+    # Fast 128x128 scoring sweep -> single high-res 512x512 LANCZOS4 warp for winning patch (~25x faster)
+    mask_u8 = clean_mask.astype(np.uint8) * 255
+    thumb_sz = 128
+    best_cand: tuple[float, np.ndarray, float, float, float] | None = None
+    for patch_m in (1.0, 0.85, 0.65):
+        if (u0_max - u0_min) < patch_m * 0.90 or (v0_max - v0_min) < patch_m * 0.90:
+            continue
+        us = np.linspace(u0_min, max(u0_min, u0_max - patch_m), 4)
+        vs = np.linspace(v0_min, max(v0_min, v0_max - patch_m), 4)
+        for uc in us:
+            for vc in vs:
+                if flip_v_output:
+                    m_quad = np.array([
+                        [uc, vc + patch_m],
+                        [uc + patch_m, vc + patch_m],
+                        [uc + patch_m, vc],
+                        [uc, vc],
+                    ], dtype=np.float32).reshape(-1, 1, 2)
+                else:
+                    m_quad = np.array([
+                        [uc, vc],
+                        [uc + patch_m, vc],
+                        [uc + patch_m, vc + patch_m],
+                        [uc, vc + patch_m],
+                    ], dtype=np.float32).reshape(-1, 1, 2)
+
+                img_quad = cv2.perspectiveTransform(m_quad, H_m_to_img).reshape(4, 2)
+                if (
+                    np.min(img_quad[:, 0]) < -4
+                    or np.max(img_quad[:, 0]) >= w_img + 4
+                    or np.min(img_quad[:, 1]) < -4
+                    or np.max(img_quad[:, 1]) >= h_img + 4
+                ):
+                    continue
+                edge_lens = [float(np.linalg.norm(img_quad[(k + 1) % 4] - img_quad[k])) for k in range(4)]
+                if min(edge_lens) < min_side_px:
+                    continue
+                quad_area = abs(0.5 * sum(
+                    img_quad[k, 0] * img_quad[(k + 1) % 4, 1] - img_quad[(k + 1) % 4, 0] * img_quad[k, 1]
+                    for k in range(4)
+                ))
+                if quad_area < float(min_side_px * min_side_px):
+                    continue
+
+                t_quad = np.array([
+                    [0.0, 0.0],
+                    [thumb_sz - 1.0, 0.0],
+                    [thumb_sz - 1.0, thumb_sz - 1.0],
+                    [0.0, thumb_sz - 1.0],
+                ], dtype=np.float32)
+                M_thumb = cv2.getPerspectiveTransform(img_quad, t_quad)
+                warped_mask = cv2.warpPerspective(mask_u8, M_thumb, (thumb_sz, thumb_sz), flags=cv2.INTER_NEAREST) > 127
+                cov = float(np.mean(warped_mask))
+                if cov < 0.88:
+                    continue
+
+                thumb_bgr = cv2.warpPerspective(
+                    img_bgr, M_thumb, (thumb_sz, thumb_sz), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REFLECT_101
+                )
+                gray = cv2.cvtColor(thumb_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                glare_frac = float(np.mean(gray >= 242.0))
+                dark_frac = float(np.mean(gray <= 45.0))
+                if glare_frac > 0.22:
+                    continue
+
+                # Penalize uneven stripes/objects in color & luminance (e.g., yellow pipes or dark shadows)
+                lab_th = cv2.cvtColor(thumb_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+                grid4 = cv2.resize(lab_th, (4, 4), interpolation=cv2.INTER_AREA)
+                patch_unif = float(np.std(grid4[:, :, 0]) + 1.8 * np.std(grid4[:, :, 1]) + 1.8 * np.std(grid4[:, :, 2]))
+                col_means = lab_th.mean(axis=0)
+                col_med = np.median(col_means, axis=0)
+                max_col_spike = float(np.max(np.linalg.norm((col_means - col_med) * np.array([0.8, 1.8, 1.8]), axis=1)))
+                row_means = lab_th.mean(axis=1)
+                row_med = np.median(row_means, axis=0)
+                max_row_spike = float(np.max(np.linalg.norm((row_means - row_med) * np.array([0.8, 1.8, 1.8]), axis=1)))
+                stripe_pen = 1.0 / (1.0 + max(0.0, max(max_col_spike, max_row_spike) - 10.0) / 8.0)
+                unif_bonus = (1.0 / (1.0 + patch_unif / 16.0)) * stripe_pen
+
+                px_per_m = min(edge_lens) / patch_m
+                score = (px_per_m * (cov ** 3) * (patch_m ** 0.7)) * unif_bonus * (1.0 - 0.7 * glare_frac) * (1.0 - 0.45 * dark_frac)
+                if best_cand is None or score > best_cand[0]:
+                    best_cand = (score, img_quad, px_per_m, cov, float(np.median(gray)))
+        if best_cand is not None:
+            break
+
+    if best_cand is None:
+        return None
+
+    score, win_quad, px_per_m, _, _ = best_cand
+    out_quad = np.array([
+        [0.0, 0.0],
+        [out_size - 1.0, 0.0],
+        [out_size - 1.0, out_size - 1.0],
+        [0.0, out_size - 1.0],
+    ], dtype=np.float32)
+    M_full = cv2.getPerspectiveTransform(win_quad, out_quad)
+    full_mask = cv2.warpPerspective(mask_u8, M_full, (out_size, out_size), flags=cv2.INTER_NEAREST) > 127
+    full_bgr = cv2.warpPerspective(
+        img_bgr, M_full, (out_size, out_size), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101
+    )
+    if float(np.mean(full_mask)) < 0.995:
+        missing = (~full_mask).astype(np.uint8) * 255
+        full_bgr = cv2.inpaint(full_bgr, missing, 4, cv2.INPAINT_TELEA)
+    return full_bgr, px_per_m, score
+
+
 def _save_pbr_bundle(
     albedo_bgr: np.ndarray,
     out_dir: Path,
@@ -333,6 +555,7 @@ def _save_pbr_bundle(
     primary_rgba: list[int] | None = None,
     secondary_rgba: list[int] | None = None,
     secondary_albedo_rel: str | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     alb_img, mr_img, nrm_img = synthesize_pbr_maps(albedo_bgr, surface_kind=surface_kind)
@@ -352,6 +575,8 @@ def _save_pbr_bundle(
         bundle["secondary_rgba"] = secondary_rgba
     if secondary_albedo_rel is not None:
         bundle["secondary_albedo"] = secondary_albedo_rel
+    if extra:
+        bundle.update(extra)
     return bundle
 
 
@@ -531,33 +756,73 @@ def extract_realistic_textures(
         # Dilate occlusion mask slightly so furniture silhouette edges never leak onto walls/floor
         occlusion_masks[s_idx] = cv2.dilate(occ.astype(np.uint8), np.ones((7, 7), dtype=np.uint8), iterations=1) > 0
 
-    # 1. Floor texture extraction (cleanest unoccluded floor patch + de-light + tile)
+    # 1. Floor texture extraction (3D planar homography rectification + brightness match to clean central tiles)
     best_floor_patch: np.ndarray | None = None
     best_floor_score = -1.0
+    floor_origin = np.array([0.0, float(manifest["floor"].get("y", 0.0)), 0.0], dtype=np.float64)
+    # Sample global clean floor brightness from all floor frames so dark doormat shadows never win
+    floor_vals: list[float] = []
+    for d in parsed_dets:
+        if d["label"] == "floor":
+            cm = d["mask_orig"] & (~occlusion_masks[d["frame_idx"]])
+            if int(np.count_nonzero(cm)) >= 100:
+                px_l = cv2.cvtColor(loaded_frames[d["frame_idx"]], cv2.COLOR_BGR2GRAY)[cm]
+                floor_vals.append(float(np.percentile(px_l, 75)))
+    target_floor_l = float(np.percentile(floor_vals, 80)) if floor_vals else 175.0
+
     for d in parsed_dets:
         if d["label"] != "floor":
             continue
         s_idx = d["frame_idx"]
         clean_mask = d["mask_orig"] & (~occlusion_masks[s_idx])
-        crop = _largest_clean_mask_crop(loaded_frames[s_idx], clean_mask, min_side=28)
-        if crop is None:
-            continue
-        score = float(crop.shape[0] * crop.shape[1]) * d["score"]
+        rect = _rectified_planar_crop(
+            loaded_frames[s_idx],
+            clean_mask,
+            world_points[s_idx],
+            valid_grid[s_idx],
+            R_total,
+            floor_y_raw,
+            scale,
+            vggt_mode,
+            plane_origin=floor_origin,
+            axis_u=np.array([1.0, 0.0, 0.0], dtype=np.float64),
+            axis_v=np.array([0.0, 0.0, 1.0], dtype=np.float64),
+            plane_normal=np.array([0.0, 1.0, 0.0], dtype=np.float64),
+            out_size=tile_size,
+            perp_tol_m=0.22,
+            min_side_px=30,
+            flip_v_output=False,
+        )
+        if rect is not None:
+            patch, _, sc_rect = rect
+            med_l = float(np.median(cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)))
+            bright_bonus = (min(1.15, max(0.30, med_l / max(80.0, target_floor_l)))) ** 2
+            score = sc_rect * max(0.3, d["score"]) * bright_bonus
+        else:
+            crop = _largest_clean_mask_crop(loaded_frames[s_idx], clean_mask, min_side=28)
+            if crop is None:
+                continue
+            patch = crop
+            med_l = float(np.median(cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)))
+            bright_bonus = (min(1.15, max(0.25, med_l / max(80.0, target_floor_l)))) ** 2
+            score = float(crop.shape[0] * crop.shape[1]) * d["score"] * 0.25 * bright_bonus
         if score > best_floor_score:
             best_floor_score = score
-            best_floor_patch = crop
+            best_floor_patch = patch
 
     if best_floor_patch is not None:
-        floor_delit = delight_patch_bgr(best_floor_patch, strength=0.86, min_target_l=105.0)
-        floor_tiled = make_tileable_patch(floor_delit, out_size=tile_size)
+        floor_delit = delight_patch_bgr(best_floor_patch, strength=0.88, min_target_l=min(200.0, max(85.0, target_floor_l * 0.92)))
+        floor_tiled = make_tileable_patch(floor_delit, out_size=tile_size, smooth_plain_wall=True)
     else:
         floor_tiled = _synthesize_fallback_patch(manifest.get("floor", {}).get("color_rgba"), "floor", size=tile_size)
     tex_manifest["floor"] = _save_pbr_bundle(floor_tiled, tex_root, "floor", "textures", "floor")
 
-    # 2. Per-wall texture extraction (orthogonal cam angle + clean unoccluded wall crop + de-light + tile)
+    # 2. Per-wall texture extraction (3D planar homography + ortho angle + multi-wall room coherence)
     dominant_wall_tiled: np.ndarray | None = None
     dominant_wall_score = -1.0
-    wall_raw_patches: dict[str, tuple[float, np.ndarray]] = {}
+    dominant_detail_energy = 0.0
+    wall_raw_patches: dict[str, tuple[float, float, np.ndarray]] = {}
+    ceil_h = float(manifest.get("ceiling_height_m", 2.65))
 
     for w_cfg in manifest.get("walls", []):
         wid = w_cfg["id"]
@@ -568,7 +833,6 @@ def extract_realistic_textures(
         if wlen < 1e-4:
             continue
         ux, uz = dx / wlen, dz / wlen
-        # Clockwise wall inward normal is (uz, -ux); camera faces wall orthogonally when cam_fwd dot (-inward) -> +1
         in_x, in_z = uz, -ux
 
         best_w_score = -1.0
@@ -586,46 +850,83 @@ def extract_realistic_textures(
 
             s_idx = d["frame_idx"]
             clean_mask = d["mask_orig"] & (~occlusion_masks[s_idx])
-            crop = _largest_clean_mask_crop(loaded_frames[s_idx], clean_mask, min_side=40)
-            if crop is None or min(crop.shape[:2]) < 40:
-                continue
-            # Trim extreme aspect strips so door jambs don't stretch horizontally across a whole wall
-            ch, cw = crop.shape[:2]
-            if max(ch, cw) > 2.4 * min(ch, cw):
-                s_side = min(ch, cw)
-                y_c, x_c = ch // 2, cw // 2
-                crop = crop[max(0, y_c - s_side // 2):y_c + s_side // 2 + 1, max(0, x_c - s_side // 2):x_c + s_side // 2 + 1]
-
             ortho = 1.0
             if s_idx in cam_fwd_m:
                 cf = cam_fwd_m[s_idx]
                 dot_wall = float(cf[0] * (-in_x) + cf[2] * (-in_z))
                 ortho = max(0.25, 0.5 + 0.8 * dot_wall)
 
-            cand_score = math.sqrt(float(crop.shape[0] * crop.shape[1])) * ortho * d["score"] * frac_on_wall
+            rect = _rectified_planar_crop(
+                loaded_frames[s_idx],
+                clean_mask,
+                world_points[s_idx],
+                valid_grid[s_idx],
+                R_total,
+                floor_y_raw,
+                scale,
+                vggt_mode,
+                plane_origin=np.array([wx0, float(manifest["floor"].get("y", 0.0)), wz0], dtype=np.float64),
+                axis_u=np.array([ux, 0.0, uz], dtype=np.float64),
+                axis_v=np.array([0.0, 1.0, 0.0], dtype=np.float64),
+                plane_normal=np.array([in_x, 0.0, in_z], dtype=np.float64),
+                out_size=tile_size,
+                perp_tol_m=0.30,
+                min_side_px=34,
+                u_bounds=(-0.25, wlen + 0.25),
+                v_bounds=(0.05, ceil_h + 0.15),
+                flip_v_output=True,
+            )
+            if rect is not None:
+                crop, _, sc_rect = rect
+                cand_score = sc_rect * ortho * d["score"] * frac_on_wall
+            else:
+                crop = _largest_clean_mask_crop(loaded_frames[s_idx], clean_mask, min_side=40)
+                if crop is None or min(crop.shape[:2]) < 40:
+                    continue
+                ch, cw = crop.shape[:2]
+                if max(ch, cw) > 2.4 * min(ch, cw):
+                    s_side = min(ch, cw)
+                    y_c, x_c = ch // 2, cw // 2
+                    crop = crop[max(0, y_c - s_side // 2):y_c + s_side // 2 + 1, max(0, x_c - s_side // 2):x_c + s_side // 2 + 1]
+                cand_score = math.sqrt(float(crop.shape[0] * crop.shape[1])) * ortho * d["score"] * frac_on_wall * 0.22
+
             if cand_score > best_w_score:
                 best_w_score = cand_score
                 best_w_crop = crop
 
         if best_w_crop is not None:
-            wall_delit = delight_patch_bgr(best_w_crop, min_target_l=110.0)
-            wall_tiled = make_tileable_patch(wall_delit, out_size=tile_size)
-            wall_raw_patches[wid] = (best_w_score, wall_tiled)
+            wall_delit = delight_patch_bgr(best_w_crop, strength=0.88, min_target_l=125.0)
+            wall_tiled = make_tileable_patch(wall_delit, out_size=tile_size, smooth_plain_wall=True)
+            mid_b = cv2.GaussianBlur(wall_tiled.astype(np.float32), (0, 0), sigmaX=max(3.5, tile_size / 32.0))
+            detail_e = float(np.std(wall_tiled.astype(np.float32) - mid_b))
+            wall_raw_patches[wid] = (best_w_score, detail_e, wall_tiled)
             if best_w_score > dominant_wall_score:
                 dominant_wall_score = best_w_score
                 dominant_wall_tiled = wall_tiled
+                dominant_detail_energy = detail_e
 
+    # Harmonize walls across same room: match brightness on plain drywall, share clean crisp tiles on tiled rooms
+    dom_l = float(np.median(cv2.cvtColor(dominant_wall_tiled, cv2.COLOR_BGR2LAB)[:, :, 0])) if dominant_wall_tiled is not None else 175.0
     for w_cfg in manifest.get("walls", []):
         wid = w_cfg["id"]
         if wid in wall_raw_patches:
-            patch = wall_raw_patches[wid][1]
+            w_sc, w_de, patch = wall_raw_patches[wid]
+            if dominant_wall_tiled is not None and (w_sc < dominant_wall_score * 0.28 or (dominant_detail_energy >= 3.6 and w_de < 2.2)):
+                patch = dominant_wall_tiled
+            elif dominant_detail_energy < 3.4 and dominant_wall_tiled is not None:
+                # Harmonize plain painted plaster brightness across shadowed corners
+                lab_w = cv2.cvtColor(patch, cv2.COLOR_BGR2LAB).astype(np.float32)
+                w_l = float(np.median(lab_w[:, :, 0]))
+                if abs(w_l - dom_l) < 42.0:
+                    lab_w[:, :, 0] = np.clip(lab_w[:, :, 0] + 0.65 * (dom_l - w_l), 20.0, 244.0)
+                    patch = cv2.cvtColor(lab_w.astype(np.uint8), cv2.COLOR_LAB2BGR)
         elif dominant_wall_tiled is not None:
             patch = dominant_wall_tiled
         else:
             patch = _synthesize_fallback_patch(w_cfg.get("color_rgba"), "wall", size=tile_size)
         tex_manifest["walls"][wid] = _save_pbr_bundle(patch, tex_root / "walls", wid, "textures/walls", "wall")
 
-    # 3. Door PBR material (extract clean de-lit wood color swatch and synthesize seamless wood grain instead of pasting a raw cropped door photo)
+    # 3. Door PBR material & casing trim color (separate inner door panel vs dark stone/wood doorframe)
     for w_cfg in manifest.get("walls", []):
         wx0, wz0 = [float(v) for v in w_cfg["start_xz"]]
         wx1, wz1 = [float(v) for v in w_cfg["end_xz"]]
@@ -642,6 +943,7 @@ def extract_realistic_textures(
 
             best_d_score = -1.0
             best_d_swatch: np.ndarray | None = None
+            best_d_frame_rgba: list[int] | None = None
             for relax_dist in (False, True):
                 for d in parsed_dets:
                     if d["label"] != "door":
@@ -652,17 +954,31 @@ def extract_realistic_textures(
                     s_idx = d["frame_idx"]
                     img_bgr = loaded_frames[s_idx]
                     h_img, w_img = img_bgr.shape[:2]
-                    swatch = _largest_clean_mask_crop(img_bgr, d["mask_orig"], min_side=24)
-                    if swatch is None or swatch.size == 0:
-                        continue
                     ys, xs = np.where(d["mask_orig"])
                     if len(xs) < 60:
                         continue
-                    bw_d, bh_d = int(xs.max()) - int(xs.min()) + 1, int(ys.max()) - int(ys.min()) + 1
+                    x_min, x_max = int(xs.min()), int(xs.max())
+                    y_min, y_max = int(ys.min()), int(ys.max())
+                    bw_d, bh_d = x_max - x_min + 1, y_max - y_min + 1
                     aspect = bh_d / max(1.0, float(bw_d))
                     is_full_door = (1.2 <= aspect <= 3.8 and bw_d >= 0.22 * w_img)
                     if relax_dist and not is_full_door:
                         continue
+
+                    # Crop strict interior door panel (55% central width, 15..85% height) so black frames don't pollute
+                    ix0, ix1 = x_min + int(0.22 * bw_d), x_min + int(0.78 * bw_d)
+                    iy0, iy1 = y_min + int(0.15 * bh_d), y_min + int(0.85 * bh_d)
+                    center_mask = d["mask_orig"].copy()
+                    center_mask[:, :ix0] = False
+                    center_mask[:, ix1:] = False
+                    center_mask[:iy0, :] = False
+                    center_mask[iy1:, :] = False
+                    swatch = _largest_clean_mask_crop(img_bgr, center_mask, min_side=18)
+                    if swatch is None or swatch.size == 0:
+                        swatch = _largest_clean_mask_crop(img_bgr, d["mask_orig"], min_side=24)
+                    if swatch is None or swatch.size == 0:
+                        continue
+
                     aspect_bonus = 1.0 if is_full_door else 0.2
                     med_rgb = np.median(swatch.reshape(-1, 3), axis=0)[[2, 1, 0]].astype(np.float32)
                     col_diff = float(np.linalg.norm(med_rgb - target_rgba))
@@ -671,25 +987,45 @@ def extract_realistic_textures(
                     if sc > best_d_score:
                         best_d_score = sc
                         best_d_swatch = swatch
+                        # Sample outer perimeter band (around doorframe jamb) for architectural trim color
+                        outer = cv2.dilate(d["mask_orig"].astype(np.uint8), np.ones((15, 15), dtype=np.uint8), iterations=1) > 0
+                        inner = cv2.dilate(d["mask_orig"].astype(np.uint8), np.ones((3, 3), dtype=np.uint8), iterations=1) > 0
+                        jamb_ring = outer & (~inner)
+                        if int(jamb_ring.sum()) >= 30:
+                            jamb_px = img_bgr[jamb_ring][:, [2, 1, 0]]
+                            jamb_l = 0.299 * jamb_px[:, 0] + 0.587 * jamb_px[:, 1] + 0.114 * jamb_px[:, 2]
+                            # Prefer darker jamb surround over white wall overlap
+                            dark_jamb = jamb_px[jamb_l <= float(np.percentile(jamb_l, 45))]
+                            if len(dark_jamb) >= 12:
+                                jm = np.median(dark_jamb, axis=0)
+                                best_d_frame_rgba = [int(np.clip(round(float(v)), 34, 215)) for v in jm] + [255]
                 if best_d_swatch is not None:
                     break
 
+            door_finish = "wood"
             if best_d_swatch is not None:
-                raw_med = np.median(best_d_swatch.reshape(-1, 3), axis=0)[[2, 1, 0]].astype(np.float32)
-                raw_p75 = np.percentile(best_d_swatch.reshape(-1, 3), 75, axis=0)[[2, 1, 0]].astype(np.float32)
+                raw_rgb = best_d_swatch.reshape(-1, 3)[:, [2, 1, 0]].astype(np.float32)
+                raw_med = np.median(raw_rgb, axis=0)
+                raw_p75 = np.percentile(raw_rgb, 75, axis=0)
                 is_white_painted_door = (
-                    float(raw_p75.max()) >= 140.0
+                    float(raw_p75.max()) >= 112.0
                     and float(raw_p75.max() - raw_p75.min()) <= 24.0
                     and float(raw_med.max() - raw_med.min()) <= 22.0
                 )
                 if is_white_painted_door:
-                    d_delit = delight_patch_bgr(best_d_swatch, strength=0.80, min_target_l=168.0)
-                    door_rgba = [214, 217, 220, 255]
+                    door_finish = "painted"
+                    door_rgba = [226, 229, 232, 255]
                 else:
                     d_delit = delight_patch_bgr(best_d_swatch, strength=0.75, min_target_l=48.0)
-                    door_rgba = _clean_median_rgba(d_delit, min_l=42)
+                    door_rgba = _clean_median_rgba(d_delit, min_l=46)
+                    # Reject cool slate-blue/green shadow bounce casts on stained wood doors
+                    if door_rgba[2] > door_rgba[0] + 4 or (max(door_rgba[:3]) - min(door_rgba[:3]) <= 22 and door_rgba[1] >= door_rgba[0]):
+                        door_rgba = [90, 63, 49, 255]
             else:
                 door_rgba = [int(v) for v in (op.get("color_rgba") or [138, 92, 58, 255])]
+                if max(door_rgba[:3]) - min(door_rgba[:3]) <= 18 and min(door_rgba[:3]) >= 105:
+                    door_finish = "painted"
+                    door_rgba = [226, 229, 232, 255]
             d_grain = _synthesize_wood_grain_patch(door_rgba, width=256, height=512)
             tex_manifest["doors"][did] = _save_pbr_bundle(
                 d_grain,
@@ -698,10 +1034,20 @@ def extract_realistic_textures(
                 "textures/doors",
                 "door",
                 primary_rgba=door_rgba,
+                extra={
+                    "finish": door_finish,
+                    "frame_rgba": best_d_frame_rgba or [62, 58, 56, 255],
+                },
             )
 
-    # 4. Prop textures + SAM2 RGBA crops for top hero props (TripoSR-ready)
+    # 4. Prop textures + SAM2 RGBA crops (merge same-frame category masks & exclude stacked clutter)
     hero_candidates: list[tuple[float, dict[str, Any], dict[str, Any]]] = []
+    frame_cat_masks: dict[tuple[int, str], np.ndarray] = {}
+    for det in parsed_dets:
+        key = (det["frame_idx"], det["label"])
+        frame_cat_masks[key] = (frame_cat_masks[key] | det["mask_orig"]) if key in frame_cat_masks else det["mask_orig"].copy()
+
+    prop_surface_textures: dict[str, dict[str, Any]] = {}
     for prop in manifest.get("props", []):
         pid = prop["id"]
         pcat = prop["category"]
@@ -721,7 +1067,7 @@ def extract_realistic_textures(
             ys_p, xs_p = np.where(det["mask_orig"])
             box_area_p = max(1.0, float((int(xs_p.max()) - int(xs_p.min()) + 1) * (int(ys_p.max()) - int(ys_p.min()) + 1))) if len(xs_p) else 1.0
             fill_p = m_area / box_area_p
-            # Prefer full, solid, well-centered views over tiny clipped edge fragments
+            # Reward frames that also observe blue bedspread or wide unoccluded surface area
             sc = det["score"] * math.sqrt(max(1.0, m_area)) * (0.4 + 0.6 * fill_p) / (1.0 + dist)
             if sc > best_p_score:
                 best_p_score = sc
@@ -729,75 +1075,145 @@ def extract_realistic_textures(
 
         sec_rgba: list[int] | None = None
         sec_albedo_rel: str | None = None
+        bed_cover_rel: str | None = None
+        bed_cover_rgba: list[int] | None = None
+        extra_prop: dict[str, Any] = {}
+
         if best_p_det is not None:
             s_idx = best_p_det["frame_idx"]
             img_bgr = loaded_frames[s_idx]
-            mask_p = best_p_det["mask_orig"]
-            # Extract clean interior surface swatch rather than full cluttered bounding photo
-            crop = _largest_clean_mask_crop(img_bgr, mask_p, min_side=20)
+
+            # Union nearby same-category detections in the best frame (fixes bed wood-frame + blanket split)
+            mask_p = best_p_det["mask_orig"].copy()
+            for other in parsed_dets:
+                if other["frame_idx"] == s_idx and other["label"] == best_p_det["label"]:
+                    if np.any(mask_p & other["mask_orig"]) or float(np.linalg.norm(other["med_m"][[0, 2]] - best_p_det["med_m"][[0, 2]])) < 0.85:
+                        mask_p |= other["mask_orig"]
+
+            # Exclude overlapping foreground appliances/clutter so sink/microwave/laptop don't stain counters/beds
+            clutter_cats = {"sink", "stove", "microwave", "tv"} if pcat in {"counter", "desk", "table", "bed"} else set()
+            clean_p_mask = mask_p.copy()
+            for oc_cat in clutter_cats:
+                if (s_idx, oc_cat) in frame_cat_masks:
+                    oc_dil = cv2.dilate(frame_cat_masks[(s_idx, oc_cat)].astype(np.uint8), np.ones((7, 7), dtype=np.uint8), iterations=1) > 0
+                    if int(np.count_nonzero(clean_p_mask & (~oc_dil))) >= 80:
+                        clean_p_mask &= (~oc_dil)
+
+            crop = _largest_clean_mask_crop(img_bgr, clean_p_mask, min_side=20)
             if crop is None:
-                ys, xs = np.where(mask_p)
+                ys, xs = np.where(clean_p_mask)
                 if len(xs) >= 20:
                     crop = img_bgr[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1]
             is_dark_cat = pcat in {"refrigerator", "stove", "microwave", "tv", "desk"}
             target_l_prop = 32.0 if is_dark_cat else 64.0
-            bed_cover_rgba: list[int] | None = None
             if crop is not None and crop.size > 0:
                 p_delit = delight_patch_bgr(crop, strength=0.68, min_target_l=target_l_prop)
                 p_resized = make_tileable_patch(p_delit, out_size=tile_size)
             else:
                 p_resized = _synthesize_fallback_patch(prop.get("color_rgba"), "prop", size=tile_size)
 
-            # Extract secondary material swatch (e.g., under-counter cabinet doors for counters, wood frame + textile cover for beds)
             if pcat == "counter":
+                # Sample granite slab top (upper 22% of counter mask) separately from wood drawers below
+                ys_c, _ = np.where(clean_p_mask)
+                if len(ys_c) >= 40:
+                    top_band = clean_p_mask.copy()
+                    top_band[int(np.percentile(ys_c, 22)):, :] = False
+                    if (s_idx, "cabinet") in frame_cat_masks:
+                        top_band &= (~frame_cat_masks[(s_idx, "cabinet")])
+                    if int(np.count_nonzero(top_band)) >= 40:
+                        slab_px = img_bgr[top_band][:, [2, 1, 0]].astype(np.float32)
+                        luma_s = 0.299 * slab_px[:, 0] + 0.587 * slab_px[:, 1] + 0.114 * slab_px[:, 2]
+                        # Trim extreme white reflections/bowls to recover true granite slab hue
+                        mid_slab = slab_px[luma_s <= float(np.percentile(luma_s, 65))]
+                        if len(mid_slab) >= 25:
+                            s_med = np.median(mid_slab, axis=0)
+                            extra_prop["slab_rgba"] = [int(np.clip(round(float(v)), 34, 210)) for v in s_med] + [255]
+
                 for other in parsed_dets:
                     if other["frame_idx"] == s_idx and other["label"] == "cabinet":
                         dist_c = float(np.linalg.norm(other["med_m"][[0, 2]] - pc[[0, 2]]))
                         if dist_c <= max(1.2, 0.75 * max(w, d_sz)):
                             c_crop = _largest_clean_mask_crop(img_bgr, other["mask_orig"], min_side=20)
                             if c_crop is not None and c_crop.size > 0:
-                                c_delit = delight_patch_bgr(c_crop, strength=0.72, min_target_l=52.0)
+                                c_delit = delight_patch_bgr(c_crop, strength=0.72, min_target_l=56.0)
                                 c_tiled = make_tileable_patch(c_delit, out_size=tile_size)
-                                sec_rgba = _clean_median_rgba(c_tiled, min_l=38)
+                                # Exclude bright chrome handles when measuring brown/wood cabinet door base color
+                                c_rgb = c_tiled.reshape(-1, 3)[:, [2, 1, 0]].astype(np.float32)
+                                c_l = 0.299 * c_rgb[:, 0] + 0.587 * c_rgb[:, 1] + 0.114 * c_rgb[:, 2]
+                                c_base = c_rgb[c_l <= float(np.percentile(c_l, 70))]
+                                c_med = np.median(c_base if len(c_base) >= 20 else c_rgb, axis=0)
+                                sec_rgba = [int(np.clip(round(float(v)), 42, 220)) for v in c_med] + [255]
                                 sec_path = tex_root / "props" / f"{pid}_cabinet_albedo.png"
                                 sec_path.parent.mkdir(parents=True, exist_ok=True)
                                 Image.fromarray(cv2.cvtColor(c_tiled, cv2.COLOR_BGR2RGB)).save(sec_path, format="PNG")
                                 sec_albedo_rel = f"textures/props/{sec_path.name}"
                                 break
-            elif pcat == "bed":
-                ys_b, xs_b = np.where(mask_p)
-                if len(ys_b) >= 40:
-                    y_cut = int(np.percentile(ys_b, 28))
-                    top_m = mask_p.copy()
-                    top_m[y_cut:, :] = False
-                    wood_crop = _largest_clean_mask_crop(img_bgr, top_m, min_side=14)
-                    if wood_crop is not None and wood_crop.size > 0:
-                        sec_rgba = _clean_median_rgba(delight_patch_bgr(wood_crop, min_target_l=80.0), min_l=55)
 
-                    # Extract vibrant bedding bedspread tone from middle zone (excluding wooden footboard/headboard)
-                    y_mid0 = int(np.percentile(ys_b, 35))
-                    y_mid1 = int(np.percentile(ys_b, 78))
-                    cover_m = mask_p.copy()
-                    cover_m[:y_mid0, :] = False
-                    cover_m[y_mid1:, :] = False
-                    cov_px = img_bgr[cover_m]
-                    if len(cov_px) >= 40:
-                        cov_rgb = cov_px[:, [2, 1, 0]].astype(np.float32)
-                        chroma = cov_rgb.max(axis=1) - cov_rgb.min(axis=1)
-                        sat_px = cov_rgb[chroma >= 28.0]
-                        chosen = sat_px if len(sat_px) >= max(25, int(0.14 * len(cov_rgb))) else cov_rgb
-                        med_c = np.median(chosen, axis=0)
-                        bed_cover_rgba = [int(np.clip(round(float(v)), 24, 240)) for v in med_c] + [255]
+            elif pcat == "bed":
+                # Search across all bed frames so split detections (wood frame + patterned bedspread) both contribute
+                best_wood_rgba: list[int] | None = None
+                best_cov_area = -1
+                best_cov_patch: np.ndarray | None = None
+                best_cov_rgba: list[int] | None = None
+
+                for fd_idx, f_img in loaded_frames.items():
+                    if (fd_idx, "bed") not in frame_cat_masks:
+                        continue
+                    f_bed = frame_cat_masks[(fd_idx, "bed")]
+                    for oc_cat in ("tv", "chair"):
+                        if (fd_idx, oc_cat) in frame_cat_masks:
+                            f_bed = f_bed & (~frame_cat_masks[(fd_idx, oc_cat)])
+                    ys_b, _ = np.where(f_bed)
+                    if len(ys_b) < 60:
+                        continue
+
+                    sat_px = f_img[:, :, [2, 1, 0]].astype(np.float32)
+                    sat_chr = sat_px.max(axis=2) - sat_px.min(axis=2)
+                    # Check blue/rich fabric pixels separate from warm tan wood frame
+                    sat_mask = f_bed & (sat_chr >= 28.0)
+                    b_dom_mask = f_bed & ((sat_px[:, :, 2] - sat_px[:, :, 0]) >= 18.0)
+                    raw_cov = b_dom_mask if int(np.count_nonzero(b_dom_mask)) >= 300 else sat_mask
+                    target_cov_mask = (cv2.morphologyEx(raw_cov.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), dtype=np.uint8)) > 0) & f_bed
+                    cov_cnt = int(np.count_nonzero(target_cov_mask))
+                    if cov_cnt > best_cov_area and cov_cnt >= 250:
+                        cov_crop = _largest_clean_mask_crop(f_img, target_cov_mask, min_side=18)
+                        cov_rgb_vals = f_img[target_cov_mask][:, [2, 1, 0]].astype(np.float32)
+                        cov_med = np.median(cov_rgb_vals, axis=0)
+                        best_cov_area = cov_cnt
+                        best_cov_rgba = [int(np.clip(round(float(v)), 28, 235)) for v in cov_med] + [255]
+                        if cov_crop is not None:
+                            best_cov_patch = make_tileable_patch(delight_patch_bgr(cov_crop, strength=0.65, min_target_l=72.0), out_size=tile_size)
+
+                    # Sample wooden footboard/headboard region cleanly (warm tan/brown excluding fabric)
+                    warm_wood_mask = f_bed & (~target_cov_mask) & ((sat_px[:, :, 0] - sat_px[:, :, 2]) >= 14.0)
+                    if int(np.count_nonzero(warm_wood_mask)) >= 120:
+                        w_crop = _largest_clean_mask_crop(f_img, warm_wood_mask, min_side=14)
+                        if w_crop is not None:
+                            best_wood_rgba = _clean_median_rgba(delight_patch_bgr(w_crop, min_target_l=90.0), min_l=68)
+
+                if best_wood_rgba is not None:
+                    sec_rgba = best_wood_rgba
+                if best_cov_rgba is not None:
+                    bed_cover_rgba = best_cov_rgba
+                if best_cov_patch is not None:
+                    cov_path = tex_root / "props" / f"{pid}_bedcover_albedo.png"
+                    cov_path.parent.mkdir(parents=True, exist_ok=True)
+                    Image.fromarray(cv2.cvtColor(best_cov_patch, cv2.COLOR_BGR2RGB)).save(cov_path, format="PNG")
+                    bed_cover_rel = f"textures/props/{cov_path.name}"
+                    extra_prop["bedcover_albedo"] = bed_cover_rel
 
             prio = HERO_PRIORITY_CATEGORIES.get(pcat, 0.80) * float(prop.get("confidence", 0.5)) * (vol ** 0.25)
             hero_candidates.append((prio, prop, best_p_det))
         else:
-            bed_cover_rgba = None
             p_resized = _synthesize_fallback_patch(prop.get("color_rgba"), "prop", size=tile_size)
 
         min_l_prop = 22 if pcat in {"refrigerator", "stove", "microwave", "tv", "desk"} else (38 if pcat in {"cabinet", "wardrobe", "chair", "counter"} else 55)
-        prim_rgba = bed_cover_rgba if (pcat == "bed" and bed_cover_rgba is not None) else _clean_median_rgba(p_resized, min_l=min_l_prop)
-        tex_manifest["props"][pid] = _save_pbr_bundle(
+        prim_rgba = (
+            bed_cover_rgba
+            if (pcat == "bed" and bed_cover_rgba is not None)
+            else extra_prop.get("slab_rgba") or _clean_median_rgba(p_resized, min_l=min_l_prop)
+        )
+        prop_surface_textures[pid] = _save_pbr_bundle(
             p_resized,
             tex_root / "props",
             pid,
@@ -806,7 +1222,22 @@ def extract_realistic_textures(
             primary_rgba=prim_rgba,
             secondary_rgba=sec_rgba,
             secondary_albedo_rel=sec_albedo_rel,
+            extra=extra_prop or None,
         )
+
+    # Unify kitchen granite slab & cabinet wood tone across connected counters so counters match cleanly
+    counter_ids = [p["id"] for p in manifest.get("props", []) if p.get("category") == "counter" and p["id"] in prop_surface_textures]
+    if counter_ids:
+        slab_cands = [prop_surface_textures[cid]["primary_rgba"] for cid in counter_ids if prop_surface_textures[cid].get("slab_rgba")]
+        best_slab_rgba = slab_cands[0] if slab_cands else prop_surface_textures[counter_ids[0]]["primary_rgba"]
+        cab_cands = [prop_surface_textures[cid]["secondary_rgba"] for cid in counter_ids if prop_surface_textures[cid].get("secondary_rgba")]
+        best_cab_rgba = cab_cands[0] if cab_cands else [105, 86, 76, 255]
+        for cid in counter_ids:
+            prop_surface_textures[cid]["primary_rgba"] = best_slab_rgba
+            if prop_surface_textures[cid].get("secondary_rgba") is None:
+                prop_surface_textures[cid]["secondary_rgba"] = best_cab_rgba
+
+    tex_manifest["props"] = prop_surface_textures
 
     hero_candidates.sort(key=lambda x: x[0], reverse=True)
     for _, prop, best_det in hero_candidates[:max_triposr_crops]:

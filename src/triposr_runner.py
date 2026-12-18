@@ -170,7 +170,7 @@ def generate_triposr_hero_meshes(
             w, h, d = [float(v) for v in prop["size_whd"]]
             cleaned = postprocess_triposr_mesh(meshes[0], (w, h, d), max_faces=max_faces_per_prop)
             out_glb = props_out_dir / f"{prop_id}_triposr.glb"
-            cleaned.export(out_glb, file_type="glb")
+            cleaned.export(out_glb, file_type="glb", include_normals=True)
             prop["realistic_mesh"] = f"props/{out_glb.name}"
     finally:
         del model

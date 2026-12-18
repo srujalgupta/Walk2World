@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,7 @@ KENNEY_ASSET_SPECS: dict[str, dict[str, Any]] = {
     "kenney/cabinet_tv": {"source": "cabinetTelevision.glb", "category": "cabinet"},
     "kenney/wardrobe": {"source": "bookcaseClosedDoors.glb", "category": "wardrobe"},
     "kenney/bookshelf": {"source": "bookcaseOpen.glb", "category": "bookshelf"},
-    "kenney/counter_module": {"source": "kitchenCabinet.glb", "category": "counter"},
+    "kenney/counter_module": {"source": "kitchenCabinet.glb", "category": "counter", "exclude_min_y_above": 0.385},
     "kenney/refrigerator": {"source": "kitchenFridgeLarge.glb", "category": "refrigerator"},
     "kenney/stove_full": {"source": "kitchenStove.glb", "category": "stove"},
     "kenney/stove_countertop": {"source": "kitchenStove.glb", "category": "stove", "clip_min_y": 0.388},
@@ -63,7 +64,7 @@ POLYHAVEN_MATERIAL_SPECS: dict[str, dict[str, str]] = {
     "floor_tile": {"slug": "floor_tiles_04", "kind": "tile"},
     "wall_plaster": {"slug": "painted_plaster_wall", "kind": "plaster"},
     "door_wood": {"slug": "fine_grained_wood", "kind": "wood"},
-    "counter_stone": {"slug": "marble_01", "kind": "stone"},
+    "counter_stone": {"slug": "seamless_granite_slab", "kind": "stone"},
 }
 
 
@@ -106,12 +107,20 @@ def _convert_to_lit_pbr(orig_mat: Any, fallback_name: str) -> PBRMaterial:
 
     metallic, roughness = _material_pbr_props(mname)
     emissive = [0.22, 0.20, 0.14] if "lamp" in mname.lower() else [0.0, 0.0, 0.0]
+    alpha_mode = "BLEND" if ("glass" in mname.lower() or base_rgba[3] < 0.98) else None
+    if "glass" in mname.lower():
+        base_rgba = [0.54, 0.72, 0.80, 0.42]
+    # Replace Kenney's default bright coral-pink upholstery with muted slate-blue in normalized packs
+    if "carpet" in mname.lower() and "white" not in mname.lower() and "darker" not in mname.lower():
+        if base_rgba[0] > 0.85 and base_rgba[1] < 0.48 and base_rgba[2] < 0.48:
+            base_rgba = [0.11, 0.20, 0.34, 1.0]
     return PBRMaterial(
         name=mname,
         baseColorFactor=base_rgba,
         metallicFactor=metallic,
         roughnessFactor=roughness,
         emissiveFactor=emissive,
+        alphaMode=alpha_mode,
         doubleSided=False,
     )
 
@@ -137,6 +146,7 @@ def normalize_kenney_glb_bytes(
     *,
     clip_min_y: float | None = None,
     exclude_min_y_below: float | None = None,
+    exclude_min_y_above: float | None = None,
 ) -> tuple[trimesh.Scene, list[float]]:
     """Load a raw Kenney GLB, bake transforms, enforce lit PBR, and set bottom-center pivot (0, 0, 0)."""
     src = trimesh.load(io.BytesIO(raw_bytes), file_type="glb", force="scene")
@@ -152,6 +162,8 @@ def normalize_kenney_glb_bytes(
         mesh.apply_transform(tf)
 
         if exclude_min_y_below is not None and float(mesh.bounds[0][1]) < exclude_min_y_below:
+            continue
+        if exclude_min_y_above is not None and float(mesh.bounds[0][1]) >= exclude_min_y_above:
             continue
         if clip_min_y is not None:
             clipped = _clip_mesh_above_y(mesh, clip_min_y)
@@ -244,8 +256,9 @@ def sync_cc0_assets(
                 asset_id,
                 clip_min_y=spec.get("clip_min_y"),
                 exclude_min_y_below=spec.get("exclude_min_y_below"),
+                exclude_min_y_above=spec.get("exclude_min_y_above"),
             )
-            out_glb.write_bytes(norm_scene.export(file_type="glb"))
+            out_glb.write_bytes(norm_scene.export(file_type="glb", include_normals=True))
             tri_count = sum(len(g.faces) for g in norm_scene.geometry.values())
 
         catalog["props"][asset_id] = {
@@ -263,6 +276,12 @@ def sync_cc0_assets(
         diff_p = mat_folder / "diffuse.jpg"
         rough_p = mat_folder / "roughness.jpg"
         norm_p = mat_folder / "normal.jpg"
+        if mat_key == "counter_stone" and (force or not diff_p.is_file()):
+            stone = _procedural_fallback_texture("stone", (184, 178, 170, 255), size=512)
+            mat_folder.mkdir(parents=True, exist_ok=True)
+            stone["diffuse"].save(diff_p, format="JPEG", quality=92)
+            stone["roughness"].convert("L").save(rough_p, format="JPEG", quality=90)
+            stone["normal"].save(norm_p, format="JPEG", quality=90)
         if diff_p.is_file() and rough_p.is_file() and norm_p.is_file() and (not force or not include_materials):
             catalog["materials"][mat_key] = {
                 "slug": slug,
@@ -273,7 +292,7 @@ def sync_cc0_assets(
                 "normal": f"materials/{mat_key}/normal.jpg",
             }
             continue
-        if not include_materials:
+        if not include_materials or slug == "seamless_granite_slab":
             continue
 
         files_meta = json.loads(_download_bytes(f"{POLYHAVEN_FILES_API}/{slug}").decode("utf-8"))
@@ -395,44 +414,89 @@ def apply_stylized_theme_to_image(img: Image.Image, style_preset: str = "low_pol
     return img.convert("RGB")
 
 
-def _procedural_fallback_texture(kind: str, rgba: tuple[int, int, int, int], size: int = 256) -> dict[str, Image.Image]:
-    """Generate clean procedural albedo, roughness, and normal images when Poly Haven cache is unavailable."""
-    rng = np.random.default_rng(abs(hash(kind)) % (2**31))
+def _periodic_fbm(size: int, seed: int, octaves: tuple[tuple[int, float], ...], n_waves: int = 10) -> np.ndarray:
+    """Generate a 100% seamlessly tileable isotropic multi-octave 2D noise field."""
+    rng = np.random.default_rng(seed)
+    field = np.zeros((size, size), dtype=np.float32)
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) * (2.0 * np.pi / float(size))
+    for freq, amp in octaves:
+        sub = np.zeros((size, size), dtype=np.float32)
+        for _ in range(n_waves):
+            ang = float(rng.uniform(0.0, 2.0 * np.pi))
+            kx = int(round(math.cos(ang) * freq))
+            ky = int(round(math.sin(ang) * freq))
+            if kx == 0 and ky == 0:
+                kx = max(1, freq)
+            phase = float(rng.uniform(0.0, 2.0 * np.pi))
+            sub += np.sin(kx * xx + ky * yy + phase)
+        field += amp * (sub / max(1.0, float(n_waves) ** 0.5))
+    std = float(np.std(field))
+    return (field - float(np.mean(field))) / max(1e-5, std)
+
+
+def _wrap_blur(arr: np.ndarray, ksize: int = 3, sigma: float = 0.7) -> np.ndarray:
+    pad = max(2, ksize)
+    padded = np.pad(arr, ((pad, pad), (pad, pad)), mode="wrap")
+    blurred = cv2.GaussianBlur(padded, (ksize, ksize), sigma)
+    return blurred[pad:-pad, pad:-pad]
+
+
+def _wrap_sobel(arr: np.ndarray, dx: int, dy: int, ksize: int = 3) -> np.ndarray:
+    pad = max(2, ksize)
+    padded = np.pad(arr, ((pad, pad), (pad, pad)), mode="wrap")
+    grad = cv2.Sobel(padded, cv2.CV_32F, dx, dy, ksize=ksize)
+    return grad[pad:-pad, pad:-pad]
+
+
+def _procedural_fallback_texture(kind: str, rgba: tuple[int, int, int, int], size: int = 512) -> dict[str, Image.Image]:
+    """Generate seamless procedural albedo, roughness, and OpenGL-tangent normal images."""
+    rng = np.random.default_rng(abs(hash(kind)) % (2**31) + 42)
     base = np.array(rgba[:3], dtype=np.float32).reshape(1, 1, 3)
-    noise = rng.normal(0.0, 5.0, size=(size, size, 1)).astype(np.float32)
-    albedo = np.broadcast_to(base, (size, size, 3)).copy() + noise
 
     if kind == "wood":
-        ys = np.linspace(0, 12 * np.pi, size, dtype=np.float32).reshape(-1, 1, 1)
-        grain = 7.0 * np.sin(ys) + 4.0 * np.sin(ys * 3.1)
-        albedo += grain
+        fbm = _periodic_fbm(size, 101, ((2, 1.0), (4, 0.55), (9, 0.25)))
+        yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) * (2.0 * np.pi / float(size))
+        grain = 8.0 * np.sin(8.0 * yy + 1.8 * fbm) + 3.5 * np.sin(21.0 * yy + 0.8 * xx + fbm)
+        albedo = np.broadcast_to(base, (size, size, 3)).copy() + grain[:, :, None] + 3.0 * fbm[:, :, None]
         for seam_y in range(0, size, size // 4):
-            albedo[seam_y : seam_y + 2, :, :] *= 0.78
-        rough_val = 155.0
+            albedo[seam_y : seam_y + 2, :, :] *= 0.80
+        rough_val = 152.0
     elif kind == "tile":
+        fbm = _periodic_fbm(size, 202, ((2, 1.0), (5, 0.4)))
+        albedo = np.broadcast_to(base, (size, size, 3)).copy() + 3.5 * fbm[:, :, None]
         step = size // 4
         albedo[::step, :, :] *= 0.76
         albedo[:, ::step, :] *= 0.76
-        rough_val = 95.0
+        rough_val = 92.0
     elif kind == "stone":
-        xs = np.linspace(0, 6 * np.pi, size, dtype=np.float32).reshape(1, -1, 1)
-        ys = np.linspace(0, 6 * np.pi, size, dtype=np.float32).reshape(-1, 1, 1)
-        veins = 8.0 * np.sin(xs + 0.7 * ys)
-        albedo += veins
-        rough_val = 105.0
+        # Fine isotropic speckled granite / honed quartz slab (zero tile seams)
+        broad = _periodic_fbm(size, 303, ((2, 1.0), (4, 0.55), (7, 0.30)), n_waves=12)
+        quartz = rng.normal(0.0, 1.0, size=(size, size)).astype(np.float32)
+        quartz_med = _wrap_blur(quartz, 5, 1.3) * 1.4
+        crystals_dark = np.clip(-quartz - 0.55, 0.0, 2.5)
+        crystals_light = np.clip(quartz - 0.90, 0.0, 2.5)
+        tint = np.array([186.0, 180.0, 173.0], dtype=np.float32).reshape(1, 1, 3)
+        albedo = np.broadcast_to(tint, (size, size, 3)).copy()
+        albedo += (5.0 * broad + 4.5 * quartz_med + 2.5 * _wrap_blur(quartz, 3, 0.5))[:, :, None]
+        albedo -= crystals_dark[:, :, None] * np.array([16.0, 15.0, 14.0], dtype=np.float32)
+        albedo += crystals_light[:, :, None] * np.array([22.0, 21.0, 19.0], dtype=np.float32)
+        rough_val = 74.0
     else:
-        rough_val = 218.0
+        fbm = _periodic_fbm(size, 404, ((3, 1.0), (8, 0.5), (16, 0.25)))
+        albedo = np.broadcast_to(base, (size, size, 3)).copy() + 4.0 * fbm[:, :, None]
+        rough_val = 216.0
 
     albedo_u8 = np.clip(albedo, 0, 255).astype(np.uint8)
     luma = cv2.cvtColor(albedo_u8, cv2.COLOR_RGB2GRAY).astype(np.float32)
-    gx = cv2.Sobel(luma, cv2.CV_32F, 1, 0, ksize=3) * 0.03
-    gy = cv2.Sobel(luma, cv2.CV_32F, 0, 1, ksize=3) * 0.03
+    gx = _wrap_sobel(luma, 1, 0, ksize=3) * 0.028
+    gy = _wrap_sobel(luma, 0, 1, ksize=3) * 0.028
     nz = np.ones_like(luma)
-    nrm = np.stack([-gx, -gy, nz], axis=-1)
+    # Match Poly Haven OpenGL (nor_gl) convention: G = +gy
+    nrm = np.stack([-gx, gy, nz], axis=-1)
     nrm /= np.maximum(1e-6, np.linalg.norm(nrm, axis=-1, keepdims=True))
     nrm_u8 = np.clip((nrm * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
 
-    rough_arr = np.clip(rough_val + (luma - luma.mean()) * 0.35, 30, 250).astype(np.uint8)
+    rough_arr = np.clip(rough_val - (luma - luma.mean()) * 0.35, 32, 246).astype(np.uint8)
     rough_rgb = np.stack([rough_arr, rough_arr, rough_arr], axis=-1)
 
     return {
@@ -491,11 +555,17 @@ def load_stylized_pbr_material(
     if tint_rgba and len(tint_rgba) >= 3:
         tint = np.array(tint_rgba[:3], dtype=np.float32) / 255.0
         arr = np.asarray(diff_img, dtype=np.float32)
+        tint_chroma = float(tint.max() - tint.min())
+        if tint_chroma < 0.08:
+            # Neutralize warm yellow cast on base textures before tinting cool grey/white finishes
+            luma_2d = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2])[:, :, None]
+            desat = 0.65 * (1.0 - tint_chroma / 0.08)
+            arr = arr * (1.0 - desat) + luma_2d * desat
         mean_rgb = np.maximum(1e-3, arr.mean(axis=(0, 1)) / 255.0)
         ts = float(np.clip(tint_strength, 0.0, 1.0))
-        gain = (1.0 - ts) + ts * (tint / np.maximum(0.18, mean_rgb))
-        max_gain = 1.35 if ts <= 0.45 else 1.85
-        min_gain = 0.55 if ts <= 0.45 else 0.28
+        gain = (1.0 - ts) + ts * (tint / np.maximum(0.14, mean_rgb))
+        max_gain = 1.45 if ts <= 0.45 else 2.15
+        min_gain = 0.45 if ts <= 0.45 else 0.22
         gain = np.clip(gain, min_gain, max_gain)
         diff_img = Image.fromarray(np.clip(arr * gain.reshape(1, 1, 3), 0, 255).astype(np.uint8))
 

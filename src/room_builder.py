@@ -107,17 +107,18 @@ def _apply_planar_uvs(
         uv_vals[is_y, 0] = rel[is_y, 0] / bw
         uv_vals[is_y, 1] = rel[is_y, 2] / bd
         uv_vals[is_x, 0] = rel[is_x, 2] / bd
-        uv_vals[is_x, 1] = rel[is_x, 1] / bh
+        # glTF (0,0) is top-left of texture; flip Y so top of image maps upward along +Y
+        uv_vals[is_x, 1] = 1.0 - (rel[is_x, 1] / bh)
         uv_vals[is_z, 0] = rel[is_z, 0] / bw
-        uv_vals[is_z, 1] = rel[is_z, 1] / bh
+        uv_vals[is_z, 1] = 1.0 - (rel[is_z, 1] / bh)
     else:
         uv_vals = np.zeros((len(v_idx), 2), dtype=np.float32)
         uv_vals[is_y, 0] = v_pos[is_y, 0] * uv_scale
         uv_vals[is_y, 1] = v_pos[is_y, 2] * uv_scale
         uv_vals[is_x, 0] = v_pos[is_x, 2] * uv_scale
-        uv_vals[is_x, 1] = v_pos[is_x, 1] * uv_scale
+        uv_vals[is_x, 1] = -v_pos[is_x, 1] * uv_scale
         uv_vals[is_z, 0] = v_pos[is_z, 0] * uv_scale
-        uv_vals[is_z, 1] = v_pos[is_z, 1] * uv_scale
+        uv_vals[is_z, 1] = -v_pos[is_z, 1] * uv_scale
 
     uv[v_idx] = uv_vals
     mat = getattr(mesh.visual, "material", None)
@@ -132,7 +133,7 @@ def _assign_material(
     uv_scale: float = 1.0,
     normalize_bounds: tuple[float, float, float] | None = None,
 ) -> trimesh.Trimesh:
-    has_tex = getattr(material, "baseColorTexture", None) is not None
+    has_tex = getattr(material, "baseColorTexture", None) is not None or getattr(material, "normalTexture", None) is not None
     if has_tex:
         mesh = _apply_planar_uvs(mesh, uv_scale=uv_scale, normalize_bounds=normalize_bounds)
         mesh.visual.material = material
@@ -244,6 +245,69 @@ def build_floor_mesh(
     return _assign_material(mesh, mat, uv_scale=uv_scale)
 
 
+def _compute_wall_corner_spans(walls: list[dict[str, Any]], floor_poly_xz: list[list[float]] | None = None) -> dict[str, tuple[float, float]]:
+    """Compute non-overlapping orthogonal corner extensions/recessions so wall joints have zero Z-fighting."""
+    spans: dict[str, tuple[float, float]] = {}
+    if not walls:
+        return spans
+
+    # Compute signed area directly from walls loop so winding matches walls ordering
+    area = 0.0
+    for w in walls:
+        wx0, wz0 = [float(v) for v in w["start_xz"]]
+        wx1, wz1 = [float(v) for v in w["end_xz"]]
+        area += wx0 * wz1 - wx1 * wz0
+    poly_sign = 1.0 if area >= 0.0 else -1.0
+
+    # Initialize default span [0, length] for every wall
+    w_info = []
+    for w in walls:
+        wid = str(w["id"])
+        x0, z0 = [float(v) for v in w["start_xz"]]
+        x1, z1 = [float(v) for v in w["end_xz"]]
+        wlen = math.hypot(x1 - x0, z1 - z0)
+        ux, uz = ((x1 - x0) / wlen, (z1 - z0) / wlen) if wlen > 1e-4 else (1.0, 0.0)
+        t = float(w.get("thickness_m", 0.14))
+        ops = w.get("openings", [])
+        min_op_start = min((float(o["offset_m"]) for o in ops), default=wlen)
+        max_op_end = max((float(o["offset_m"]) + float(o["width_m"]) for o in ops), default=0.0)
+        w_info.append([wid, x0, z0, x1, z1, wlen, ux, uz, t, min_op_start, max_op_end])
+        spans[wid] = (0.0, wlen)
+
+    n = len(w_info)
+    if n < 2:
+        return spans
+
+    s_adj = [0.0] * n
+    e_adj = [w_info[i][5] for i in range(n)]
+    for i in range(n):
+        nxt = (i + 1) % n
+        _, _, _, x1a, z1a, len_a, uxa, uza, ta, _, max_oa = w_info[i]
+        _, x0b, z0b, _, _, len_b, uxb, uzb, tb, min_ob, _ = w_info[nxt]
+        if math.hypot(x1a - x0b, z1a - z0b) > 0.06:
+            continue
+        dot_u = uxa * uxb + uza * uzb
+        if abs(dot_u) > 0.25:
+            continue
+        ht = 0.5 * min(ta, tb)
+        # Turn sign in XZ (scaled by winding): negative turn == convex outer corner -> wall_a extends +ht, wall_b starts +ht
+        cross_u = (uxa * uzb - uza * uxb) * poly_sign
+        is_convex = cross_u > 0.0
+        # Only recess a wall end if no opening begins/ends inside that half-thickness corner band
+        if is_convex:
+            if min_ob > ht + 0.02 and len_b > ta + 0.12:
+                e_adj[i] = max(e_adj[i], len_a + ht)
+                s_adj[nxt] = max(s_adj[nxt], ht)
+        else:
+            if max_oa < len_a - ht - 0.02 and len_a > ta + 0.12:
+                e_adj[i] = min(e_adj[i], len_a - ht)
+                s_adj[nxt] = min(s_adj[nxt], -ht)
+
+    for i in range(n):
+        spans[w_info[i][0]] = (float(s_adj[i]), float(e_adj[i]))
+    return spans
+
+
 def build_wall_mesh(
     wall_cfg: dict[str, Any],
     ceiling_height: float,
@@ -251,6 +315,7 @@ def build_wall_mesh(
     *,
     material: PBRMaterial | None = None,
     uv_scale: float = 1.0,
+    span_override: tuple[float, float] | None = None,
 ) -> tuple[trimesh.Trimesh, list[dict[str, Any]]]:
     """Build a wall mesh with clean rectangular cutouts for doors and windows."""
     x0, z0 = wall_cfg["start_xz"]
@@ -264,15 +329,19 @@ def build_wall_mesh(
     ux, uz = dx / length, dz / length
     nx, nz = -uz, ux
 
+    s_start, s_end = span_override if span_override is not None else (0.0, length)
+    s_start = min(0.25 * length, s_start)
+    s_end = max(s_start + 0.10, s_end)
+
     openings = wall_cfg.get("openings", [])
-    xs = {0.0, length}
+    xs = {s_start, s_end}
     ys = {0.0, ceiling_height}
     hole_rects: list[tuple[float, float, float, float]] = []
     doors_meta: list[dict[str, Any]] = []
 
     for op in openings:
-        ox0 = max(0.0, min(length, float(op["offset_m"])))
-        ox1 = max(0.0, min(length, ox0 + float(op["width_m"])))
+        ox0 = max(s_start, min(s_end, float(op["offset_m"])))
+        ox1 = max(s_start, min(s_end, float(op["offset_m"]) + float(op["width_m"])))
         oy0 = max(0.0, min(ceiling_height, float(op.get("sill_m", 0.0))))
         oy1 = max(0.0, min(ceiling_height, oy0 + float(op["height_m"])))
         if ox1 > ox0 + 1e-3 and oy1 > oy0 + 1e-3:
@@ -282,8 +351,8 @@ def build_wall_mesh(
             if op.get("type") == "door":
                 doors_meta.append({
                     "id": op.get("id", "Door_01"),
-                    "ox0": ox0,
-                    "ox1": ox1,
+                    "ox0": float(op["offset_m"]),
+                    "ox1": float(op["offset_m"]) + float(op["width_m"]),
                     "oy0": oy0,
                     "oy1": oy1,
                     "color_rgba": op.get("color_rgba"),
@@ -335,6 +404,7 @@ def build_opening_trim_parts(
     floor_y: float = 0.0,
     *,
     style_preset: str = "low_poly",
+    door_frames_rgba: dict[str, list[int]] | None = None,
 ) -> list[tuple[str, trimesh.Trimesh]]:
     """Build architectural door/window casings, window mullions, sills, and translucent glass panes in world coords."""
     x0, z0 = wall_cfg["start_xz"]
@@ -358,6 +428,7 @@ def build_opening_trim_parts(
     glass_boxes: list[trimesh.Trimesh] = []
     jamb_w = 0.048
     frame_d = thickness + 0.024
+    picked_door_frame_rgba: list[int] | None = None
 
     for op in wall_cfg.get("openings", []):
         ox0 = max(0.0, min(length, float(op["offset_m"])))
@@ -371,6 +442,8 @@ def build_opening_trim_parts(
         ow = ox1 - ox0
         cx = 0.5 * (ox0 + ox1)
         cy = 0.5 * (oy0 + oy1)
+        if op.get("type") == "door" and door_frames_rgba and op.get("id") in door_frames_rgba:
+            picked_door_frame_rgba = door_frames_rgba[op["id"]]
         target_list = win_trim_boxes if op.get("type") == "window" else door_trim_boxes
 
         lj = trimesh.creation.box(extents=[jamb_w, oh, frame_d])
@@ -398,8 +471,11 @@ def build_opening_trim_parts(
     if door_trim_boxes:
         m = trimesh.util.concatenate(door_trim_boxes)
         m.apply_transform(tf)
-        trim_col = [0.22, 0.16, 0.14, 1.0] if style_preset == "horror" else [0.36, 0.24, 0.15, 1.0]
-        mat = PBRMaterial(name=f"{wid}_DoorTrimMat", baseColorFactor=trim_col, metallicFactor=0.05, roughnessFactor=0.52)
+        if picked_door_frame_rgba is not None:
+            trim_col = _to_unit_rgba(picked_door_frame_rgba, (74, 62, 54, 255))
+        else:
+            trim_col = [0.16, 0.12, 0.10, 1.0] if style_preset == "horror" else [0.22, 0.13, 0.08, 1.0]
+        mat = PBRMaterial(name=f"{wid}_DoorTrimMat", baseColorFactor=trim_col, metallicFactor=0.06, roughnessFactor=0.46)
         parts.append(("door_trim", _assign_material(m, mat)))
     if win_trim_boxes:
         m = trimesh.util.concatenate(win_trim_boxes)
@@ -535,12 +611,12 @@ def build_door_node(
                 hinge_boxes.append(hg)
 
         hardware_mesh = trimesh.util.concatenate(hinge_boxes)
-        handle_col = [92, 96, 102, 255] if style_preset == "horror" else [202, 206, 212, 255]
+        handle_col = [92, 96, 102, 255] if style_preset == "horror" else [206, 210, 216, 255]
         h_mat = PBRMaterial(
             name=f"{door_meta['id']}_HardwareMat",
-            baseColorFactor=[c / 255.0 for c in handle_col],
-            metallicFactor=0.82,
-            roughnessFactor=0.22,
+            baseColorFactor=_to_unit_rgba(handle_col, (206, 210, 216, 255)),
+            metallicFactor=0.86,
+            roughnessFactor=0.20,
         )
         parts = [
             ("leaf", leaf_mesh),
@@ -674,6 +750,7 @@ def _reskin_realistic_parts(
 
     mr_img: Image.Image | None = None
     nrm_img: Image.Image | None = None
+    bedcover_img: Image.Image | None = None
     if tex_bundle and base_dir is not None:
         mr_rel = tex_bundle.get("roughness")
         if mr_rel and (base_dir / mr_rel).is_file():
@@ -681,8 +758,11 @@ def _reskin_realistic_parts(
         nrm_rel = tex_bundle.get("normal")
         if nrm_rel and (base_dir / nrm_rel).is_file():
             nrm_img = Image.open(base_dir / nrm_rel).convert("RGB")
+        bc_rel = tex_bundle.get("bedcover_albedo")
+        if bc_rel and (base_dir / bc_rel).is_file():
+            bedcover_img = Image.open(base_dir / bc_rel).convert("RGB")
 
-    def _pbr_cc0(mat_key: str, suffix: str, tint_vals: list[int] | None, rough_ov: float | None = None) -> PBRMaterial:
+    def _pbr_cc0(mat_key: str, suffix: str, tint_vals: list[int] | None, rough_ov: float | None = None, tint_str: float = 0.84) -> PBRMaterial:
         return load_stylized_pbr_material(
             mat_key,
             name=f"{prop_cfg['id']}_{suffix}",
@@ -690,9 +770,16 @@ def _reskin_realistic_parts(
             style_preset="low_poly",
             assets_dir=assets_dir,
             roughness_override=rough_ov,
-            tint_strength=0.82,
+            tint_strength=tint_str,
             apply_theme=False,
         )
+
+    all_mins = np.min([m.bounds[0] for _, m in parts], axis=0)
+    all_maxs = np.max([m.bounds[1] for _, m in parts], axis=0)
+    total_w = max(1e-4, float(all_maxs[0] - all_mins[0]))
+    total_h = max(1e-4, float(all_maxs[1] - all_mins[1]))
+    total_d = max(1e-4, float(all_maxs[2] - all_mins[2]))
+    prim_chroma = max(prim_ints[:3]) - min(prim_ints[:3])
 
     reskinned: list[tuple[str, trimesh.Trimesh]] = []
     for pname, orig_mesh in parts:
@@ -700,54 +787,70 @@ def _reskin_realistic_parts(
         orig_mat = getattr(mesh.visual, "material", None)
         mname = str(getattr(orig_mat, "name", "") or pname).lower()
 
-        # Preserve shiny metallic handles, faucets, and chrome pulls on cabinetry/seating
+        # Preserve shiny metallic handles, faucets, and chrome pulls (never override counter slab)
         if (cat == "chair" and "metalmedium" in mname) or (
-            cat in {"cabinet", "wardrobe", "desk", "counter"}
+            cat in {"cabinet", "wardrobe", "desk", "refrigerator"}
             and "metal" in mname
+            and "metallight" not in mname
             and "countertop" not in pname
         ):
-            mat = PBRMaterial(name=f"{prop_cfg['id']}_{pname}_Chrome", baseColorFactor=[0.58, 0.61, 0.66, 1.0], metallicFactor=0.78, roughnessFactor=0.22)
+            mat = PBRMaterial(name=f"{prop_cfg['id']}_{pname}_Chrome", baseColorFactor=[0.58, 0.62, 0.67, 1.0], metallicFactor=0.84, roughnessFactor=0.20)
             reskinned.append((pname, _assign_material(mesh, mat)))
             continue
 
         if cat == "counter":
-            if "countertop_slab" in pname or ("metal" in mname and "mod_" in pname):
-                mat = _pbr_cc0("counter_stone", "CounterTopReal", prim_ints, rough_ov=0.32)
-                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.1)))
+            if "countertop_slab" in pname:
+                mat = _pbr_cc0("counter_stone", "CounterTopReal", prim_ints, rough_ov=0.28, tint_str=0.88)
+                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.35)))
+            elif "metal" in mname:
+                # Drawer/door pull handle
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_{pname}_Chrome", baseColorFactor=[0.62, 0.66, 0.72, 1.0], metallicFactor=0.86, roughnessFactor=0.18)
+                reskinned.append((pname, _assign_material(mesh, mat)))
             else:
-                cab_ints = list(sec_ints) if sec_ints is not None else [110, 82, 58, 255]
+                cab_ints = list(sec_ints) if sec_ints is not None else [104, 86, 76, 255]
                 is_washed = (max(cab_ints[:3]) - min(cab_ints[:3])) < 14 and max(cab_ints[:3]) > 170
                 if is_washed:
-                    cab_ints = [108, 82, 60, 255]
+                    cab_ints = [104, 86, 76, 255]
                 if "wooddark" in mname:
                     cab_ints = [max(24, int(c * 0.72)) for c in cab_ints[:3]] + [255]
-                mat = _pbr_cc0("door_wood", f"Cab_{pname}", cab_ints, rough_ov=0.48)
-                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=0.9)))
+                mat = _pbr_cc0("door_wood", f"Cab_{pname}", cab_ints, rough_ov=0.46)
+                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.0)))
             continue
 
         if cat == "bed":
             if "carpetwhite" in mname:
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_Pillow", baseColorFactor=[0.86, 0.87, 0.91, 1.0], metallicFactor=0.0, roughnessFactor=0.88)
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_Pillow", baseColorFactor=[0.84, 0.86, 0.90, 1.0], metallicFactor=0.0, roughnessFactor=0.86)
                 reskinned.append((pname, _assign_material(mesh, mat)))
             elif "carpet" in mname:
-                mat = PBRMaterial(
-                    name=f"{prop_cfg['id']}_BedCoverReal",
-                    baseColorFactor=prim_f,
-                    metallicFactor=0.0,
-                    roughnessFactor=0.86,
-                    normalTexture=nrm_img,
-                )
-                reskinned.append((pname, _assign_material(mesh, mat)))
+                if bedcover_img is not None:
+                    mat = PBRMaterial(
+                        name=f"{prop_cfg['id']}_BedCoverReal",
+                        baseColorTexture=bedcover_img,
+                        baseColorFactor=[1.0, 1.0, 1.0, 1.0],
+                        metallicFactor=0.0,
+                        roughnessFactor=0.84,
+                        normalTexture=nrm_img,
+                    )
+                    reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.35)))
+                else:
+                    mat = PBRMaterial(
+                        name=f"{prop_cfg['id']}_BedCoverReal",
+                        baseColorFactor=prim_f,
+                        metallicFactor=0.0,
+                        roughnessFactor=0.84,
+                        normalTexture=nrm_img,
+                    )
+                    reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.2)))
             else:
-                wood_ints = list(sec_ints) if sec_ints is not None else [136, 98, 62, 255]
-                mat = _pbr_cc0("door_wood", "BedFrameReal", wood_ints, rough_ov=0.54)
-                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=0.9)))
+                wood_ints = list(sec_ints) if sec_ints is not None else [148, 114, 78, 255]
+                mat = _pbr_cc0("door_wood", "BedFrameReal", wood_ints, rough_ov=0.52)
+                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.0)))
             continue
 
         if cat in {"sofa", "chair"}:
             if "wood" in mname:
                 mat = _pbr_cc0("door_wood", "SeatWood", [112, 74, 48, 255], rough_ov=0.52)
-                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=0.9)))
+                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.0)))
                 continue
             if "carpet" in mname:
                 mat = PBRMaterial(
@@ -757,14 +860,14 @@ def _reskin_realistic_parts(
                     roughnessFactor=0.80,
                     normalTexture=nrm_img,
                 )
-                reskinned.append((pname, _assign_material(mesh, mat)))
+                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.2)))
                 continue
 
         if cat == "sink":
             if "wood" in mname:
                 mat = PBRMaterial(name=f"{prop_cfg['id']}_SinkCab", baseColorFactor=[0.24, 0.15, 0.08, 1.0], metallicFactor=0.04, roughnessFactor=0.55)
             else:
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_Steel", baseColorFactor=[0.56, 0.60, 0.65, 1.0], metallicFactor=0.78, roughnessFactor=0.22)
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_Steel", baseColorFactor=[0.56, 0.60, 0.65, 1.0], metallicFactor=0.82, roughnessFactor=0.20)
             reskinned.append((pname, _assign_material(mesh, mat)))
             continue
 
@@ -779,24 +882,36 @@ def _reskin_realistic_parts(
             continue
 
         if cat == "refrigerator":
-            r_col = prim_f if "metallight" in mname else [max(0.015, c * 0.80) for c in prim_f[:3]] + [1.0]
-            mat = PBRMaterial(name=f"{prop_cfg['id']}_FridgeReal", baseColorFactor=r_col, metallicFactor=0.35, roughnessFactor=0.22)
+            r_col = prim_f if "metallight" in mname else [max(0.02, c * 0.85) for c in prim_f[:3]] + [1.0]
+            mat = PBRMaterial(name=f"{prop_cfg['id']}_FridgeReal", baseColorFactor=r_col, metallicFactor=0.36, roughnessFactor=0.18)
             reskinned.append((pname, _assign_material(mesh, mat)))
             continue
 
         if cat == "microwave":
+            pb = mesh.bounds
+            p_ext = pb[1] - pb[0]
+            pz_ctr = 0.5 * float(pb[0][2] + pb[1][2])
             if "glass" in mname:
+                # Extrude/nudge thin flat glass quad strictly forward (+Z) to eliminate any Z-fighting
+                if float(p_ext[2]) < 0.004:
+                    gw = max(0.05, float(p_ext[0]))
+                    gh = max(0.04, float(p_ext[1]))
+                    gcx = 0.5 * float(pb[0][0] + pb[1][0])
+                    gcy = 0.5 * float(pb[0][1] + pb[1][1])
+                    mesh = trimesh.creation.box(extents=[gw, gh, 0.006])
+                    mesh.apply_translation([gcx, gcy, float(pb[1][2]) + 0.004])
+                else:
+                    mesh.apply_translation([0.0, 0.0, 0.004])
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroGlass", baseColorFactor=[0.014, 0.018, 0.026, 1.0], metallicFactor=0.48, roughnessFactor=0.06)
+            elif "metalmedium" in mname and pz_ctr > float(all_maxs[2]) - 0.15 * total_d and float(p_ext[0]) < 0.25 * total_w:
                 mesh.apply_translation([0.0, 0.0, 0.004])
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroGlass", baseColorFactor=[0.012, 0.014, 0.020, 1.0], metallicFactor=0.38, roughnessFactor=0.08)
-            elif "part_05" in pname:
-                mesh.apply_translation([0.0, 0.0, 0.003])
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroHandle", baseColorFactor=[0.66, 0.70, 0.75, 1.0], metallicFactor=0.84, roughnessFactor=0.18)
-            elif "part_03" in pname:
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroDoor", baseColorFactor=[0.06, 0.07, 0.09, 1.0], metallicFactor=0.52, roughnessFactor=0.28)
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroHandle", baseColorFactor=[0.66, 0.70, 0.76, 1.0], metallicFactor=0.88, roughnessFactor=0.16)
+            elif "carpetwhite" in mname and float(p_ext[2]) < 0.22 * total_d and pz_ctr > 0.2 * total_d:
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroDoor", baseColorFactor=[0.045, 0.050, 0.062, 1.0], metallicFactor=0.52, roughnessFactor=0.24)
             elif "metaldark" in mname:
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroTrim", baseColorFactor=[0.03, 0.032, 0.038, 1.0], metallicFactor=0.30, roughnessFactor=0.40)
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroTrim", baseColorFactor=[0.025, 0.028, 0.035, 1.0], metallicFactor=0.32, roughnessFactor=0.38)
             else:
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroBody", baseColorFactor=prim_f, metallicFactor=0.42, roughnessFactor=0.28)
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_MicroBody", baseColorFactor=prim_f, metallicFactor=0.42, roughnessFactor=0.26)
             reskinned.append((pname, _assign_material(mesh, mat)))
             continue
 
@@ -806,38 +921,44 @@ def _reskin_realistic_parts(
             elif "metalmedium" in mname:
                 mat = PBRMaterial(name=f"{prop_cfg['id']}_Chassis", baseColorFactor=prim_f, metallicFactor=0.42, roughnessFactor=0.28)
             else:
-                mat = PBRMaterial(name=f"{prop_cfg['id']}_DisplayScreen", baseColorFactor=[0.012, 0.014, 0.020, 1.0], metallicFactor=0.20, roughnessFactor=0.10)
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_DisplayScreen", baseColorFactor=[0.014, 0.018, 0.028, 1.0], metallicFactor=0.28, roughnessFactor=0.08)
             reskinned.append((pname, _assign_material(mesh, mat)))
             continue
 
-        if cat == "cabinet":
+        if cat in {"cabinet", "wardrobe", "bookshelf"}:
             is_upper = float(prop_cfg.get("elevation_m", 0.0)) >= 1.0
+            cab_col = [164, 134, 114, 255] if (is_upper and prim_chroma <= 14) else prim_ints
             if "wooddark" in mname:
-                if is_upper:
-                    mat = PBRMaterial(name=f"{prop_cfg['id']}_GlassPanel", baseColorFactor=[0.11, 0.14, 0.17, 1.0], metallicFactor=0.25, roughnessFactor=0.18)
-                else:
-                    mat = PBRMaterial(name=f"{prop_cfg['id']}_Panel", baseColorFactor=[max(0.02, c * 0.78) for c in prim_f[:3]] + [1.0], metallicFactor=0.05, roughnessFactor=0.45)
+                recess_col = _to_unit_rgba([max(28, int(c * 0.76)) for c in cab_col[:3]] + [255], (90, 72, 58, 255))
+                mat = PBRMaterial(name=f"{prop_cfg['id']}_PanelRecess", baseColorFactor=recess_col, metallicFactor=0.05, roughnessFactor=0.48)
                 reskinned.append((pname, _assign_material(mesh, mat)))
                 continue
-            if is_upper or max(prim_ints[:3]) < 155:
-                mat = _pbr_cc0("door_wood", f"CabWood_{pname}", prim_ints, rough_ov=0.48)
-                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=0.9)))
+            if prim_chroma <= 22 and max(prim_ints[:3]) >= 145 and not is_upper:
+                # Painted metal/laminate almirah (e.g. Room 1 steel wardrobe) -> satin lacquer/metal finish with micro-normal
+                mat = _pbr_cc0("wall_plaster", f"CabLacquer_{pname}", prim_ints, rough_ov=0.40, tint_str=0.92)
+                mat.metallicFactor = 0.16
+                reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.1)))
                 continue
-
-        if cat == "wardrobe":
-            mat = _pbr_cc0("door_wood", f"Wardrobe_{pname}", prim_ints, rough_ov=0.46)
-            reskinned.append((pname, _assign_material(mesh, mat, uv_scale=0.9)))
+            mat = _pbr_cc0("door_wood", f"CabWood_{pname}", cab_col, rough_ov=0.46, tint_str=0.86)
+            reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.0)))
             continue
 
-        # Default realistic material reskinning: real extracted linear de-lit color + smooth PBR finish
+        if cat in {"desk", "table"}:
+            desk_col = [110, 78, 54, 255] if max(prim_ints[:3]) < 42 else prim_ints
+            mat = _pbr_cc0("door_wood", f"DeskWood_{pname}", desk_col, rough_ov=0.48, tint_str=0.86)
+            reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.0)))
+            continue
+
+        # Default realistic material reskinning: real extracted linear de-lit color + planar UVs + micro-normal
         mat = PBRMaterial(
             name=f"{prop_cfg['id']}_{pname}_Real",
             baseColorFactor=prim_f,
             metallicFactor=0.08,
-            roughnessFactor=0.56,
-            metallicRoughnessTexture=mr_img if cat in {"desk", "table"} else None,
+            roughnessFactor=0.54,
+            metallicRoughnessTexture=mr_img,
+            normalTexture=nrm_img,
         )
-        reskinned.append((pname, _assign_material(mesh, mat)))
+        reskinned.append((pname, _assign_material(mesh, mat, uv_scale=1.0)))
     return reskinned
 
 
@@ -1052,9 +1173,17 @@ def build_scene_from_manifest(
         )
     scene.add_geometry(build_floor_mesh(floor_cfg, material=floor_mat, uv_scale=uv_scale), node_name="Floor", geom_name="Floor_Mesh")
 
-    # 2. Walls & door openings
+    # 2. Walls & door openings (clean orthogonal corner spans -> zero Z-fighting)
+    walls_list = manifest.get("walls", [])
+    corner_spans = _compute_wall_corner_spans(walls_list, floor_cfg.get("polygon_xz"))
+    door_frames_map: dict[str, list[int]] = {}
+    if mode_l == "realistic":
+        for did, dbundle in (real_tex.get("doors") or {}).items():
+            if isinstance(dbundle, dict) and dbundle.get("frame_rgba"):
+                door_frames_map[did] = dbundle["frame_rgba"]
+
     all_doors: list[dict[str, Any]] = []
-    for wall_cfg in manifest.get("walls", []):
+    for wall_cfg in walls_list:
         wall_id = wall_cfg.get("id", "Wall")
         wall_mat: PBRMaterial | None = None
         if mode_l == "realistic":
@@ -1074,10 +1203,23 @@ def build_scene_from_manifest(
                 style_preset=style_preset,
                 assets_dir=a_dir,
             )
-        wall_mesh, doors_meta = build_wall_mesh(wall_cfg, ceiling_h, floor_y=floor_y, material=wall_mat, uv_scale=uv_scale)
+        wall_mesh, doors_meta = build_wall_mesh(
+            wall_cfg,
+            ceiling_h,
+            floor_y=floor_y,
+            material=wall_mat,
+            uv_scale=uv_scale,
+            span_override=corner_spans.get(wall_id),
+        )
         scene.add_geometry(wall_mesh, node_name=wall_id, geom_name=f"{wall_id}_Mesh")
         if mode_l != "greybox":
-            trim_parts = build_opening_trim_parts(wall_cfg, ceiling_h, floor_y=floor_y, style_preset=style_preset)
+            trim_parts = build_opening_trim_parts(
+                wall_cfg,
+                ceiling_h,
+                floor_y=floor_y,
+                style_preset=style_preset,
+                door_frames_rgba=door_frames_map or None,
+            )
             for tag, t_mesh in trim_parts:
                 trim_node = f"{wall_id}_{tag}"
                 scene.add_geometry(t_mesh, node_name=trim_node, geom_name=f"{trim_node}_Mesh", parent_node_name=wall_id)
@@ -1089,17 +1231,21 @@ def build_scene_from_manifest(
         door_mat: PBRMaterial | None = None
         if mode_l == "realistic":
             door_bundle = real_tex.get("doors", {}).get(door_id) or {}
-            door_tint = door_bundle.get("primary_rgba") or door_meta.get("color_rgba") or [138, 92, 58, 255]
+            door_tint = list(door_bundle.get("primary_rgba") or door_meta.get("color_rgba") or [138, 92, 58, 255])
             d_rgb = [int(v) for v in door_tint[:3]]
-            is_painted_white = (max(d_rgb) - min(d_rgb)) <= 24 and min(d_rgb) >= 165
+            is_painted_white = (door_bundle.get("finish") == "painted") or (
+                (max(d_rgb) - min(d_rgb)) <= 24 and min(d_rgb) >= 165
+            )
+            if not is_painted_white and (0.299 * d_rgb[0] + 0.587 * d_rgb[1] + 0.114 * d_rgb[2]) < 62.0:
+                door_tint = [94, 66, 52, 255]
             door_mat = load_stylized_pbr_material(
                 "wall_plaster" if is_painted_white else "door_wood",
                 name=f"{door_id}_RealMat",
                 tint_rgba=door_tint,
                 style_preset="low_poly",
                 assets_dir=a_dir,
-                roughness_override=0.45 if is_painted_white else 0.58,
-                tint_strength=0.90 if is_painted_white else 0.84,
+                roughness_override=0.44 if is_painted_white else 0.54,
+                tint_strength=0.92 if is_painted_white else 0.86,
                 apply_theme=False,
             )
         elif mode_l == "stylized":
@@ -1121,9 +1267,20 @@ def build_scene_from_manifest(
         else:
             _add_node_parts(scene, door_id, door_parts, door_tf)
 
-    # 4. Props
-    for prop_cfg in manifest.get("props", []):
+    # 4. Props (seat bed-top laptops/lamps directly onto mattress height for 3D furniture)
+    beds = [p for p in manifest.get("props", []) if str(p.get("category", "")).lower() == "bed"]
+    for raw_prop in manifest.get("props", []):
+        prop_cfg = dict(raw_prop)
         prop_id = prop_cfg["id"]
+        if mode_l != "greybox" and float(prop_cfg.get("elevation_m", 0.0)) >= 0.30 and str(prop_cfg.get("category", "")).lower() in {"tv", "monitor", "lamp"}:
+            px, _, pz = [float(v) for v in prop_cfg["center_xyz"]]
+            elev = float(prop_cfg.get("elevation_m", 0.0))
+            for bed in beds:
+                bx, _, bz = [float(v) for v in bed["center_xyz"]]
+                bw, bh, bd = [float(v) for v in bed["size_whd"]]
+                if abs(px - bx) <= 0.5 * bw + 0.08 and abs(pz - bz) <= 0.5 * bd + 0.08 and abs(elev - bh) <= 0.18:
+                    prop_cfg["elevation_m"] = round(float(bed.get("elevation_m", 0.0)) + 0.675 * bh, 3)
+                    break
         prop_parts, prop_tf = build_prop_node(
             prop_cfg,
             floor_y=floor_y,
@@ -1134,6 +1291,8 @@ def build_scene_from_manifest(
             catalog=catalog,
             realistic_tex_bundle=real_tex.get("props", {}).get(prop_id),
         )
+        if prop_cfg.get("stylized_asset_id"):
+            raw_prop["stylized_asset_id"] = prop_cfg["stylized_asset_id"]
         _add_node_parts(scene, prop_id, prop_parts, prop_tf)
 
     return scene
@@ -1165,7 +1324,7 @@ def export_manifest_to_glb(
     )
     out = Path(output_glb)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(scene.export(file_type="glb"))
+    out.write_bytes(scene.export(file_type="glb", include_normals=True))
     return out
 
 
@@ -1356,7 +1515,7 @@ def export_all_visual_modes(
             assets_dir=assets_dir,
             uv_scale=uv_scale,
         )
-        glb_file.write_bytes(scene.export(file_type="glb"))
+        glb_file.write_bytes(scene.export(file_type="glb", include_normals=True))
         outputs[mode_name] = glb_file
 
     diagram_path = render_floorplan_diagram(manifest, target_dir / "floorplan_diagram.png")

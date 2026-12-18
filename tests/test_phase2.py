@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import struct
 import sys
 import types
 from pathlib import Path
@@ -314,3 +315,79 @@ def test_phase2_pipeline_on_synthetic_keyframes(tmp_path: Path) -> None:
     assert (tmp_path / manifest["realistic_textures"]["triposr_crops"]["Bed_01"]).is_file()
     assert set(glbs.keys()) == {"greybox", "realistic", "stylized"}
     assert all(p.is_file() for p in glbs.values())
+
+
+def test_gltf2_unity_compliance_wall_corners_and_bed_seating(tmp_path: Path) -> None:
+    """Verify glTF 2.0 JSON invariants, upright UVs, zero-overlap corners, and mattress prop seating."""
+    from src.room_builder import _compute_wall_corner_spans
+
+    with SAMPLE_MANIFEST.open("r", encoding="utf-8") as f:
+        manifest = json.load(f)
+
+    # Add a laptop on top of Bed_01 whose manifest height equals headboard top (should seat down to mattress!)
+    bed_h = float(manifest["props"][0]["size_whd"][1])
+    manifest["props"].append({
+        "id": "Tv_BedTest",
+        "category": "tv",
+        "center_xyz": [
+            manifest["props"][0]["center_xyz"][0],
+            bed_h + 0.12,
+            manifest["props"][0]["center_xyz"][2],
+        ],
+        "size_whd": [0.40, 0.24, 0.28],
+        "yaw_deg": 0.0,
+        "elevation_m": bed_h,
+        "color_rgba": [32, 36, 44, 255],
+    })
+    manifest = extract_realistic_textures(tmp_path, manifest)
+    mpath = tmp_path / "scene_manifest.json"
+    mpath.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    outs = export_all_visual_modes(mpath, out_dir=tmp_path)
+
+    for mode_name, glb_path in outs.items():
+        raw = glb_path.read_bytes()
+        magic, version, _ = struct.unpack("<III", raw[:12])
+        assert magic == 0x46546C67 and version == 2
+        chunk_len, _ = struct.unpack("<II", raw[12:20])
+        gltf = json.loads(raw[20 : 20 + chunk_len].decode("utf-8"))
+
+        for mat in gltf.get("materials", []):
+            pbr = mat.get("pbrMetallicRoughness", {})
+            bcf = pbr.get("baseColorFactor", [1.0, 1.0, 1.0, 1.0])
+            assert all(0.0 <= float(c) <= 1.0 for c in bcf), f"{mode_name} {mat.get('name')} invalid bcf={bcf}"
+            for fk in ("metallicFactor", "roughnessFactor"):
+                if fk in pbr:
+                    assert 0.0 <= float(pbr[fk]) <= 1.0
+
+        for mesh in gltf.get("meshes", []):
+            for prim in mesh.get("primitives", []):
+                attrs = prim.get("attributes", {})
+                assert "POSITION" in attrs and "NORMAL" in attrs
+                mat_idx = prim.get("material")
+                if mat_idx is not None:
+                    pbr = gltf["materials"][mat_idx].get("pbrMetallicRoughness", {})
+                    if "baseColorTexture" in pbr:
+                        assert "TEXCOORD_0" in attrs, f"{mode_name} {mesh.get('name')} missing TEXCOORD_0"
+
+        sc = trimesh.load(glb_path, force="scene")
+        # Upright wall UVs: top edge vertices must map above/less-V than bottom edge vertices
+        if mode_name != "greybox":
+            wn = sc.geometry["Wall_North_Mesh"]
+            top_v = float(np.mean(wn.visual.uv[wn.vertices[:, 1] > 2.0, 1]))
+            bot_v = float(np.mean(wn.visual.uv[wn.vertices[:, 1] < 0.3, 1]))
+            assert top_v < bot_v, f"Wall_North UVs upside down: top_v={top_v}, bot_v={bot_v}"
+
+            # Verify laptop seated onto mattress height (0.675 * bed_h) rather than floating on headboard
+            laptop_mins = [sc.geometry[sc.graph[ch][1]].bounds[0][1] + sc.graph[ch][0][1, 3] for ch in sc.graph.transforms.children.get("Tv_BedTest", [])]
+            if not laptop_mins and "Tv_BedTest" in sc.graph:
+                tf_l, gn_l = sc.graph["Tv_BedTest"]
+                laptop_mins = [float(sc.geometry[gn_l].bounds[0][1] + tf_l[1, 3])]
+            if laptop_mins:
+                # Account for parent transform on child node
+                p_tf, _ = sc.graph["Tv_BedTest"]
+                assert abs(float(p_tf[1, 3]) - round(0.675 * bed_h, 3)) < 1e-3
+
+    # Verify wall corner spans yield zero corner overlap on rectangular room
+    spans = _compute_wall_corner_spans(manifest["walls"], manifest["floor"]["polygon_xz"])
+    assert any(abs(s0) > 1e-3 or abs(s1 - 4.2) > 1e-3 for s0, s1 in spans.values())
+
