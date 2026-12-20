@@ -34,9 +34,22 @@ def find_latest_video(video_dir: str | Path, preferred_name: str = "room_01.mp4"
     return candidates[0]
 
 
+def _normalize_frame_for_analysis(frame_bgr: np.ndarray, target_max_side: int = 640) -> np.ndarray:
+    """Downscale large frames to a standardized resolution so sharpness metrics are resolution-invariant."""
+    h, w = frame_bgr.shape[:2]
+    largest = max(h, w)
+    if largest <= target_max_side:
+        return frame_bgr
+    scale = target_max_side / float(largest)
+    new_w = max(2, int(round(w * scale)))
+    new_h = max(2, int(round(h * scale)))
+    return cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+
 def _frame_metrics(frame_bgr: np.ndarray) -> tuple[float, float]:
-    """Return (mean_brightness_0_255, laplacian_sharpness_variance)."""
-    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    """Return (mean_brightness_0_255, laplacian_sharpness_variance) normalized to standardized resolution."""
+    norm_frame = _normalize_frame_for_analysis(frame_bgr)
+    gray = cv2.cvtColor(norm_frame, cv2.COLOR_BGR2GRAY)
     brightness = float(np.mean(gray))
     sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     return brightness, sharpness
@@ -44,7 +57,8 @@ def _frame_metrics(frame_bgr: np.ndarray) -> tuple[float, float]:
 
 def _frame_visual_richness(frame_bgr: np.ndarray) -> float:
     """Score (sharpness * spatial_detail_spread) to avoid blank-wall/close-up door frames."""
-    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    norm_frame = _normalize_frame_for_analysis(frame_bgr)
+    gray = cv2.cvtColor(norm_frame, cv2.COLOR_BGR2GRAY)
     sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     h, w = gray.shape
     # Check across a 3x3 spatial grid that edges/contrast appear across multiple regions (not flat close-up)
@@ -203,22 +217,27 @@ def extract_sharp_keyframes(
     max_side: int = 1024,
     candidates_per_bin: int = 5,
 ) -> list[Path]:
-    """Sample evenly spaced temporal bins and save the sharpest frame per bin."""
+    """Sample evenly spaced temporal bins and save the sharpest frame per bin in monotonic order."""
     path = Path(video_path)
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clear stale keyframes so consecutive runs stay clean
+    # Clear stale keyframes and previous metadata so consecutive runs stay clean
     for old in out_dir.glob("frame_*.jpg"):
         old.unlink()
+    meta_json = out_dir / "keyframes_meta.json"
+    if meta_json.is_file():
+        meta_json.unlink()
 
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f"OpenCV could not open video: {path}")
 
     saved_paths: list[Path] = []
+    meta_records: list[dict[str, Any]] = []
     try:
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
         if total_frames <= 0:
             raise RuntimeError(f"Video reports zero frames: {path}")
 
@@ -236,34 +255,77 @@ def extract_sharp_keyframes(
             all_probes.extend(int(i) for i in probes)
 
         sampled_frames = _read_sampled_frames(cap, all_probes)
-        selected: list[tuple[np.ndarray, float]] = []
+        # Store (frame_idx, frame, score, brightness, sharpness)
+        selected_candidates: list[dict[str, Any]] = []
+        prev_tiny: np.ndarray | None = None
+
         for probe_indices in bin_probes:
             best_frame = None
+            best_idx = -1
             best_score = -1.0
+            best_b = 0.0
+            best_s = 0.0
             for f_idx in probe_indices:
                 frame = sampled_frames.get(int(f_idx))
                 if frame is None:
                     continue
                 richness = _frame_visual_richness(frame)
-                if richness > best_score:
-                    best_score = richness
+                b, s = _frame_metrics(frame)
+
+                # Parallax / visual motion diversity bonus: slight penalty if near-identical to previous keyframe
+                tiny = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA)
+                div_penalty = 1.0
+                if prev_tiny is not None:
+                    diff = float(np.mean(np.abs(tiny.astype(np.float32) - prev_tiny.astype(np.float32))))
+                    if diff < 3.0:  # virtually identical camera pose/freeze
+                        div_penalty = 0.65
+                combined_score = richness * div_penalty
+
+                if combined_score > best_score:
+                    best_score = combined_score
                     best_frame = frame
+                    best_idx = int(f_idx)
+                    best_b = b
+                    best_s = s
 
             if best_frame is not None:
-                selected.append((best_frame, best_score))
+                prev_tiny = cv2.resize(cv2.cvtColor(best_frame, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA)
+                selected_candidates.append({
+                    "frame_idx": best_idx,
+                    "frame": best_frame,
+                    "richness": best_score,
+                    "brightness": round(best_b, 2),
+                    "sharpness": round(best_s, 2),
+                })
 
-        # Promote richest early anchor frame (avoid starting VGGT on a flat/blank close-up door)
-        if len(selected) >= 3:
-            early_scores = [s for _, s in selected[:3]]
-            best_early = int(np.argmax(early_scores))
-            if best_early != 0 and early_scores[0] < 0.72 * early_scores[best_early]:
-                selected[0], selected[best_early] = selected[best_early], selected[0]
+        # Ensure strict monotonic temporal ordering by original frame index
+        selected_candidates.sort(key=lambda x: x["frame_idx"])
 
-        for bin_idx, (frame, _) in enumerate(selected):
+        for bin_idx, item in enumerate(selected_candidates):
+            frame = item["frame"]
             resized = _resize_max_side(frame, max_side)
             out_file = out_dir / f"frame_{bin_idx:03d}.jpg"
             cv2.imwrite(str(out_file), resized, [cv2.IMWRITE_JPEG_QUALITY, 95])
             saved_paths.append(out_file)
+            ts_s = (item["frame_idx"] / fps) if fps > 0 else 0.0
+            meta_records.append({
+                "file": out_file.name,
+                "frame_idx": item["frame_idx"],
+                "timestamp_s": round(ts_s, 3),
+                "sharpness": item["sharpness"],
+                "brightness": item["brightness"],
+                "richness": round(float(item["richness"]), 2),
+            })
+
+        meta_doc = {
+            "video_path": str(path),
+            "total_frames": total_frames,
+            "fps": round(fps, 2),
+            "num_keyframes": len(saved_paths),
+            "keyframes": meta_records,
+        }
+        with (out_dir / "keyframes_meta.json").open("w", encoding="utf-8") as f:
+            json.dump(meta_doc, f, indent=2)
     finally:
         cap.release()
 

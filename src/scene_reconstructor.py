@@ -18,6 +18,7 @@ from src.room_builder import export_manifest_to_glb, render_floorplan_diagram
 
 ARCHITECTURE_LABELS = {"floor", "wall", "ceiling"}
 OPENING_LABELS = {"door", "window"}
+SURFACE_BLOCKER_LABELS = {"mirror", "curtain", "blinds"}
 PROP_LABELS = {
     "bed",
     "chair",
@@ -121,6 +122,16 @@ LABEL_ALIASES: dict[str, str] = {
     "workdesk": "desk",
     "study table": "desk",
     "carpet": "rug",
+    "induction stove": "stove",
+    "range hood": "appliance",
+    "chimney": "appliance",
+    "water purifier": "appliance",
+    "water dispenser": "appliance",
+    "air conditioner": "appliance",
+    "exhaust fan": "appliance",
+    "mirror": "mirror",
+    "curtain": "curtain",
+    "blinds": "blinds",
 }
 
 COMPATIBLE_MERGE_GROUPS: dict[str, str] = {
@@ -209,6 +220,9 @@ def normalize_label(raw_label: str) -> str:
         return "chair"
 
     for tok in tokens:
+        if tok in SURFACE_BLOCKER_LABELS:
+            return tok
+    for tok in tokens:
         if tok in PROP_LABELS:
             return tok
     for tok in tokens:
@@ -261,6 +275,9 @@ def filter_frame_detections(
         box_area = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
         area_frac = box_area / img_area
 
+        if lbl in SURFACE_BLOCKER_LABELS:
+            continue
+
         if lbl == "window":
             # Full-frame "window" boxes covering >= 82% of frame or shadowing a higher-scored wall are spurious
             if area_frac >= 0.82:
@@ -272,8 +289,38 @@ def filter_frame_detections(
             )
             if dup_wall:
                 continue
+            # Suppress nested lower-scored duplicate window boxes (e.g. curtain folds inside one window)
+            nested_win = any(
+                other_lbl == "window"
+                and (other_score > score or (other_score == score and other_idx < idx))
+                and (
+                    _box_iou_and_containment(box, other_box)[1] >= 0.65
+                    or _box_iou_and_containment(box, other_box)[0] >= 0.55
+                )
+                for other_idx, other_lbl, other_score, other_box, _ in normalized
+                if other_idx != idx
+            )
+            if nested_win:
+                continue
+            inside_mirror = any(
+                other_lbl == "mirror"
+                and _box_iou_and_containment(box, other_box)[1] >= 0.55
+                for other_idx, other_lbl, other_score, other_box, _ in normalized
+                if other_idx != idx
+            )
+            if inside_mirror:
+                continue
 
         if lbl == "door":
+            # Reflected doorways inside a mirror must never punch room walls
+            inside_mirror = any(
+                other_lbl == "mirror"
+                and _box_iou_and_containment(box, other_box)[1] >= 0.55
+                for other_idx, other_lbl, other_score, other_box, _ in normalized
+                if other_idx != idx
+            )
+            if inside_mirror:
+                continue
             # Cabinet/wardrobe/refrigerator door detections inside a higher-scoring appliance/cabinet should not punch room walls
             inside_storage = any(
                 other_lbl in {"cabinet", "wardrobe", "refrigerator", "appliance"}
@@ -754,8 +801,36 @@ def calibrate_metric_scale(
         raw_ceil_y = max(raw_ceil_y, float(np.percentile(high_storage_tops, 85)) + 0.015)
 
     if manual_scale is not None and manual_scale > 0.0:
-        ceil_m = max(2.2, min(4.2, raw_ceil_y * float(manual_scale)))
+        ceil_m = max(0.55, min(4.2, raw_ceil_y * float(manual_scale)))
         return float(manual_scale), round(ceil_m, 3), "manual_scale"
+
+    # Secondary physical height anchors for cross-checking single-door scaling
+    counter_tops_raw: list[float] = []
+    fridge_heights_raw: list[float] = []
+    for det in lifted_detections:
+        if len(det.points_aligned) < 180 or det.score < 0.35:
+            continue
+        pts = det.points_aligned
+        y05 = float(np.percentile(pts[:, 1], 5))
+        y95 = float(np.percentile(pts[:, 1], 95))
+        if det.label == "counter" and y95 > 0.12 and y95 < 0.55 * max(raw_ceil_y, 0.5):
+            counter_tops_raw.append(y95)
+        elif det.label == "refrigerator" and det.score >= 0.55 and y05 <= 0.18 * max(raw_ceil_y, 0.5) and y95 >= 0.45 * max(raw_ceil_y, 0.5):
+            fridge_heights_raw.append(y95)
+
+    secondary_scales: list[tuple[float, float, str]] = []
+    if len(counter_tops_raw) >= 3:
+        s_cnt = 0.88 / float(np.median(counter_tops_raw))
+        if 1.00 <= cam_y_med * s_cnt <= 2.15:
+            secondary_scales.append((s_cnt, 1.0, "counter_height_0.88m"))
+    if fridge_heights_raw:
+        s_fr = 1.68 / float(np.median(fridge_heights_raw))
+        if 1.00 <= cam_y_med * s_fr <= 2.15:
+            secondary_scales.append((s_fr, 0.7, "refrigerator_height_1.68m"))
+    if ceil_ys and raw_ceil_y > 1e-4:
+        s_cl = target_ceiling_height_m / raw_ceil_y
+        if 1.00 <= cam_y_med * s_cl <= 2.15:
+            secondary_scales.append((s_cl, 0.8, f"ceiling_height_{target_ceiling_height_m:.2f}m"))
 
     # Estimate door height in raw aligned units (with optional uncropped ray-plane extension)
     full_door_heights_raw: list[float] = []
@@ -815,16 +890,38 @@ def calibrate_metric_scale(
         cand_scale = target_door_height_m / med_door_h
         cam_y_m = cam_y_med * cand_scale
         if 1.00 <= cam_y_m <= 2.15:
-            ceil_m = max(2.25, min(3.8, raw_ceil_y * cand_scale))
+            # Cross-check single-door scale against independent anchors (counter/fridge/ceiling)
+            chosen_scale = float(cand_scale)
+            source = f"door_height_{target_door_height_m:.2f}m"
+            if secondary_scales:
+                sec_vals = [s for s, _, _ in secondary_scales]
+                sec_med = float(np.median(sec_vals))
+                if abs(cand_scale - sec_med) / max(sec_med, 1e-4) > 0.30:
+                    weighted = [(cand_scale, 0.5)] + [(s, w) for s, w, _ in secondary_scales]
+                    weighted.sort(key=lambda x: x[0])
+                    tot_w = sum(w for _, w in weighted)
+                    acc = 0.0
+                    for sv, wv in weighted:
+                        acc += wv
+                        if acc >= 0.5 * tot_w:
+                            chosen_scale = float(sv)
+                            break
+                    source = "multi_cue_scale"
+            ceil_m = max(2.25, min(3.8, raw_ceil_y * chosen_scale))
             if (not ceil_ys or len(high_storage_tops) >= 2) and ceil_m < 2.45:
                 # Wall crop tops / low lintel masks often fall below true ceiling slab
                 ceil_m = max(ceil_m, target_door_height_m + 0.55)
-            return float(cand_scale), round(float(ceil_m), 3), f"door_height_{target_door_height_m:.2f}m"
+            return chosen_scale, round(float(ceil_m), 3), source
 
     if ceil_ys and raw_ceil_y > 1e-4:
         cand_scale = target_ceiling_height_m / raw_ceil_y
         if 1.00 <= cam_y_med * cand_scale <= 2.15:
             return float(cand_scale), round(target_ceiling_height_m, 3), f"ceiling_height_{target_ceiling_height_m:.2f}m"
+
+    if secondary_scales:
+        best_s, _, best_src = secondary_scales[0]
+        ceil_m = max(2.40, min(3.50, raw_ceil_y * best_s))
+        return float(best_s), round(float(ceil_m), 3), best_src
 
     fallback_scale = 1.55 / max(0.08, cam_y_med)
     ceil_m = max(2.40, min(3.50, raw_ceil_y * fallback_scale))
@@ -2293,12 +2390,9 @@ def apply_target_room_dimensions(
             off = float(op["offset_m"])
             ow = float(op["width_m"])
             if runs_north_to_south:
-                # start = z_north, end = z_south
+                # start = z_north, end = z_south (anchored directly to z_north when anchor_south is False)
                 oz_hi = z_north - off
                 oz_lo = oz_hi - ow
-                if not anchor_south:
-                    # Anchor was z_north: keep world Z directly
-                    pass
             else:
                 # start = z_south, end = z_north
                 oz_lo = z_south + off
@@ -2406,22 +2500,30 @@ def reconstruct_scene(
             if det_idx >= len(frame_masks):
                 continue
             raw_mask = np.asarray(frame_masks[det_idx], dtype=bool)
-            # Strip silhouette edge bleed on large prop masks before lifting to 3D
-            if canon_label in PROP_LABELS and h_img >= 200 and int(raw_mask.sum()) >= 500:
-                eroded = cv2.erode(
-                    raw_mask.astype(np.uint8),
-                    np.ones((3, 3), dtype=np.uint8),
-                    iterations=2 if int(raw_mask.sum()) >= 2500 else 1,
-                ) > 0
-                if int(eroded.sum()) >= 200:
-                    raw_mask = eroded
+            # Strip silhouette edge bleed on prop, wall, and opening masks before lifting to 3D
+            if h_img >= 200 and int(raw_mask.sum()) >= 500:
+                if canon_label in PROP_LABELS:
+                    iters = 2 if int(raw_mask.sum()) >= 2500 else 1
+                elif canon_label in {"wall", "door", "window"}:
+                    iters = 1
+                else:
+                    iters = 0
+                if iters > 0:
+                    eroded = cv2.erode(
+                        raw_mask.astype(np.uint8),
+                        np.ones((3, 3), dtype=np.uint8),
+                        iterations=iters,
+                    ) > 0
+                    if int(eroded.sum()) >= 200:
+                        raw_mask = eroded
 
             vggt_mask = map_mask_to_vggt(raw_mask, (h_vggt, w_vggt), mode=resolved_mode)
             px_mask = vggt_mask & valid_grid[s_idx]
-            if canon_label in PROP_LABELS and int(px_mask.sum()) >= 240:
+            if int(px_mask.sum()) >= 240 and (canon_label in PROP_LABELS or canon_label in {"wall", "door", "window"}):
                 local_conf = world_conf[s_idx][px_mask]
                 if float(local_conf.max()) > float(local_conf.min()) + 0.05:
-                    thr = float(np.percentile(local_conf, 25))
+                    q_trim = 25 if canon_label in PROP_LABELS else 15
+                    thr = float(np.percentile(local_conf, q_trim))
                     conf_mask = px_mask & (world_conf[s_idx] >= thr)
                     if int(conf_mask.sum()) >= 160:
                         px_mask = conf_mask
@@ -2505,7 +2607,7 @@ def reconstruct_scene(
         ceiling_height_m=ceiling_height_m,
         total_keyframes=len(detections),
     )
-    effective_shape = "box" if (target_width_m is not None or target_length_m is not None or square_fit) and room_shape == "auto" else room_shape
+    effective_shape = "box" if square_fit and room_shape == "auto" else room_shape
     floor_cfg, walls_cfg = _extract_walls_floor_and_openings(
         lifted,
         cam_centers_m,

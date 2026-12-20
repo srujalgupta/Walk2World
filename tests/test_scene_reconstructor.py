@@ -617,3 +617,43 @@ def test_elevated_upper_cupboard_not_suppressed_by_floor_counter() -> None:
     elevated = [p for p in props if float(p.get("elevation_m", 0.0)) >= 1.5]
     assert len(elevated) == 1 and elevated[0]["category"] == "cabinet"
 
+
+def test_mirror_reflection_and_nested_window_filtering() -> None:
+    items = [
+        {"label": "mirror", "score": 0.45, "box_xyxy": [100.0, 120.0, 260.0, 620.0]},
+        {"label": "door", "score": 0.37, "box_xyxy": [110.0, 140.0, 250.0, 600.0]},
+        {"label": "window", "score": 0.40, "box_xyxy": [320.0, 80.0, 460.0, 420.0]},
+        {"label": "window", "score": 0.31, "box_xyxy": [335.0, 100.0, 445.0, 400.0]},
+        {"label": "wall", "score": 0.50, "box_xyxy": [0.0, 0.0, 478.0, 850.0]},
+    ]
+    kept = filter_frame_detections(items, image_hw=(850, 478), min_score=0.25)
+    kept_labels = [(idx, lbl) for idx, lbl, _ in kept]
+    assert kept_labels == [(2, "window"), (4, "wall")]
+    assert normalize_label("water purifier") == "appliance"
+    assert normalize_label("induction stove") == "stove"
+    assert normalize_label("mirror") == "mirror"
+
+
+def test_multi_cue_calibration_rejects_spurious_door_outlier() -> None:
+    rng = np.random.default_rng(77)
+    hw = (850, 478)
+    # True scale = 3.0 m/unit: ceiling=0.883 (2.65m), counter=0.293 (0.88m), camera=0.52 (1.56m)
+    # Spurious cropped door reads 0.50 units tall -> single-door scale = 4.10 (passes cam_y<=2.15 guard: 0.52*4.10=2.13)
+    # Multi-cue cross-check against counter (~3.00) + ceiling (~3.00) must trigger multi_cue_scale (~3.00)
+    ceil_pts = rng.uniform([-1.0, 0.87, -1.0], [1.0, 0.90, 1.0], size=(300, 3))
+    cnt_pts = rng.uniform([-1.0, 0.02, 0.5], [1.0, 0.293, 0.9], size=(400, 3))
+    bad_door_pts = rng.uniform([0.1, 0.02, 0.8], [0.5, 0.53, 0.85], size=(500, 3))
+    lifted = [
+        LiftedDetection("frame_000.jpg", 0, 0, "ceiling", "ceiling", 0.75, (0, 0, 478, 120), hw, ceil_pts, ceil_pts),
+        LiftedDetection("frame_001.jpg", 1, 0, "counter", "counter", 0.60, (10, 400, 420, 750), hw, cnt_pts, cnt_pts),
+        LiftedDetection("frame_002.jpg", 2, 0, "counter", "counter", 0.58, (10, 400, 420, 750), hw, cnt_pts, cnt_pts),
+        LiftedDetection("frame_003.jpg", 3, 0, "counter", "counter", 0.62, (10, 400, 420, 750), hw, cnt_pts, cnt_pts),
+        LiftedDetection("frame_004.jpg", 4, 0, "door", "door", 0.55, (100, 100, 320, 780), hw, bad_door_pts, bad_door_pts),
+    ]
+    wp = np.ones((5, 64, 64, 3), dtype=np.float32)
+    cam = np.array([[0.0, 0.48, 0.0]] * 5, dtype=np.float64)
+    scale, _, src = calibrate_metric_scale(lifted, wp, None, cam, np.eye(3), 0.0, "pad")
+    assert src == "multi_cue_scale"
+    assert 2.7 <= scale <= 3.3
+
+

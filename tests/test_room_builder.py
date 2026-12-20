@@ -90,6 +90,11 @@ def test_preflight_check_and_keyframes(tmp_path: Path) -> None:
     saved = extract_sharp_keyframes(video_path, kf_dir, num_keyframes=6, max_side=256)
     assert len(saved) == 6
     assert all(p.is_file() for p in saved)
+    meta_file = kf_dir / "keyframes_meta.json"
+    assert meta_file.is_file()
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    f_indices = [k["frame_idx"] for k in meta["keyframes"]]
+    assert f_indices == sorted(f_indices) and len(f_indices) == 6
 
     from src.preflight_check import _frame_visual_richness
 
@@ -116,3 +121,26 @@ def test_validate_manifest_rejects_broken_geometry() -> None:
     dup["props"][1]["id"] = dup["props"][0]["id"]
     with pytest.raises(ValueError, match="Duplicate"):
         validate_manifest(dup)
+
+    with SAMPLE_MANIFEST.open("r", encoding="utf-8") as f:
+        dup_win = json.load(f)
+    dup_win["walls"][0]["openings"].append({
+        "type": "window", "id": "Win_A", "offset_m": 2.0, "width_m": 0.5, "sill_m": 1.0, "height_m": 0.8
+    })
+    dup_win["walls"][1]["openings"].append({
+        "type": "window", "id": "Win_A", "offset_m": 1.0, "width_m": 0.5, "sill_m": 1.0, "height_m": 0.8
+    })
+    with pytest.raises(ValueError, match="Duplicate"):
+        validate_manifest(dup_win)
+
+    with SAMPLE_MANIFEST.open("r", encoding="utf-8") as f:
+        bowtie = json.load(f)
+    bowtie["floor"]["polygon_xz"] = [[0, 0], [2, 2], [2, 0], [0, 2]]
+    with pytest.raises(ValueError, match="non-self-intersecting"):
+        validate_manifest(bowtie)
+
+    with SAMPLE_MANIFEST.open("r", encoding="utf-8") as f:
+        bad_elev = json.load(f)
+    bad_elev["props"][0]["elevation_m"] = 9.9
+    with pytest.raises(ValueError, match="elevation_m"):
+        validate_manifest(bad_elev)

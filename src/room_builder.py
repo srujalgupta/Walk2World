@@ -1076,9 +1076,15 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
     floor_cfg = manifest.get("floor")
     if not isinstance(floor_cfg, dict) or len(floor_cfg.get("polygon_xz", [])) < 3:
         raise ValueError("Manifest floor.polygon_xz must contain at least 3 vertices.")
+    poly_pts: list[tuple[float, float]] = []
     for x, z in floor_cfg["polygon_xz"]:
-        if not (math.isfinite(float(x)) and math.isfinite(float(z))):
+        fx, fz = float(x), float(z)
+        if not (math.isfinite(fx) and math.isfinite(fz)):
             raise ValueError("Manifest floor.polygon_xz contains non-finite coordinates.")
+        poly_pts.append((fx, fz))
+    floor_poly = sg.Polygon(poly_pts)
+    if not floor_poly.is_valid or floor_poly.area <= 0.05:
+        raise ValueError("Manifest floor.polygon_xz must form a valid non-self-intersecting polygon with positive area.")
 
     ceiling_h = float(manifest.get("ceiling_height_m", 2.65))
     if not math.isfinite(ceiling_h) or ceiling_h <= 0.5:
@@ -1107,9 +1113,9 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
             sill = float(op.get("sill_m", 0.0))
             if ow <= 0.0 or oh <= 0.0 or off < -1e-3 or off + ow > wlen + 1e-2 or sill < -1e-3 or sill + oh > ceiling_h + 0.02:
                 raise ValueError(f"Opening {oid} on {wid} has out-of-bounds dimensions.")
-            if op.get("type") == "door":
+            if op.get("type") in {"door", "window"}:
                 if not oid or oid in seen_ids:
-                    raise ValueError(f"Duplicate or missing door id: {oid!r}")
+                    raise ValueError(f"Duplicate or missing {op.get('type')} id: {oid!r}")
                 seen_ids.add(oid)
 
     for prop in manifest.get("props", []):
@@ -1122,6 +1128,10 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
             raise ValueError(f"Prop {pid} has invalid size_whd: {prop['size_whd']}")
         if not all(math.isfinite(float(v)) for v in prop["center_xyz"]):
             raise ValueError(f"Prop {pid} has non-finite center_xyz.")
+        if "elevation_m" in prop and prop["elevation_m"] is not None:
+            elev = float(prop["elevation_m"])
+            if not math.isfinite(elev) or elev < -0.05 or elev > ceiling_h + 0.05:
+                raise ValueError(f"Prop {pid} has out-of-range elevation_m: {elev}")
 
 
 def build_scene_from_manifest(
