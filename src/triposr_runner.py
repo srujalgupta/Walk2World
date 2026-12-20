@@ -20,6 +20,42 @@ import trimesh
 from PIL import Image
 
 
+def _remap_tsr_vit_keys(state_dict: dict[str, Any], model_keys: Any) -> dict[str, Any]:
+    """Remap transformers v4 ViT keys in TripoSR checkpoint to transformers v5 `layers.*` names."""
+    if not any(k.startswith("image_tokenizer.model.layers.") for k in model_keys):
+        return state_dict
+    remapped: dict[str, Any] = {}
+    for k, v in state_dict.items():
+        nk = k
+        if nk.startswith("image_tokenizer.model.encoder.layer."):
+            sub = "layers." + nk[len("image_tokenizer.model.encoder.layer."):]
+            sub = (
+                sub.replace(".attention.attention.query.", ".attention.q_proj.")
+                .replace(".attention.attention.key.", ".attention.k_proj.")
+                .replace(".attention.attention.value.", ".attention.v_proj.")
+                .replace(".attention.output.dense.", ".attention.o_proj.")
+                .replace(".intermediate.dense.", ".mlp.fc1.")
+                .replace(".output.dense.", ".mlp.fc2.")
+            )
+            nk = "image_tokenizer.model." + sub
+        remapped[nk] = v
+    return remapped
+
+
+def install_tsr_transformers_v5_patch(tsr_cls: Any) -> None:
+    """Wrap `TSR.load_state_dict` to remap ViT keys when running under transformers v5.x."""
+    orig_lsd = getattr(tsr_cls, "load_state_dict", None)
+    if orig_lsd is None or getattr(orig_lsd, "_w2w_patched", False):
+        return
+
+    def _compat_lsd(self: Any, state_dict: dict[str, Any], strict: bool = True, assign: bool = False) -> Any:
+        remapped = _remap_tsr_vit_keys(state_dict, self.state_dict().keys())
+        return orig_lsd(self, remapped, strict=strict, assign=assign)
+
+    _compat_lsd._w2w_patched = True  # type: ignore[attr-defined]
+    tsr_cls.load_state_dict = _compat_lsd
+
+
 def install_rembg_fallback(force: bool = False) -> bool:
     """Stub `rembg` when unavailable so `tsr.utils` imports cleanly (Walk2World uses SAM 2 alpha masks)."""
     if not force:
@@ -160,6 +196,8 @@ def generate_triposr_hero_meshes(
     install_torchmcubes_fallback()
     install_rembg_fallback()
     from tsr.system import TSR  # type: ignore
+
+    install_tsr_transformers_v5_patch(TSR)
 
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model = TSR.from_pretrained(model_id, config_name="config.yaml", weight_name="model.ckpt")
