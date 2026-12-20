@@ -20,6 +20,22 @@ import trimesh
 from PIL import Image
 
 
+def install_rembg_fallback(force: bool = False) -> bool:
+    """Stub `rembg` when unavailable so `tsr.utils` imports cleanly (Walk2World uses SAM 2 alpha masks)."""
+    if not force:
+        try:
+            import rembg  # type: ignore  # noqa: F401
+            return False
+        except Exception:
+            pass
+
+    shim = types.ModuleType("rembg")
+    shim.remove = lambda image, *args, **kwargs: image  # type: ignore[attr-defined]
+    shim.new_session = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+    sys.modules["rembg"] = shim
+    return True
+
+
 def install_torchmcubes_fallback(force: bool = False) -> bool:
     """Ensure `import torchmcubes` succeeds, falling back to skimage.measure.marching_cubes if needed.
 
@@ -142,6 +158,7 @@ def generate_triposr_hero_meshes(
         sys.path.insert(0, str(triposr_repo_dir))
 
     install_torchmcubes_fallback()
+    install_rembg_fallback()
     from tsr.system import TSR  # type: ignore
 
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
