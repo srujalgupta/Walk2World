@@ -38,7 +38,7 @@ PROP_LABELS = {
     "bookshelf",
     "rug",
 }
-ELEVATED_PROP_LABELS = {"tv", "monitor", "microwave", "sink", "stove"}
+ELEVATED_PROP_LABELS = {"tv", "monitor", "microwave", "sink", "stove", "appliance", "bookshelf"}
 
 COMPOUND_OVERRIDES: dict[str, str] = {
     "wall window": "wall",
@@ -896,7 +896,7 @@ def calibrate_metric_scale(
             if secondary_scales:
                 sec_vals = [s for s, _, _ in secondary_scales]
                 sec_med = float(np.median(sec_vals))
-                if abs(cand_scale - sec_med) / max(sec_med, 1e-4) > 0.30:
+                if abs(cand_scale - sec_med) / max(sec_med, 1e-4) > 0.15 or cam_y_m > 1.92:
                     weighted = [(cand_scale, 0.5)] + [(s, w) for s, w, _ in secondary_scales]
                     weighted.sort(key=lambda x: x[0])
                     tot_w = sum(w for _, w in weighted)
@@ -1239,16 +1239,24 @@ def _extract_walls_floor_and_openings(
     wall_raw_pts: list[np.ndarray] = []
     floor_raw_pts: list[np.ndarray] = []
 
-    floor_xs: list[float] = []
-    floor_zs: list[float] = []
+    floor_frame_x_lo: list[float] = []
+    floor_frame_x_hi: list[float] = []
+    floor_frame_z_lo: list[float] = []
+    floor_frame_z_hi: list[float] = []
+    wall_only_count = sum(1 for d in lifted_detections if d.label == "wall" and d.score >= 0.28 and len(d.points_aligned) >= 300)
     for det in lifted_detections:
         pts_m = det.points_aligned
         if det.label == "floor" and len(pts_m) >= 100:
             floor_raw_pts.append(det.points_raw)
-            floor_xs.extend([float(np.percentile(pts_m[:, 0], 5)), float(np.percentile(pts_m[:, 0], 95))])
-            floor_zs.extend([float(np.percentile(pts_m[:, 2], 5)), float(np.percentile(pts_m[:, 2], 95))])
+            floor_frame_x_lo.append(float(np.percentile(pts_m[:, 0], 5)))
+            floor_frame_x_hi.append(float(np.percentile(pts_m[:, 0], 95)))
+            floor_frame_z_lo.append(float(np.percentile(pts_m[:, 2], 5)))
+            floor_frame_z_hi.append(float(np.percentile(pts_m[:, 2], 95)))
         if det.label in {"wall", "door", "window"} and det.score >= 0.28 and len(pts_m) >= 300:
             if det.label == "door":
+                # When real wall masks already define the perimeter, skip doorway masks so exterior views don't expand bounds
+                if wall_only_count >= 4:
+                    continue
                 d_bot = float(np.percentile(pts_m[:, 1], 10))
                 d_top = float(np.percentile(pts_m[:, 1], 90))
                 if d_bot > 1.10 or d_top < 1.15 or (d_top - d_bot) < 0.55:
@@ -1269,6 +1277,14 @@ def _extract_walls_floor_and_openings(
 
     cam_xs = cam_centers_m[:, 0] if len(cam_centers_m) else np.array([-1.5, 1.5])
     cam_zs = cam_centers_m[:, 2] if len(cam_centers_m) else np.array([-1.5, 1.5])
+
+    # Trim single-frame exterior floor outliers (e.g. hallway visible through an open doorway)
+    if len(floor_frame_x_lo) >= 5:
+        floor_xs = [float(np.percentile(floor_frame_x_lo, 15)), float(np.percentile(floor_frame_x_hi, 85))]
+        floor_zs = [float(np.percentile(floor_frame_z_lo, 15)), float(np.percentile(floor_frame_z_hi, 85))]
+    else:
+        floor_xs = floor_frame_x_lo + floor_frame_x_hi
+        floor_zs = floor_frame_z_lo + floor_frame_z_hi
 
     bound_props = [p for p in props_m if float(p.get("confidence", 0.0)) >= 0.40] or props_m
     prop_xs = [p["center_xyz"][0] - 0.5 * p["size_whd"][0] for p in bound_props] + [p["center_xyz"][0] + 0.5 * p["size_whd"][0] for p in bound_props] + floor_xs
@@ -1819,6 +1835,8 @@ def _extract_props(
                 continue
             if cat in {"chair", "lamp", "tv", "rug"} and sc < 0.42:
                 continue
+            if cat in {"appliance", "bookshelf"} and sc < 0.50:
+                continue
             if has_strong_kitchen and cat in {"bed", "sofa"} and sc < 0.55:
                 continue
             consensus.append(cl)
@@ -1858,6 +1876,10 @@ def _extract_props(
             else:
                 elevation_m = 0.0
                 h_m = min(max_prop_y, max(0.22, y_top))
+
+            # Reject physically impossible floating sinks (e.g. upper cabinet/jar mislabels)
+            if arm_cat == "sink" and elevation_m >= 1.35:
+                continue
 
             counts[arm_cat] = counts.get(arm_cat, 0) + 1
             pid = f"{arm_cat.capitalize()}_{counts[arm_cat]:02d}"

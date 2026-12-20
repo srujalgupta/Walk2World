@@ -1395,7 +1395,7 @@ def render_floorplan_diagram(
     draw.polygon(floor_poly, fill=(241, 245, 249, 255))
 
     area_m2 = abs(float(sg.Polygon(poly_xz).area))
-    title = f"Walk2World Architectural Diagram  •  {manifest.get('room_id', 'Room')}  •  {span_x:.2f}m × {span_z:.2f}m  •  {area_m2:.1f} m²"
+    title = f"Walk2World Architectural Diagram | {manifest.get('room_id', 'Room')} | {span_x:.2f}m x {span_z:.2f}m | {area_m2:.1f} m^2"
     draw.text((28, 22), title, fill=(226, 232, 240, 255), font=font_lg)
 
     # Props (floor-level solid fill, elevated cupboards dashed outline)
