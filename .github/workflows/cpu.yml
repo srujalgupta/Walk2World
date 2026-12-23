@@ -1,0 +1,40 @@
+name: CPU regression and public Studio fixture
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-cpu.lock.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install CPU and test dependencies
+        run: |
+          python -m pip install -r requirements-cpu.lock.txt
+          python -m pip check
+      - name: Check source and public fixture
+        run: |
+          python -m compileall -q src tests scripts tools
+          node --check viewer/project.mjs
+          python -m src.manifest_validation schemas/sample_manifest.json
+          python -m scripts.unity_fixture
+      - name: Run regression tests without private captures
+        run: |
+          python -m pytest -q -rs --tb=short -p no:cacheprovider
+          node --test tests/test_studio.mjs
+      - name: Test Studio in Chromium with the synthetic sample
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python -m pip check
+          python -m scripts.verify_studio --sample --headless --channel bundled
