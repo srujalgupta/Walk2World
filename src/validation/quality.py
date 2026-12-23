@@ -107,6 +107,10 @@ def assess(m, root=None):
         issue("wall_gaps",[w["id"] for w in m["walls"]],"Check wall endpoints against the floor boundary.")
     if not m.get("studio",{}).get("measurement"):
         issue("scale_unconfirmed",[],"Compare a measured length against the room.")
+        if (str(m.get("calibration_source","")).startswith("door_height_")
+                and not any(o["type"]=="door" for o in result["structure"]["openings"])):
+            issue("door_scale_without_door",[],
+                  "Door detections supplied the scale but no door survived the fit. Verify a known length before using it.")
     props = m.get("props",[])
     shapes = {p["id"]:footprint(p) for p in props}
     for p in props:

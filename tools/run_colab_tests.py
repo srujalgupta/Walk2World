@@ -300,12 +300,40 @@ def execute(client,folder,config,retries,timeout):
             atomic_json(log,state)
 
 
-def review(folder,config):
+def verify_recovery(directory, result, inference):
+    """Cross-check an interrupted batch against its archived Drive evidence."""
+    receipt = load(directory/"completed.json")
+    if file_digest(result/"benchmark.json")!=receipt["benchmark_sha256"]:
+        raise ValueError("Benchmark differs from Drive receipt")
+    source = directory/"inference"
+    if (load(source/"inference_manifest.json")!=inference or load(source/"job.json")!=inference["job"]
+            or load(source/"revisions.json")!=inference["job"]["revisions"]):
+        raise ValueError("Drive inference record differs from the local export")
+    for name in ("selection","vggt","dino","sam"):
+        checkpoint = load(source/(name+"_checkpoint.json"))
+        details = {k:v for k,v in checkpoint.items() if k not in ("artifacts","identity")}
+        if details!=inference["stages"][name] or details["status"]!="complete":
+            raise ValueError(f"Drive checkpoint mismatch for {name}")
+        for rel,digest in checkpoint["artifacts"].items():
+            if not rel.startswith("masks_preview/") and inference["artifacts"].get(rel)!=digest:
+                raise ValueError(f"Drive checkpoint artifact mismatch for {rel}")
+    for rel,sha in inference["artifacts"].items():
+        if file_digest(project_path(source,rel))!=sha:
+            raise ValueError(f"Corrupt inference artifact {rel}")
+    return len(inference["artifacts"])
+
+
+def review(folder,config,*,recovery=None):
     from tools.benchmarks import measure,compare
     from src.pipeline_runner import verify_inference
     from src.validation.quality import assess
     comparisons = {}
     issues = []
+    checks = {}
+    warnings = {}
+    if recovery:
+        if config["source"]!="github" and file_digest(folder/"worker.zip")!=config["revision"]:
+            raise ValueError("Archived worker checksum mismatch")
     for name,digest in config["videos"].items():
         stem = Path(name).stem
         result = project_path(folder/"results",stem)
@@ -321,6 +349,10 @@ def review(folder,config):
                 or len(set(manifest["modes"].values()))!=3):
             raise ValueError("Unverified source, device or incomplete scene")
         verify_inference(inference,journal["keyframe_selection"],journal["identity"]["inputs"])
+        if recovery:
+            if file_digest(project_path(ROOT/"test_videos",name))!=digest:
+                raise ValueError(f"Original video changed for {stem}")
+            checks[stem]=verify_recovery(project_path(recovery,stem),result,inference)
         for k in ("vggt","dino","sam"):
             stage = inference["stages"][k]
             if stage["status"]!="complete" or stage["peak_cuda_allocated_bytes"]<=0:
@@ -339,15 +371,22 @@ def review(folder,config):
         for rel in manifest["modes"].values():
             project_path(result,rel)
         current = measure(result)
-        issues.extend(assess(manifest,result)["critical_errors"])
+        assessment = assess(manifest,result)
+        issues.extend(assessment["critical_errors"])
+        warnings[stem] = assessment["warnings"]
         baseline = ROOT/"outputs"/("phase0" if stem=="room_01" else stem)
         if config.get("baselines",{}).get(stem):
             baseline = Path(config["baselines"][stem])
             if not (baseline/"scene_manifest.json").is_file():
                 raise FileNotFoundError(f"Missing comparison baseline for {stem}")
         comparisons[stem] = compare(measure(baseline),current) if (baseline/"scene_manifest.json").is_file() else {"current":current}
+        lost = comparisons[stem].get("lost_opening_types",[])
+        if lost:
+            print(f"{stem}: no remaining {', '.join(lost)} openings from the baseline. Inspect source frames and wall fit.")
+        print(f"{stem}: {len(warnings[stem])} quality warnings, {len(assessment['critical_errors'])} critical errors")
     report = folder/("comparison_"+uuid.uuid4().hex[:8]+".json")
-    atomic_json(report,{"batch":config["batch"],"rooms":comparisons,"critical":issues})
+    atomic_json(report,{"batch":config["batch"],"rooms":comparisons,"critical":issues,
+                        "review_warnings":warnings,"verified_inference_files":checks})
     print("Verified result report",report)
     if issues:
         raise ValueError("Critical geometry findings, inspect the report")
@@ -371,6 +410,7 @@ def main(argv=None):
                    (load(settings).get("drive_id") if settings.is_file() else None))
     p.add_argument("--lock",type=Path)
     p.add_argument("--baseline",type=Path,help="Compare to a previous verified results folder with one subfolder per room")
+    p.add_argument("--recovery-dir",type=Path,help="With --review, verify archived ROOM/completed.json and ROOM/inference files")
     p.add_argument("--preset",choices=["light","balanced","hybrid","detail"])
     p.add_argument("--preprocess",choices=["pad","crop"],default="pad")
     p.add_argument("--auth",choices=["adc","oauth2"],default="adc")
@@ -380,6 +420,8 @@ def main(argv=None):
     p.add_argument("--execute",action="store_true",help="Authorize Drive writes and a single T4 request")
     p.add_argument("--confirm-free",action="store_true",help="Confirm account has no paid units or billing")
     a = p.parse_args(argv)
+    if a.recovery_dir and not a.review:
+        p.error("--recovery-dir requires --review")
     if a.check or a.login:
         cli = Colab(a.auth,a.distro)
         if a.login:
@@ -388,14 +430,19 @@ def main(argv=None):
             else:
                 cli.call("usage",interactive=True,timeout=420)
         return cli.check()
-    if a.review:
-        if not re.fullmatch("[0-9a-f]{32}",a.review):
+    if a.review or a.resume:
+        batch = a.review or a.resume
+        if not re.fullmatch("[0-9a-f]{32}",batch):
             p.error("Invalid batch ID")
-        folder = JOBS/a.review
+        folder = JOBS/batch
         config = load(folder/"plan.json")
-        if a.baseline:
-            config["baselines"] = {Path(n).stem:str(a.baseline/Path(n).stem) for n in config["videos"]}
-        return review(folder,config)
+        if config["batch"]!=batch or not config["videos"]:
+            p.error("Batch identity or input list mismatch")
+        if a.review or all((project_path(folder/"results",Path(n).stem)/"benchmark.json").is_file() for n in config["videos"]):
+            if a.baseline:
+                config["baselines"] = {Path(n).stem:str(a.baseline/Path(n).stem) for n in config["videos"]}
+            print("Reviewing existing outputs locally. No runtime requested.")
+            return review(folder,config,recovery=a.recovery_dir)
     if a.execute and (not a.confirm_free or a.timeout<60):
         p.error("Live runs need --confirm-free and a timeout of at least 60 seconds")
     folder,config = prepare(a)
@@ -406,8 +453,6 @@ def main(argv=None):
         return
     if a.baseline:
         config["baselines"] = {Path(n).stem:str(a.baseline/Path(n).stem) for n in config["videos"]}
-    if (folder/"results").exists() and all((folder/"results"/Path(n).stem/"benchmark.json").exists() for n in config["videos"]):
-        return review(folder,config)
     execute(Colab(a.auth,a.distro),folder,config,a.retries,a.timeout)
     review(folder,config)
 

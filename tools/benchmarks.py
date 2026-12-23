@@ -16,6 +16,8 @@ def measure(folder):
         ("category","center_xyz","size_whd","yaw_deg","confidence","geometry_source",
          "texture_source","stylized_asset_id","requires_review")} for p in manifest.get("props",[])}
     data["counts"] = dict(Counter(o[1] for o in data["openings"]), props=len(data["props"]))
+    for kind in ("door","window"):
+        data["counts"].setdefault(kind,0)
     catalog = json.loads((Path(__file__).resolve().parents[1]/"assets_cc0/catalog.json").read_text(encoding="utf-8"))
     data["asset_review"] = []
     for prop in manifest.get("props",[]):
@@ -46,7 +48,10 @@ def measure(folder):
 
 def compare(before, after):
     old, new = before["props"], after["props"]
+    lost = [kind for kind in ("door","window")
+            if before["counts"].get(kind,0)>0 and after["counts"].get(kind,0)==0]
     return {"baseline":before,"current":after,
+            "lost_opening_types":lost,
             "delta":{k:after[k]-before[k] for k in ("width_m","depth_m","area_m2","walls")},
             "count_delta":{k:after["counts"].get(k,0)-before["counts"].get(k,0)
                            for k in ("door","window","props")},

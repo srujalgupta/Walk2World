@@ -30,6 +30,27 @@ def test_execute_requires_opt_in():
     assert err.value.code==2
 
 
+def test_resume_completed_batch_stays_offline_after_checkout(tmp_path,monkeypatch):
+    folder=tmp_path/BATCH
+    plan=dict(batch=BATCH,videos={"test.mp4":"abc"})
+    atomic_json(folder/"plan.json",plan)
+    atomic_json(folder/"results/test/benchmark.json",{})
+    monkeypatch.setattr(cli,"JOBS",tmp_path)
+    monkeypatch.setattr(cli,"prepare",lambda *_:pytest.fail("Repacked completed job"))
+    monkeypatch.setattr(cli,"Colab",lambda *_:pytest.fail("Requested a runtime"))
+    calls=[]
+    monkeypatch.setattr(cli,"review",lambda f,c,**kwargs:calls.append((f,c)))
+    cli.main(["--resume",BATCH,"--execute","--confirm-free"])
+    assert calls==[(folder,plan)]
+
+
+def test_lost_openings_flagged_even_if_props_increase():
+    from tools.benchmarks import compare
+    before=dict(props={},width_m=4,depth_m=4,area_m2=16,walls=4,counts={"door":2,"window":1})
+    assert compare(before,dict(before,counts={"props":9}))["lost_opening_types"]==["door","window"]
+    assert compare(before,before)["lost_opening_types"]==[]
+
+
 @pytest.mark.parametrize("key",["vggt","dino","sam"])
 def test_legacy_model_cache(tmp_path,monkeypatch,key):
     import hashlib
@@ -264,6 +285,12 @@ def test_offline_job_through_export_download_and_review(tmp_path,monkeypatch):
     assert client.calls[-1]=="stop"
     cli.review(local,config)
     assert cli.load(next(local.glob("comparison_*.json")))["critical"]==[]
+    evidence=tmp_path/"drive/outputs/example/runs"/BATCH
+    inference=cli.load(evidence/"inference/inference_manifest.json")
+    assert cli.verify_recovery(evidence,run,inference)==len(inference["artifacts"])
+    (evidence/"inference/masks.npz").write_bytes(b"damaged")
+    with pytest.raises(ValueError,match="Corrupt inference artifact"):
+        cli.verify_recovery(evidence,run,inference)
     with pytest.raises(ValueError, match="Unverified"):
         cli.review(local,dict(config,revision="0"*64))
     (local/"results/example/room_scene.glb").write_bytes(b"damaged")
