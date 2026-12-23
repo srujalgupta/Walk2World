@@ -1,0 +1,364 @@
+"""Prepare a private Run All notebook. --execute --confirm-free runs one official Colab T4 session."""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
+
+from scripts.package_worker import package
+from src.artifact_io import atomic_json, file_digest, project_path
+from tools.colab_bootstrap import unpack
+from tools.drive_sync import transfer
+
+ROOT = Path(__file__).resolve().parents[1]
+JOBS = ROOT/"outputs/colab"
+DEFAULT_DRIVE = "/content/drive/MyDrive/Walk2World"
+SCOPES = "openid,"+",".join("https://www.googleapis.com/auth/"+s for s in
+                            ("cloud-platform","userinfo.email","colaboratory"))
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def notebook(config, archive=None):
+    cfg = dict(config, cli=False)
+    if archive:
+        cfg["source"] = "embedded"
+    bootstrap = (ROOT/"tools/colab_bootstrap.py").read_text(encoding="utf-8")
+    setup = ("import json, uuid\nfrom google.colab import drive\n"
+             "CONFIG = json.loads("+repr(json.dumps(cfg))+")\n"
+             "CONFIG['batch'] = CONFIG['batch'] or uuid.uuid4().hex\n"
+             "print('Batch', CONFIG['batch'])\n"
+             "drive.mount('/content/drive')\n")
+    payload = base64.b64encode(archive.read_bytes()).decode("ascii") if archive else None
+    cells = [{"cell_type":"markdown","id":"intro","metadata":{},"source":[
+        "# Walk2World | T4 validation\n",
+        "Use only an approved free T4 session. Run All writes new versioned results to the configured Drive folder. "
+        "Check the folder and video hashes before running. Accept the Drive prompt. "
+        "Weight downloads require separate approval. Keep this batch ID for recovery. "
+        "Disconnect and delete the runtime after the results are saved or if a cell fails."]}]
+    for key,code in (("settings",setup),("bootstrap",bootstrap),("worker","start(CONFIG, "+repr(payload)+")")):
+        cells.append({"cell_type":"code","id":key,"metadata":{"collapsed":key=="worker"},
+                      "outputs":[],"execution_count":None,"source":code.splitlines(keepends=True)})
+    return {"nbformat":4,"nbformat_minor":5,"cells":cells,
+            "metadata":{"accelerator":"GPU","colab":{"gpuType":"T4","omit_outputs":True},
+                        "kernelspec":{"name":"python3","display_name":"Python 3","language":"python"}}}
+
+
+def generate(folder,config):
+    atomic_json(folder/"plan.json",config)
+    archive = folder/"worker.zip" if config["source"]=="cli" else None
+    atomic_json(folder/"Walk2World_RunAll.ipynb",notebook(config,archive))
+    script = (ROOT/"tools/colab_bootstrap.py").read_text(encoding="utf-8")
+    (folder/"launch.py").write_text(script+"\nstart("+repr(config)+")\n",encoding="utf-8")
+
+
+def prepare(args):
+    if args.resume:
+        if not re.fullmatch(r"[0-9a-f]{32}",args.resume):
+            raise ValueError("Invalid batch ID")
+        folder = JOBS/args.resume
+        config = load(folder/"plan.json")
+        if config["batch"]!=args.resume or config.get("allow_downloads") is not False or config.get("triposr") is not False:
+            raise ValueError("Mismatched batch")
+    else:
+        names = args.room or (sorted(f.name for f in (ROOT/"test_videos").iterdir()
+            if f.suffix.lower() in {".mp4",".mov",".avi",".mkv",".webm"}) if args.all_rooms else [])
+        if not names or len({Path(n).stem.lower() for n in names})!=len(names):
+            raise ValueError("Choose --all-rooms or distinct --room video filenames")
+        if any(not re.fullmatch(r"[A-Za-z0-9_-]+\.(mp4|mov|avi|mkv|webm)",n,re.I) for n in names):
+            raise ValueError("Use simple video filenames")
+        batch = uuid.uuid4().hex
+        folder = JOBS/batch
+        folder.mkdir(parents=True)
+        videos = {n:file_digest(project_path(ROOT/"test_videos",n)) for n in names}
+        source = "github" if args.commit else "drive" if args.drive_worker else "cli"
+        if args.commit:
+            if not re.fullmatch("[0-9a-f]{40}",args.commit):
+                raise ValueError("Use the complete Git commit SHA")
+            subprocess.run(["git","cat-file","-e",args.commit+":tools/colab_job.py"],check=True,cwd=ROOT)
+            tracked = subprocess.check_output(["git","show",args.commit+":tools/colab_bootstrap.py"],cwd=ROOT)
+            if tracked.decode("utf-8").replace("\r\n","\n") != (ROOT/"tools/colab_bootstrap.py").read_text(encoding="utf-8"):
+                raise ValueError("Use the bootstrap from the selected GitHub commit")
+            revision = args.commit
+        else:
+            package(ROOT,folder/"worker.zip")
+            revision = file_digest(folder/"worker.zip")
+        config = dict(batch=batch,drive_root=args.drive_root,drive_id=args.drive_id,source=source,
+                      revision=revision,videos=videos,cli=True,preset=args.preset,
+                      preprocess=args.preprocess,triposr=False,allow_downloads=False,
+                      lock=load(args.lock) if args.lock else None)
+        generate(folder,config)
+    if config["source"]!="github":
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            unpack(folder/"worker.zip",root,config["revision"])
+            current = root/"current.zip"
+            package(ROOT,current)
+            if file_digest(current)!=config["revision"]:
+                raise ValueError("Source changed. Use a new batch or the original reviewed checkout.")
+    for name,sha in config["videos"].items():
+        if file_digest(project_path(ROOT/"test_videos",name))!=sha:
+            raise ValueError("Input video changed")
+    expected = (ROOT/"tools/colab_bootstrap.py").read_text(encoding="utf-8")+"\nstart("+repr(config)+")\n"
+    if (folder/"launch.py").read_text(encoding="utf-8")!=expected:
+        raise ValueError("Launcher changed")
+    return folder,config
+
+
+class Colab:
+    def __init__(self,auth="adc",distro="Ubuntu"):
+        self.wsl = ["wsl.exe","-d",distro,"--exec"] if os.name=="nt" else []
+        home = subprocess.check_output(self.wsl+["printenv","HOME"],text=True,timeout=45).strip() if self.wsl else str(Path.home())
+        local = home+"/.local/share/walk2world/"
+        config = home+"/.config/walk2world-gcloud"
+        self.login = self.wsl+["env","CLOUDSDK_CONFIG="+config,local+"google-cloud-sdk/bin/gcloud",
+                        "auth","application-default","login","--no-launch-browser","--disable-quota-project",
+                        "--scopes="+SCOPES]
+        command = local+"colab/bin/colab" if self.wsl else shutil.which("colab") or local+"colab/bin/colab"
+        self.prefix = self.wsl+["env"]
+        if auth=="adc":
+            self.prefix.append("GOOGLE_APPLICATION_CREDENTIALS="+config+"/application_default_credentials.json")
+        self.prefix.extend([command,"--auth",auth])
+
+    def call(self,*args,timeout=120,interactive=False,capture=False):
+        # Relative paths work on the Windows mount and native Linux. Never log OAuth URLs.
+        proc = subprocess.run([*self.prefix,*map(str,args)],cwd=ROOT,text=True,encoding="utf-8",errors="replace",
+            timeout=timeout,stdin=None if interactive else subprocess.DEVNULL,
+            stdout=subprocess.PIPE if capture else None,stderr=subprocess.PIPE if capture else None)
+        if proc.returncode:
+            raise RuntimeError(f"Colab {args[0]} failed ({proc.returncode}). Check authentication, entitlement and quota.")
+        return proc.stdout or ""
+
+    def check(self):
+        version = self.call("version",capture=True)
+        if not re.search(r"^Version: 0\.8\.1\s*$",version,re.M):
+            raise RuntimeError("Use the tested google-colab-cli 0.8.1 or review CLI changes first")
+        try:
+            usage = self.call("usage",capture=True)
+        except RuntimeError as exc:
+            raise RuntimeError("Colab account unavailable. Run python -m tools.run_colab_tests --login "
+                               "in VS Code, then --check. No allocation.") from exc
+        require_idle_free(usage)
+        print("CLI available. Zero reported balance, rate and active assignments. T4 capacity unknown until allocation.")
+
+
+def require_idle_free(usage):
+    for pattern in (r"Current balance: ([0-9.]+) compute units",r"Usage rate: ([0-9.]+)/hr",r"Active assignments: (\d+)"):
+        matches = re.findall("^"+pattern+"$",usage,re.M)
+        if len(matches)!=1 or float(matches[0])!=0:
+            raise ValueError("Paid balance, active usage or unknown account state. No allocation.")
+
+
+def retry(action,limit):
+    for attempt in range(limit+1):
+        try:
+            return action()
+        except (RuntimeError,subprocess.TimeoutExpired,OSError):
+            if attempt==limit:
+                raise
+            time.sleep(min(2**attempt,8))
+
+
+def retrieve(client,folder,config,retries):
+    batch = config["batch"]
+    chunks = folder/"downloads"
+    chunks.mkdir(exist_ok=True)
+    def fetch(name,sha=None):
+        dest = chunks/name
+        if dest.exists() and sha and file_digest(dest)==sha:
+            return dest
+        def once():
+            path = chunks/(uuid.uuid4().hex+".partial")
+            client.call("download","-s",client.session,name,path.relative_to(ROOT).as_posix(),timeout=300)
+            if sha and file_digest(path)!=sha:
+                raise IOError("Download digest mismatch")
+            path.replace(dest)
+        retry(once,retries)
+        return dest
+    idx = load(fetch(f"w2w_{batch}.json"))
+    rooms = [Path(k).stem for k in config["videos"]]
+    if idx["batch"]!=batch or idx["rooms"]!=rooms or not 0<len(idx["parts"])<=512:
+        raise ValueError("Unexpected result inventory")
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        archive = Path(temp)/"result.zip"
+        with archive.open("xb") as f:
+            for i,part in enumerate(idx["parts"]):
+                if part["name"]!=f"w2w_{batch}_{i:04}.part":
+                    raise ValueError("Unexpected part name")
+                f.write(fetch(part["name"],part["sha256"]).read_bytes())
+        if file_digest(archive)!=idx["sha256"]:
+            raise ValueError("Damaged result")
+        with zipfile.ZipFile(archive) as bundle:
+            if sum(x.file_size for x in bundle.infolist())>4*1024**3:
+                raise ValueError("Oversized result")
+            for item in bundle.infolist():
+                if item.filename.split("/")[0] not in rooms or item.is_dir():
+                    raise ValueError("Unknown result path")
+                path = project_path(temp,"unpacked/"+item.filename)
+                path.parent.mkdir(exist_ok=True,parents=True)
+                with path.open("xb") as out, bundle.open(item) as src:
+                    shutil.copyfileobj(src,out)
+                transfer(path,project_path(folder/"results",item.filename),True)
+
+
+def execute(client,folder,config,retries,timeout):
+    client.check()
+    client.session = "w2w-"+uuid.uuid4().hex[:14]
+    session = client.session
+    state = {"session":session,"batch":config["batch"],"status":"requesting","released":False}
+    log = folder/("session_"+session+".json")
+    atomic_json(log,state)
+    try:
+        client.call("new","-s",session,"--gpu","T4",timeout=240)
+        state["status"]="allocated"
+        atomic_json(log,state)
+        client.call("drivemount","-s",session,timeout=420,interactive=True)
+        if config["source"]=="cli":
+            retry(lambda:client.call("upload","-s",session,(folder/"worker.zip").relative_to(ROOT).as_posix(),
+                                     "worker_"+config["batch"]+".zip"),retries)
+        state["status"]="executing"
+        atomic_json(log,state)
+        client.call("exec","-s",session,"--timeout",str(timeout),"-f",
+                    (folder/"launch.py").relative_to(ROOT).as_posix(),timeout=timeout+120)
+        state["status"]="retrieving"
+        atomic_json(log,state)
+        retrieve(client,folder,config,retries)
+        state["status"]="downloaded"
+    finally:
+        try:
+            client.call("stop","-s",session,timeout=120)
+            state["released"]=True
+        except (Exception,KeyboardInterrupt):
+            print("Cleanup unconfirmed. Check Colab Manage Sessions for",session,file=sys.stderr)
+            raise
+        finally:
+            atomic_json(log,state)
+
+
+def review(folder,config):
+    from tools.benchmarks import measure,compare
+    from src.pipeline_runner import verify_inference
+    from src.validation.quality import assess
+    comparisons = {}
+    issues = []
+    for name,digest in config["videos"].items():
+        stem = Path(name).stem
+        result = project_path(folder/"results",stem)
+        manifest = load(result/"scene_manifest.json")
+        journal = load(result/"run_manifest.json")
+        inference = journal["inference"]
+        job = inference["job"]
+        if (job["video_sha256"]!=digest or job["batch"]!=config["batch"] or job["revision"]!=config["revision"]
+                or journal["status"]!="complete" or not job["cuda"] or not re.search(r"\bT4\b",job["gpu"])
+                or job["preset"]!=config["preset"] or job["preprocess"]!=config["preprocess"]
+                or (config["lock"] and job["revisions"]!=config["lock"])
+                or manifest["room_id"]!=stem or set(manifest["modes"])!={"greybox","realistic","stylized"}
+                or len(set(manifest["modes"].values()))!=3):
+            raise ValueError("Unverified source, device or incomplete scene")
+        verify_inference(inference,journal["keyframe_selection"],journal["identity"]["inputs"])
+        for k in ("vggt","dino","sam"):
+            stage = inference["stages"][k]
+            if stage["status"]!="complete" or stage["peak_cuda_allocated_bytes"]<=0:
+                raise ValueError("Missing GPU stage evidence")
+        stages = journal["stages"]
+        if not {"geometry","textures","export","quality"} <= stages.keys():
+            raise ValueError("Missing CPU stages")
+        if not {"scene_manifest.json", "playability_report.json", *manifest["modes"].values()} <= stages["export"]["artifacts"].keys():
+            raise ValueError("Incomplete export evidence")
+        for stage in stages.values():
+            if stage["status"]!="complete":
+                raise ValueError("Incomplete CPU stage")
+            for rel,sha in stage["artifacts"].items():
+                if file_digest(project_path(result,rel))!=sha:
+                    raise ValueError(f"Corrupt result {rel}")
+        for rel in manifest["modes"].values():
+            project_path(result,rel)
+        current = measure(result)
+        issues.extend(assess(manifest,result)["critical_errors"])
+        baseline = ROOT/"outputs"/("phase0" if stem=="room_01" else stem)
+        if config.get("baselines",{}).get(stem):
+            baseline = Path(config["baselines"][stem])
+            if not (baseline/"scene_manifest.json").is_file():
+                raise FileNotFoundError(f"Missing comparison baseline for {stem}")
+        comparisons[stem] = compare(measure(baseline),current) if (baseline/"scene_manifest.json").is_file() else {"current":current}
+    report = folder/("comparison_"+uuid.uuid4().hex[:8]+".json")
+    atomic_json(report,{"batch":config["batch"],"rooms":comparisons,"critical":issues})
+    print("Verified result report",report)
+    if issues:
+        raise ValueError("Critical geometry findings, inspect the report")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--check",action="store_true")
+    mode.add_argument("--login",action="store_true")
+    mode.add_argument("--all-rooms",action="store_true")
+    mode.add_argument("--room",action="append")
+    mode.add_argument("--resume")
+    mode.add_argument("--review")
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--drive-worker",action="store_true")
+    source.add_argument("--commit")
+    p.add_argument("--drive-root",default=DEFAULT_DRIVE)
+    settings = ROOT/"outputs/walk2world.local.json"
+    p.add_argument("--drive-id",default=os.environ.get("W2W_DRIVE_ID") or
+                   (load(settings).get("drive_id") if settings.is_file() else None))
+    p.add_argument("--lock",type=Path)
+    p.add_argument("--baseline",type=Path,help="Compare to a previous verified results folder with one subfolder per room")
+    p.add_argument("--preset",choices=["light","balanced","hybrid","detail"])
+    p.add_argument("--preprocess",choices=["pad","crop"],default="pad")
+    p.add_argument("--auth",choices=["adc","oauth2"],default="adc")
+    p.add_argument("--distro",default="Ubuntu")
+    p.add_argument("--retries",type=int,choices=range(4),default=1,help="File transfers only")
+    p.add_argument("--timeout",type=int,default=3600)
+    p.add_argument("--execute",action="store_true",help="Authorize Drive writes and a single T4 request")
+    p.add_argument("--confirm-free",action="store_true",help="Confirm account has no paid units or billing")
+    a = p.parse_args(argv)
+    if a.check or a.login:
+        cli = Colab(a.auth,a.distro)
+        if a.login:
+            if a.auth=="adc":
+                subprocess.run(cli.login,check=True)
+            else:
+                cli.call("usage",interactive=True,timeout=420)
+        return cli.check()
+    if a.review:
+        if not re.fullmatch("[0-9a-f]{32}",a.review):
+            p.error("Invalid batch ID")
+        folder = JOBS/a.review
+        config = load(folder/"plan.json")
+        if a.baseline:
+            config["baselines"] = {Path(n).stem:str(a.baseline/Path(n).stem) for n in config["videos"]}
+        return review(folder,config)
+    if a.execute and (not a.confirm_free or a.timeout<60):
+        p.error("Live runs need --confirm-free and a timeout of at least 60 seconds")
+    folder,config = prepare(a)
+    print("Batch",config["batch"],"revision",config["revision"],flush=True)
+    print("Notebook",folder/"Walk2World_RunAll.ipynb",flush=True)
+    if not a.execute:
+        print("Prepared locally. No cloud write or GPU request.")
+        return
+    if a.baseline:
+        config["baselines"] = {Path(n).stem:str(a.baseline/Path(n).stem) for n in config["videos"]}
+    if (folder/"results").exists() and all((folder/"results"/Path(n).stem/"benchmark.json").exists() for n in config["videos"]):
+        return review(folder,config)
+    execute(Colab(a.auth,a.distro),folder,config,a.retries,a.timeout)
+    review(folder,config)
+
+
+if __name__=="__main__":
+    try:
+        main()
+    except (ValueError,KeyError,OSError,RuntimeError,subprocess.SubprocessError) as error:
+        sys.exit(f"Stopped: {error}")

@@ -1,0 +1,10 @@
+# Optional Colab worker additions. Keep its existing torch/CUDA pair.
+-r requirements-local.txt
+transformers
+accelerate
+huggingface_hub
+safetensors
+einops
+omegaconf
+scikit-image
+fast-simplification
