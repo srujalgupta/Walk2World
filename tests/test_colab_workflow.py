@@ -30,6 +30,20 @@ def test_execute_requires_opt_in():
     assert err.value.code==2
 
 
+@pytest.mark.parametrize("message", ["HTTP 429", "Quota exceeded", "RESOURCE_EXHAUSTED"])
+def test_transfer_quota_failure_never_retried(monkeypatch,message):
+    calls = []
+    def fail(*args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1,stdout=message,stderr="")
+    client = cli.Colab.__new__(cli.Colab)
+    client.prefix = ["colab"]
+    monkeypatch.setattr(cli.subprocess,"run",fail)
+    with pytest.raises(ValueError,match="quota"):
+        cli.retry(lambda:client.call("upload","worker.zip","content/worker.zip"),3)
+    assert len(calls)==1
+
+
 class FakeSession:
     def __init__(self,store,fail=None):
         self.store = store
@@ -43,12 +57,16 @@ class FakeSession:
     def call(self,cmd,*args,**kwargs):
         self.calls.append(cmd)
         assert args[:2]==("-s",self.session)
+        if cmd=="upload":
+            assert args[3]==f"content/worker_{BATCH}.zip"
+        if cmd=="download":
+            assert args[2].startswith(f"content/w2w_{BATCH}")
         if cmd==self.fail:
             raise RuntimeError("simulated "+cmd)
         if cmd=="new":
             assert args[2:]==("--gpu","T4")
         if cmd=="download":
-            shutil.copyfile(self.store/args[2],cli.ROOT/args[3])
+            shutil.copyfile(self.store/args[2].removeprefix("content/"),cli.ROOT/args[3])
 
 
 @pytest.mark.parametrize("failure",["check","new","drivemount","upload","exec","download","stop"])

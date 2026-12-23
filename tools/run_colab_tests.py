@@ -132,10 +132,14 @@ class Colab:
 
     def call(self,*args,timeout=120,interactive=False,capture=False):
         # Relative paths work on the Windows mount and native Linux. Never log OAuth URLs.
+        capture = capture or args[0] in {"upload", "download"}
         proc = subprocess.run([*self.prefix,*map(str,args)],cwd=ROOT,text=True,encoding="utf-8",errors="replace",
             timeout=timeout,stdin=None if interactive else subprocess.DEVNULL,
             stdout=subprocess.PIPE if capture else None,stderr=subprocess.PIPE if capture else None)
         if proc.returncode:
+            if capture and re.search(r"quota|rate.?limit|resource.?exhausted|\b429\b|too many requests",
+                                     (proc.stdout or "")+" "+(proc.stderr or ""), re.I):
+                raise ValueError("Colab quota or rate limit reached. No automatic retry.")
             raise RuntimeError(f"Colab {args[0]} failed ({proc.returncode}). Check authentication, entitlement and quota.")
         return proc.stdout or ""
 
@@ -179,7 +183,7 @@ def retrieve(client,folder,config,retries):
             return dest
         def once():
             path = chunks/(uuid.uuid4().hex+".partial")
-            client.call("download","-s",client.session,name,path.relative_to(ROOT).as_posix(),timeout=300)
+            client.call("download","-s",client.session,"content/"+name,path.relative_to(ROOT).as_posix(),timeout=300)
             if sha and file_digest(path)!=sha:
                 raise IOError("Download digest mismatch")
             path.replace(dest)
@@ -225,7 +229,7 @@ def execute(client,folder,config,retries,timeout):
         client.call("drivemount","-s",session,timeout=420,interactive=True)
         if config["source"]=="cli":
             retry(lambda:client.call("upload","-s",session,(folder/"worker.zip").relative_to(ROOT).as_posix(),
-                                     "worker_"+config["batch"]+".zip"),retries)
+                                     "content/worker_"+config["batch"]+".zip"),retries)
         state["status"]="executing"
         atomic_json(log,state)
         client.call("exec","-s",session,"--timeout",str(timeout),"-f",
