@@ -1,0 +1,11 @@
+# Versions verified locally on Python 3.14.4 / Windows, 2026-12-22.
+# Snapshot of direct requirements, not a fully resolved transitive lock.
+numpy==2.4.4
+scipy==1.17.1
+shapely==2.2.0
+trimesh==5.2.5
+opencv-python==4.13.0.92
+Pillow==12.3.0
+requests==2.34.0
+jsonschema==4.26.0
+pytest==9.1.1

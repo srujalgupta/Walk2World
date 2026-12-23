@@ -1,7 +1,8 @@
 trimesh>=5.0.0
-shapely>=2.0.0
+shapely>=2.1.0
 numpy>=1.26.0
 scipy>=1.11.0
 opencv-python>=4.9.0
 Pillow>=10.0.0
 requests>=2.31.0
+jsonschema==4.26.0

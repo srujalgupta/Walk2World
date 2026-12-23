@@ -651,7 +651,8 @@ def load_stylized_prop_parts(
 ) -> list[tuple[str, trimesh.Trimesh]]:
     """Load a pre-normalized CC0 prop GLB and scale it cleanly into target_size_whd with bottom-center pivot."""
     short_name = asset_id.split("/", 1)[-1]
-    glb_path = Path(assets_dir) / "props" / f"{short_name}.glb"
+    from src.artifact_io import project_path
+    glb_path = project_path(Path(assets_dir) / "props", f"{short_name}.glb")
     if not glb_path.is_file():
         raise FileNotFoundError(f"Normalized CC0 prop asset not found: {glb_path}")
 

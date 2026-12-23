@@ -12,12 +12,15 @@ import gc
 import json
 import sys
 import types
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import trimesh
 from PIL import Image
+from src.artifact_io import atomic_bytes, atomic_json, file_digest, project_path
+from src.asset_lifecycle import validate_hero_mesh
 
 
 def _remap_tsr_vit_keys(state_dict: dict[str, Any], model_keys: Any) -> dict[str, Any]:
@@ -183,12 +186,16 @@ def generate_triposr_hero_meshes(
     device: str | None = None,
 ) -> dict[str, Any]:
     """Run TripoSR sequentially on saved SAM 2 crops in `triposr_crops/` and write `props/*_triposr.glb`."""
-    import torch
-
     root = Path(phase0_dir)
     crops_meta = manifest.get("realistic_textures", {}).get("triposr_crops", {})
+    from src.texture_extractor import TRIPOSR_ELIGIBLE_CATEGORIES
+    eligible = {p["id"] for p in manifest.get("props", [])
+                if p["category"] in TRIPOSR_ELIGIBLE_CATEGORIES and not p.get("stylized_asset_id_locked")}
+    crops_meta = {k: v for k, v in crops_meta.items() if k in eligible}
     if not crops_meta:
         return manifest
+
+    import torch
 
     if triposr_repo_dir is not None and str(triposr_repo_dir) not in sys.path:
         sys.path.insert(0, str(triposr_repo_dir))
@@ -211,7 +218,7 @@ def generate_triposr_hero_meshes(
     try:
         for prop_id, rel_crop in crops_meta.items():
             prop = props_by_id.get(prop_id)
-            crop_path = root / rel_crop
+            crop_path = project_path(root, rel_crop)
             if prop is None or not crop_path.is_file():
                 continue
             rgba = Image.open(crop_path)
@@ -224,9 +231,26 @@ def generate_triposr_hero_meshes(
 
             w, h, d = [float(v) for v in prop["size_whd"]]
             cleaned = postprocess_triposr_mesh(meshes[0], (w, h, d), max_faces=max_faces_per_prop)
-            out_glb = props_out_dir / f"{prop_id}_triposr.glb"
-            cleaned.export(out_glb, file_type="glb", include_normals=True)
+            out_glb = project_path(props_out_dir, f"{prop_id}_triposr.glb")
+            data = cleaned.export(file_type="glb", include_normals=True)
+            # Validate before publishing. Preserve earlier successful mesh versions.
+            with tempfile.TemporaryDirectory(prefix="hero_check_", dir=root) as scratch:
+                candidate = atomic_bytes(Path(scratch) / "candidate.glb", data)
+                try:
+                    metrics = validate_hero_mesh(candidate, max_faces=max_faces_per_prop)
+                except ValueError as error:
+                    prop.update(requires_review=True, geometry_fallback_reason=str(error))
+                    continue
+            if out_glb.exists() and file_digest(out_glb) != metrics["sha256"]:
+                out_glb = props_out_dir / f"{prop_id}_triposr_{metrics['sha256'][:12]}.glb"
+            atomic_bytes(out_glb, data)
             prop["realistic_mesh"] = f"props/{out_glb.name}"
+            prop["geometry_source"] = "reconstructed_mesh"
+            prop["requires_review"] = False
+            prop["hero_provenance"] = {**metrics, "generator": model_id,
+                                       "crop_sha256": file_digest(crop_path),
+                                       "mc_resolution": mc_resolution,
+                                       "model_revision": "unrecorded"}
     finally:
         del model
         gc.collect()
@@ -256,8 +280,7 @@ def main() -> None:
         mc_resolution=args.resolution,
         max_faces_per_prop=args.max_faces,
     )
-    with manifest_path.open("w", encoding="utf-8") as f:
-        json.dump(updated, f, indent=2)
+    atomic_json(manifest_path, updated)
     built = [p["id"] for p in updated.get("props", []) if p.get("realistic_mesh")]
     print(f"Generated TripoSR hero meshes for: {built}")
 
