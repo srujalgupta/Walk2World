@@ -36,12 +36,21 @@ interactive OAuth. The default uses Application Default Credentials in
    checks against test_videos are mandatory in all cases.
 4. Use `python -m tools.run_colab_tests --login`. Complete Google's prompts
    in the browser and terminal. Then `python -m tools.run_colab_tests --check`
-   checks the tested CLI version and requires zero reported balance, usage rate
-   and assignments. Verify **free account and no billing** separately. Capacity
+   checks the tested CLI version and requires zero balance, usage rate
+   and assignments. The same CLI's Python client checks the unrounded balance
+   before allocation, after allocation and again after Drive mounting. Keep
+   its virtual environment intact. While the T4 is active, the runner expects
+   one assignment and zero paid balance. The rate can be positive even with
+   a zero balance. Google describes the free-tier policy under
+   [resource limits](https://research.google.com/colaboratory/faq.html).
+   Verify **free account and no billing** separately. Capacity
    remains unknown until allocation. Observe [Colab limits](https://research.google.com/colaboratory/faq.html).
 5. For an authorized free run only, replace BATCH in
    `python -m tools.run_colab_tests --resume BATCH --execute --confirm-free --retries 1`.
-   Approve Drive mounting if prompted. This requests one uniquely named T4,
+   Approve Drive mounting if prompted and promptly press Enter in the
+   requesting terminal. Under WSL, setsid --wait routes the CLI fallback
+   prompt to that terminal. A remote probe must see MyDrive, test_videos and
+   weights before the upload proceeds. This requests one uniquely named T4,
    checks CUDA and model pins, runs selected rooms and retrieves verified parts.
    The retry limit (0–3) applies to file transfers. Detected quota and rate
    limits stop immediately. The CLI targets content/ relative to the Jupyter
@@ -50,7 +59,27 @@ interactive OAuth. The default uses Application Default Credentials in
    and confirm in Colab Manage Sessions if cleanup failed or the terminal died.
    Release only the identified test runtime.
 
+For attended validation in VS Code, run
+`python -m tools.run_colab_tests --all-rooms --execute --confirm-free`
+only after confirming eligibility and completing local tests. Keep the
+terminal visible. If the Drive consent URL appears without a browser,
+open it privately in the browser, choose the same account and press Enter
+in the requesting terminal immediately after approval. Expired prompts
+belong to released sessions. A successful Google login alone does not mount
+Drive. If the session list is empty after stop but usage counters still show
+activity, wait for them to clear before considering another request.
+
 ## Weights, sources and recovery
+
+The existing Drive layout is supported read-only. src/model_cache.py records
+published file identities for the [VGGT](https://huggingface.co/facebook/VGGT-1B-Commercial/tree/ebb29a532abe92960eeb6903a5530f16990ef4ab),
+[DINO](https://huggingface.co/IDEA-Research/grounding-dino-tiny/tree/a2bb814dd30d776dcf7e30523b00659f4f141c71) and
+[SAM](https://huggingface.co/facebook/sam2.1-hiera-small/tree/ee5bba1d82bb8749febdf90f45e84b687142ba03)
+image models. The worker stages only required local files from weights/
+vggt_1b_commercial, grounding_dino_tiny and sam2_1_hiera_small. It checks
+Git blob IDs for configuration and tokenizer files and SHA-256 for safetensors
+before loading them. No .pt fallback is used. Preserve the original directories.
+Snapshots with different revisions use the standard layout below.
 
 Use existing authorized snapshots on Drive. No model downloads or TripoSR are
 enabled. The worker installs inference dependencies constrained to the runtime's

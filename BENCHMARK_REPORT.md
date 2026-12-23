@@ -1,5 +1,43 @@
 # Benchmark report
 
+## 2026-12-23 — Corrected session and CI
+
+[GitHub Actions 51306479677](https://github.com/srujalgupta/Walk2World/actions/runs/51306479677)
+passed on a258a40 including public Chromium. The verified worker had 76
+payload files. The third allocation repeated the live Tesla T4 device probe
+with CUDA 13.0 and the same available and total memory. Its fresh Drive prompt
+timed out after 420 seconds. No worker was uploaded in this session. CLI
+termination was recorded at 10:16:31 UTC. Server assignment list was empty
+after stop while the consumption endpoint still showed one assignment for
+several checks. No model runtimes, room predictions or paid charges can be
+inferred from these device checks.
+
+## 2026-12-23 — Model cache and mount regression
+
+After unrounded usage enforcement, Windows Python passed 157 with one skip
+in 68.39 s and isolated Python passed 156 with two skips in 64.93 s. After
+adding legacy cache verification and rejecting false mount success, the full
+system suite passed 161 with one skip in 58.33 s. The isolated suite passed
+160 with two skips in 54.89 s. The same optional torch and Windows symlink
+limitations apply. Cache tests used small synthetic files. A separate WSL
+setsid --wait check confirmed redirected Enter reaches the stdin fallback.
+The supplied Drive listing showed both named video files, the VGGT flat
+model folder and DINO and SAM snapshot directories. No binary model data
+was downloaded to the workstation. Listing metadata does not verify hashes.
+
+## 2026-12-23 — First authenticated T4 checks
+
+The official CLI returned two READY responses. The first session was released
+before workload execution because an interim guard expected a zero hourly
+rate even while allocated. A second session reported exactly zero paid units,
+1.32 units/hour and one assignment. torch.cuda reported CUDA 13.0, Tesla T4,
+15,527,116,800 bytes free of 15,637,086,208. Drive consent propagated after
+a delayed WSL terminal acknowledgment. The CLI logged mount failed despite
+exit zero. Source transfer succeeded but the launcher's folder check stopped
+before inference. Both sessions were terminated and account usage returned
+to 0 balance, 0 rate, 0 assignments. These are allocation and device checks.
+The reported rate alone is not a billing record.
+
 ## 2026-12-23 — Transfer paths and quota handling
 
 After correcting remote paths, system Python passed 148 with one skip in

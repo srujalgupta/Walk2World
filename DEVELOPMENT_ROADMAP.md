@@ -1,5 +1,87 @@
 # Development roadmap
 
+## 2026-12-23 — Colab device confirmed, Drive gate still pending
+
+Code a258a40e1d91ebf700a11591cdfbe21b62c18788 is on the checkpoint
+branch. GitHub Actions 51306479677 passed. The 76-file worker and both local
+videos were rechecked. Corrected session confirmed Tesla T4 and CUDA 13.0
+with zero paid balance. New Drive confirmation did not reach the CLI before
+the 420 s limit. No upload for this session. All three session journals show
+released. The last termination was recorded at 10:16:31 UTC. Google listed
+zero assignments after cleanup while usage counters initially lagged.
+No inference, new GLB, Drive result or model download. All 231 original
+hashes matched. Next run from the user's interactive VS Code terminal with
+a fresh Drive prompt and immediate Enter, or use one private Run All notebook.
+Never run both or automatically retry a quota failure.
+
+After an attended upload, inspect revisions.json, room checkpoints, the
+three GLBs per room and the comparison report. Verify clearance and uncertain
+openings against the captured footage before changing the fitting algorithm.
+
+## 2026-12-23 — Updated worker ready for authenticated validation
+
+src/model_cache.py validates existing VGGT, DINO and SAM files against
+published metadata. src/gpu_inference.py and tools/colab_job.py use verified
+runtime-local copies. tools/run_colab_tests.py detaches the WSL Drive prompt
+from /dev/tty using setsid --wait and checks the mount before uploading.
+tests/test_colab_workflow.py covers cache layouts, tampering, failed mounts
+and balance guards. System 161 passed / 1 skipped, isolated 160 / 2. A WSL
+stdin probe passed. No new package dependencies. Next validate the corrected
+worker on the approved job and record whether real inference succeeds.
+
+## 2026-12-23 — Existing model cache compatibility started
+
+Read-only folder metadata from the supplied Drive link lists both videos
+and all three existing model caches. VGGT is a flat directory, Grounding DINO
+and SAM use individual Hugging Face caches. The previous defaults only searched
+vggt_snapshots and hf_cache. Implement verified reads of the existing layout
+using published file identities, test tamper rejection, and require successful
+mount evidence. No new weight downloads, cache writes or Drive sharing changes.
+
+## 2026-12-23 — Drive consent succeeded but mounting failed
+
+CLI reported Drive consent success at 10:02:56 UTC. The Windows
+wrapper's stdin pipe did not reach the CLI's separate WSL /dev/tty prompt.
+After the user's confirmation, Enter was delivered to the verified batch
+terminal using a one-off elevated WSL operation. No persistent system setting
+changed. The CLI log showed ValueError mount failed even though drivemount
+exited zero. Worker upload succeeded, then the launcher's root check stopped
+before any model stage. Runtime released, exact balance, rate and assignments
+all zero. Full tests passed 157/1 system and 156/2 isolated. Next route
+interactive stdin via setsid --wait on WSL and require mount evidence before
+upload. Check authorized Drive inputs without assuming the folder is missing.
+
+## 2026-12-23 — Live CUDA device verified, awaiting Drive consent
+
+tools/run_colab_tests.py verifies the precise paid balance using the
+installed CLI client, requiring zero balance and the expected assignment
+count after allocation and again after mounting Drive. Added coverage in
+tests/test_colab_workflow.py. All 29 workflow tests passed locally.
+Colab accepted another T4 request after the precautionary release. At zero
+paid balance and one assignment the live CUDA 13.0 probe identified Tesla T4,
+15,527,116,800 bytes free of 15,637,086,208. This is a device check only.
+A local wrapper opened the official Drive prompt in Windows. Consent, video
+and cache checks, model execution and cleanup remain pending.
+
+## 2026-12-23 — First T4 allocation released before work
+
+Official CLI returned READY, 0.00 balance, 1.32 units/hour and one
+assignment. A local guard required an idle rate after allocation and stopped
+the session before mounting Drive, probing CUDA or uploading code. Stop
+succeeded. Exact post-release balance, rate and assignments were all zero.
+Google Colab FAQ says an exhausted balance reverts to free rules. Separate
+idle checks from live checks, verify unrounded balance and one assignment
+before proceeding with the approved job. No quota failure or inference.
+
+## 2026-12-23 — Authenticated Colab preflight started
+
+User completed Google sign-in locally. Official CLI account check reports
+zero balance, usage and assignments. Remote HEAD 6eaec943b5a218e7ca218e803e0659c81e6b74a0
+and worker cdfffc24feb24a3856a3cb9282b9b123d8ed8b4de364a8c75a506f069f000dee
+passed the revision and video checks again. Check free eligibility and the
+Drive consent flow before one approved T4 attempt. No quota retries, billing
+changes or weight downloads. Record actual results, release and any blocker.
+
 ## 2026-12-23 — Colab transfer correction verified locally
 
 The installed CLI's Jupyter contents client requires content/ relative
