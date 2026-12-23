@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import re
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,9 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from src.room_builder import export_manifest_to_glb, render_floorplan_diagram
+from src.artifact_io import atomic_json
+from src.asset_lifecycle import retain_asset_assignments
+from src.opening_diagnostics import OpeningTrace
 
 ARCHITECTURE_LABELS = {"floor", "wall", "ceiling"}
 OPENING_LABELS = {"door", "window"}
@@ -255,6 +259,7 @@ def filter_frame_detections(
     items: list[dict[str, Any]],
     image_hw: tuple[int, int],
     min_score: float = 0.25,
+    reject=None,
 ) -> list[tuple[int, str, dict[str, Any]]]:
     """Normalize labels and suppress obvious 2D wall/cabinet false-positive overlaps."""
     h_img, w_img = image_hw
@@ -264,6 +269,8 @@ def filter_frame_detections(
     for idx, it in enumerate(items):
         score = float(it.get("score", 0.0))
         if score < min_score:
+            if reject:
+                reject(idx, "low_detection_score")
             continue
         lbl = normalize_label(it.get("label", ""))
         box = tuple(float(v) for v in it["box_xyxy"])
@@ -281,6 +288,8 @@ def filter_frame_detections(
         if lbl == "window":
             # Full-frame "window" boxes covering >= 82% of frame or shadowing a higher-scored wall are spurious
             if area_frac >= 0.82:
+                if reject:
+                    reject(idx, "full_frame_window")
                 continue
             dup_wall = any(
                 other_lbl == "wall" and other_score >= score - 0.02 and _box_iou_and_containment(box, other_box)[0] >= 0.72
@@ -288,6 +297,8 @@ def filter_frame_detections(
                 if other_idx != idx
             )
             if dup_wall:
+                if reject:
+                    reject(idx, "wall_duplicate")
                 continue
             # Suppress nested lower-scored duplicate window boxes (e.g. curtain folds inside one window)
             nested_win = any(
@@ -301,6 +312,8 @@ def filter_frame_detections(
                 if other_idx != idx
             )
             if nested_win:
+                if reject:
+                    reject(idx, "nested_window")
                 continue
             inside_mirror = any(
                 other_lbl == "mirror"
@@ -309,6 +322,8 @@ def filter_frame_detections(
                 if other_idx != idx
             )
             if inside_mirror:
+                if reject:
+                    reject(idx, "mirror")
                 continue
 
         if lbl == "door":
@@ -320,6 +335,8 @@ def filter_frame_detections(
                 if other_idx != idx
             )
             if inside_mirror:
+                if reject:
+                    reject(idx, "mirror")
                 continue
             # Cabinet/wardrobe/refrigerator door detections inside a higher-scoring appliance/cabinet should not punch room walls
             inside_storage = any(
@@ -330,6 +347,8 @@ def filter_frame_detections(
                 if other_idx != idx
             )
             if inside_storage:
+                if reject:
+                    reject(idx, "storage_overlap")
                 continue
 
         kept.append((idx, lbl, it))
@@ -1039,12 +1058,18 @@ def _merge_1d_openings(openings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Merge overlapping openings of the same type along a wall."""
     if len(openings) <= 1:
         return openings
+    def shared_height(a, b):
+        lo = max(a.get("sill_m", 0), b.get("sill_m", 0))
+        hi = min(o.get("sill_m", 0) + o["height_m"] for o in (a, b))
+        return hi - lo > 1e-6
+
     ordered = sorted(openings, key=lambda op: (op["type"], op["offset_m"]))
     merged: list[dict[str, Any]] = []
     for op in ordered:
         if (
             merged
             and merged[-1]["type"] == op["type"]
+            and shared_height(merged[-1], op)
             and op["offset_m"] <= merged[-1]["offset_m"] + merged[-1]["width_m"] + 0.20
         ):
             prev = merged[-1]
@@ -1054,6 +1079,8 @@ def _merge_1d_openings(openings: list[dict[str, Any]]) -> list[dict[str, Any]]:
             prev["width_m"] = round(s1 - s0, 3)
             prev["sill_m"] = round(min(prev["sill_m"], op["sill_m"]), 3)
             prev["height_m"] = round(max(prev["height_m"], op["height_m"]), 3)
+            if "_observations" in op:
+                prev.setdefault("_observations", []).extend(op["_observations"])
         else:
             merged.append(dict(op))
 
@@ -1065,9 +1092,10 @@ def _merge_1d_openings(openings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for op in merged:
         if op.get("type") == "window":
             w0, w1 = float(op["offset_m"]), float(op["offset_m"]) + float(op["width_m"])
-            w_span = max(1e-6, w1 - w0)
+            # Match manifest rectangle validation, including transoms and edge contact.
             overlaps_door = any(
-                (min(w1, float(d["offset_m"]) + float(d["width_m"])) - max(w0, float(d["offset_m"]))) / w_span >= 0.30
+                shared_height(op, d) and
+                min(w1, d["offset_m"] + d["width_m"]) - max(w0, d["offset_m"]) > 1e-6
                 for d in doors
             )
             if overlaps_door:
@@ -1232,6 +1260,7 @@ def _extract_walls_floor_and_openings(
     tree_colors: np.ndarray | None,
     room_shape: str = "auto",
     total_keyframes: int = 0,
+    trace: OpeningTrace | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Extract clean Manhattan room floor polygon (4+ walls), perimeter walls, and door/window cutouts."""
     x_wall_coords: list[tuple[float, float, int]] = []
@@ -1243,7 +1272,6 @@ def _extract_walls_floor_and_openings(
     floor_frame_x_hi: list[float] = []
     floor_frame_z_lo: list[float] = []
     floor_frame_z_hi: list[float] = []
-    wall_only_count = sum(1 for d in lifted_detections if d.label == "wall" and d.score >= 0.28 and len(d.points_aligned) >= 300)
     for det in lifted_detections:
         pts_m = det.points_aligned
         if det.label == "floor" and len(pts_m) >= 100:
@@ -1254,9 +1282,6 @@ def _extract_walls_floor_and_openings(
             floor_frame_z_hi.append(float(np.percentile(pts_m[:, 2], 95)))
         if det.label in {"wall", "door", "window"} and det.score >= 0.28 and len(pts_m) >= 300:
             if det.label == "door":
-                # When real wall masks already define the perimeter, skip doorway masks so exterior views don't expand bounds
-                if wall_only_count >= 4:
-                    continue
                 d_bot = float(np.percentile(pts_m[:, 1], 10))
                 d_top = float(np.percentile(pts_m[:, 1], 90))
                 if d_bot > 1.10 or d_top < 1.15 or (d_top - d_bot) < 0.55:
@@ -1278,13 +1303,28 @@ def _extract_walls_floor_and_openings(
     cam_xs = cam_centers_m[:, 0] if len(cam_centers_m) else np.array([-1.5, 1.5])
     cam_zs = cam_centers_m[:, 2] if len(cam_centers_m) else np.array([-1.5, 1.5])
 
-    # Trim single-frame exterior floor outliers (e.g. hallway visible through an open doorway)
-    if len(floor_frame_x_lo) >= 5:
-        floor_xs = [float(np.percentile(floor_frame_x_lo, 15)), float(np.percentile(floor_frame_x_hi, 85))]
-        floor_zs = [float(np.percentile(floor_frame_z_lo, 15)), float(np.percentile(floor_frame_z_hi, 85))]
+    # Preserve real entry alcoves/L-shapes spanned by camera path, while clipping far exterior views
+    # looking past the doorway (e.g. > 0.8m beyond camera start)
+    cam_x_lo, cam_x_hi = float(np.min(cam_xs)), float(np.max(cam_xs))
+    cam_z_lo, cam_z_hi = float(np.min(cam_zs)), float(np.max(cam_zs))
+    ext_margin = 0.85
+    if floor_frame_x_lo:
+        floor_xs = [
+            max(min(floor_frame_x_lo), cam_x_lo - ext_margin) if len(floor_frame_x_lo) >= 5 else min(floor_frame_x_lo),
+            max(floor_frame_x_hi),
+        ]
+        floor_zs = [
+            max(min(floor_frame_z_lo), cam_z_lo - ext_margin) if len(floor_frame_z_lo) >= 5 else min(floor_frame_z_lo),
+            max(floor_frame_z_hi),
+        ]
     else:
-        floor_xs = floor_frame_x_lo + floor_frame_x_hi
-        floor_zs = floor_frame_z_lo + floor_frame_z_hi
+        floor_xs = []
+        floor_zs = []
+    # Filter only extreme isolated doorway/wall detections far outside camera-start envelope (e.g. adjacent living room)
+    if len(cam_zs) >= 5:
+        filtered_z_walls = [c for c in z_wall_coords if c[0] >= cam_z_lo - 0.90]
+        if filtered_z_walls:
+            z_wall_coords = filtered_z_walls
 
     bound_props = [p for p in props_m if float(p.get("confidence", 0.0)) >= 0.40] or props_m
     prop_xs = [p["center_xyz"][0] - 0.5 * p["size_whd"][0] for p in bound_props] + [p["center_xyz"][0] + 0.5 * p["size_whd"][0] for p in bound_props] + floor_xs
@@ -1379,20 +1419,32 @@ def _extract_walls_floor_and_openings(
                 "openings": [],
             })
 
+    if trace:
+        trace.meta.update(outer_bounds=[x_west, z_south, x_east, z_north],
+                          fitted_polygon=deepcopy(poly_ccw), camera_centers_m=cam_centers_m.tolist(),
+                          shape_method=room_shape)
+
     # Cluster opening candidates across frames and assign to nearest perimeter wall
     opening_clusters: list[dict[str, Any]] = []
     for det in lifted_detections:
+        if trace and det.label in OPENING_LABELS:
+            trace.observe(det, stage="3d_support", reason="low_opening_score" if det.score < .28 else "too_few_points")
         if det.label not in {"door", "window"} or det.score < 0.28 or len(det.points_aligned) < 350:
             continue
         pts = det.points_aligned
         p10 = np.percentile(pts, 10, axis=0)
         p90 = np.percentile(pts, 90, axis=0)
         med = np.median(pts, axis=0)
+        if trace:
+            trace.observe(det, median_xyz=med.tolist(), height_m=float(p90[1]-p10[1]),
+                          width_m=float(max((p90-p10)[[0,2]])), supporting_frames=1)
 
         # Reject narrow border slivers, doors inside storage props, and cabinet-glass false windows
         if det.label == "door":
             box_w_frac = (float(det.box_xyxy[2]) - float(det.box_xyxy[0])) / max(1.0, float(det.image_hw[1]))
             if box_w_frac < 0.14 and det.score < 0.45:
+                if trace:
+                    trace.observe(det, stage="3d_filter", reason="narrow_image_sliver")
                 continue
             in_storage = any(
                 p["category"] in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"}
@@ -1401,6 +1453,8 @@ def _extract_walls_floor_and_openings(
                 for p in props_m
             )
             if in_storage:
+                if trace:
+                    trace.observe(det, stage="3d_filter", reason="inside_storage")
                 continue
         elif det.label == "window":
             in_cabinet_glass = any(
@@ -1413,6 +1467,8 @@ def _extract_walls_floor_and_openings(
                 for p in props_m
             )
             if in_cabinet_glass:
+                if trace:
+                    trace.observe(det, stage="3d_filter", reason="cabinet_glass")
                 continue
 
         merged = False
@@ -1421,6 +1477,7 @@ def _extract_walls_floor_and_openings(
                 cl["pts"].append(pts)
                 cl["raw_pts"].append(det.points_raw)
                 cl["frames"].add(det.frame_idx)
+                cl["members"].append(det)
                 all_p = np.vstack(cl["pts"])
                 cl["med"] = np.median(all_p, axis=0)
                 cl["score"] = max(cl["score"], det.score)
@@ -1432,6 +1489,7 @@ def _extract_walls_floor_and_openings(
                 "pts": [pts],
                 "raw_pts": [det.points_raw],
                 "frames": {det.frame_idx},
+                "members": [det],
                 "med": med,
                 "score": det.score,
                 "p10": p10,
@@ -1464,6 +1522,19 @@ def _extract_walls_floor_and_openings(
                 best_wall = w
                 best_proj = (ux, uz)
 
+        def annotate(**fields):
+            if trace:
+                for observation in cl["members"]:
+                    trace.observe(observation, **fields)
+
+        annotate(supporting_frames=len(cl["frames"]), support_indices=sorted(cl["frames"]),
+                 cluster_height_m=float(p90[1]-p10[1]), wall_id=best_wall["id"] if best_wall else None,
+                 wall_distance_m=float(best_dist) if best_wall else None,
+                 stage="wall_association", status="uncertain",
+                 reason="outside_wall_distance" if best_wall else "outside_wall_segments")
+        if best_wall:
+            projected = pts[:, 0]*best_proj[0] + pts[:, 2]*best_proj[1]
+            annotate(cluster_width_m=float(np.ptp(np.percentile(projected, [8,92]))))
         if best_wall is None or best_dist > 0.65:
             continue
 
@@ -1478,11 +1549,17 @@ def _extract_walls_floor_and_openings(
 
         n_op_frames = len(cl.get("frames", ()))
         if cl["type"] == "door":
-            if wlen < 0.85 or raw_w < 0.45 or float(p90[1] - p10[1]) < 0.55 or float(p10[1]) > 1.10 or float(p90[1]) < 1.15:
+            invalid = [reason for failed, reason in (
+                (wlen < .85, "short_wall"), (raw_w < .45, "narrow_projected_span"),
+                (p90[1]-p10[1] < .55, "short_projected_span"),
+                (p10[1] > 1.10, "high_bottom"), (p90[1] < 1.15, "low_top")) if failed]
+            if invalid:
+                annotate(stage="dimensions", reason=",".join(invalid))
                 continue
             if total_keyframes >= 12 and float(cl["score"]) < 0.40 and not (
                 n_op_frames >= 2 and float(cl["score"]) >= 0.36 and float(p90[1]) >= 1.70
             ):
+                annotate(stage="consensus", reason="door_consensus")
                 continue
             width_m = min(max(raw_w, 0.75), min(1.30, wlen - 0.24))
             center_s = 0.5 * (s0 + s1)
@@ -1501,8 +1578,10 @@ def _extract_walls_floor_and_openings(
             })
         else:
             if wlen < 0.65 or raw_w < 0.35 or float(p10[1]) >= 1.50:
+                annotate(stage="dimensions", reason="window_dimensions")
                 continue
             if total_keyframes >= 12 and n_op_frames < 2 and float(cl["score"]) < 0.60:
+                annotate(stage="consensus", reason="window_consensus")
                 continue
             width_m = min(max(raw_w, 0.55), wlen - 0.24)
             center_s = 0.5 * (s0 + s1)
@@ -1511,6 +1590,7 @@ def _extract_walls_floor_and_openings(
             top_m = min(ceiling_height_m - 0.15, max(sill_m + 0.50, float(p90[1])))
             win_h = top_m - sill_m
             if win_h < 0.35:
+                annotate(stage="dimensions", reason="window_height")
                 continue
             window_count += 1
             best_wall["openings"].append({
@@ -1521,6 +1601,10 @@ def _extract_walls_floor_and_openings(
                 "sill_m": round(sill_m, 3),
                 "height_m": round(win_h, 3),
             })
+        if trace:
+            ids = [trace.rows[d.frame_name, d.det_idx]["candidate_id"] for d in cl["members"]]
+            best_wall["openings"][-1]["_observations"] = ids
+            annotate(stage="overlap", reason="overlaps_door", status="rejected")
 
     d_seq, w_seq = 0, 0
     for w in wall_defs:
@@ -1533,6 +1617,11 @@ def _extract_walls_floor_and_openings(
                 w_seq += 1
                 op["id"] = f"Window_{w_seq:02d}"
 
+    if trace:
+        retained = {cid for w in wall_defs for op in w["openings"] for cid in op["_observations"]}
+        for row in trace.rows.values():
+            if row["candidate_id"] in retained:
+                row.update(stage="resize", status="uncertain", reason=None)
     return floor_cfg, wall_defs
 
 
@@ -2129,10 +2218,22 @@ def _seat_counter_appliances_and_cleanup(props: list[dict[str, Any]]) -> list[di
                 pz = float(best_c["center_xyz"][2])
 
             c_top = float(best_c["center_xyz"][1]) + 0.5 * float(best_c["size_whd"][1])
+            if p["category"] == "sink" and c_top > 1.20:
+                continue
             h = float(p["size_whd"][1])
             new_elev = round(max(0.15, c_top - (0.015 if p["category"] == "sink" else 0.002)), 3)
             p["elevation_m"] = new_elev
             p["center_xyz"] = [round(px, 3), round(new_elev + 0.5 * h, 3), round(pz, 3)]
+
+    # Drop impossible high-elevated duplicate sinks (> 1.15m) when a valid counter-height sink exists
+    sinks = [p for p in cleaned if p["category"] == "sink"]
+    if len(sinks) >= 2:
+        has_good_sink = any(float(s.get("elevation_m", 0.0)) <= 1.10 for s in sinks)
+        if has_good_sink:
+            cleaned = [
+                p for p in cleaned
+                if not (p["category"] == "sink" and float(p.get("elevation_m", 0.0)) > 1.15)
+            ]
 
     # Seat elevated TVs/monitors/laptops resting on beds, desks, or tables cleanly ON TOP (never clipping inside)
     surfaces = [p for p in cleaned if p["category"] in {"bed", "desk", "table", "counter"}]
@@ -2220,6 +2321,67 @@ def _finalize_prop_orientations_and_bounds(
         prop["yaw_deg"] = round(yaw_deg, 1)
         if prop.get("elevation_m", 0.0) == 0.0:
             prop.pop("elevation_m", None)
+
+        # Keep cupboards/cabinets/wardrobes from blocking doors or covering windows
+        if cat in {"cabinet", "wardrobe", "bookshelf"}:
+            skip_prop = False
+            prop_bot = float(prop.get("elevation_m", 0.0))
+            prop_top = prop_bot + float(h_m)
+            for wall in walls_cfg:
+                if not wall.get("openings"):
+                    continue
+                wx0, wz0 = [float(v) for v in wall["start_xz"]]
+                wx1, wz1 = [float(v) for v in wall["end_xz"]]
+                wlen = math.hypot(wx1 - wx0, wz1 - wz0)
+                if wlen < 0.25:
+                    continue
+                ux, uz = (wx1 - wx0) / wlen, (wz1 - wz0) / wlen
+                nx, nz = -uz, ux
+                perp = abs((cx - wx0) * nx + (cz - wz0) * nz)
+                along = (cx - wx0) * ux + (cz - wz0) * uz
+                p_half = 0.5 * (dx if abs(ux) >= abs(uz) else dz)
+                for op in wall["openings"]:
+                    otype = op.get("type")
+                    o_s0 = float(op["offset_m"])
+                    o_s1 = o_s0 + float(op["width_m"])
+                    o_y0 = float(op.get("sill_m", 0.0))
+                    o_y1 = o_y0 + float(op.get("height_m", 2.0))
+                    max_perp = 0.90 if otype == "door" else 0.55
+                    if perp > max_perp:
+                        continue
+                    # For windows, only check elevated wall-mounted storage overlapping window sill..head
+                    if otype == "window" and prop_bot < 0.25:
+                        continue
+                    if prop_top <= o_y0 + 0.04 or prop_bot >= o_y1 - 0.04:
+                        continue
+                    p_s0 = along - p_half
+                    p_s1 = along + p_half
+                    ov = min(p_s1, o_s1 + 0.04) - max(p_s0, o_s0 - 0.04)
+                    if ov <= 0.06:
+                        continue
+                    # Shift to nearest clear side along the wall if room permits
+                    left_s = o_s0 - 0.08 - p_half
+                    right_s = o_s1 + 0.08 + p_half
+                    cands: list[float] = []
+                    if left_s - p_half >= 0.08:
+                        cands.append(left_s)
+                    if right_s + p_half <= wlen - 0.08:
+                        cands.append(right_s)
+                    if cands:
+                        best_s = min(cands, key=lambda s_val: abs(s_val - along))
+                        delta_s = best_s - along
+                        cx = min(max(cx + delta_s * ux, x_west + prop_margin + half_x), x_east - prop_margin - half_x)
+                        cz = min(max(cz + delta_s * uz, z_south + prop_margin + half_z), z_north - prop_margin - half_z)
+                        along = (cx - wx0) * ux + (cz - wz0) * uz
+                        prop["center_xyz"] = [round(cx, 3), cy, round(cz, 3)]
+                    else:
+                        skip_prop = True
+                        break
+                if skip_prop:
+                    break
+            if skip_prop:
+                continue
+
         final_props.append(prop)
     return _seat_counter_appliances_and_cleanup(final_props)
 
@@ -2285,6 +2447,15 @@ def apply_target_room_dimensions(
     new_l = float(target_length_m) if target_length_m and target_length_m > 0.5 else cur_l
     if abs(new_w - cur_w) < 1e-3 and abs(new_l - cur_l) < 1e-3:
         return manifest
+
+    meta = manifest.setdefault("reconstruction_meta", {})
+    meta.setdefault("texture_projection_geometry", {key: deepcopy(manifest[key]) for key in ("floor", "walls", "props")})
+    meta.setdefault("shape_adjustments", []).append({
+        "method": "perimeter_resize_preserve_prop_sizes",
+        "source_polygon_xz": deepcopy(poly), "target_width_m": new_w,
+        "target_length_m": new_l, "anchor_south": anchor_south,
+        "requires_texture_review": True,
+    })
 
     # 1. Adjust X around room center
     cx_room = 0.5 * (x_west + x_east)
@@ -2381,7 +2552,7 @@ def apply_target_room_dimensions(
         meta["target_room_length_m"] = round(new_l, 3)
         return manifest
 
-    orphaned_doors: list[dict[str, Any]] = []
+    trimmed = []
 
     if "Wall_North" in walls_by_id:
         wn = walls_by_id["Wall_North"]
@@ -2425,32 +2596,18 @@ def apply_target_room_dimensions(
                 op_copy = dict(op)
                 op_copy["offset_m"] = round(max(0.10, min(new_l - ow - 0.10, new_off)), 3)
                 kept_ops.append(op_copy)
-            elif op.get("type") == "door":
-                orphaned_doors.append(dict(op))
+            else:
+                trimmed.append({"wall_id": wid, "opening_id": op["id"], "type": op["type"],
+                                "reason": "outside_resized_wall", "requires_review": True})
         wall["openings"] = kept_ops
 
-    # If the pulled-in end wall has no door yet, attach the trimmed-end doorway there instead of losing it
-    closing_wall_id = "Wall_North" if anchor_south else "Wall_South"
-    if orphaned_doors and closing_wall_id in walls_by_id:
-        cw = walls_by_id[closing_wall_id]
-        if not any(op.get("type") == "door" for op in cw.get("openings", [])):
-            door = dict(orphaned_doors[0])
-            dw = min(float(door["width_m"]), new_w - 0.24)
-            door["width_m"] = round(dw, 3)
-            door["offset_m"] = round(max(0.12, 0.5 * (new_w - dw)), 3)
-            cw.setdefault("openings", []).append(door)
+    # Trimming a wall supplies no evidence for a new cutout on a perpendicular wall.
+    if trimmed:
+        manifest.setdefault("reconstruction_meta", {}).setdefault("trimmed_openings", []).extend(trimmed)
 
-    # Renumber doors and windows cleanly
-    d_idx, w_idx = 0, 0
+    # Preserve persistent opening IDs while cleaning overlaps.
     for wall in manifest.get("walls", []):
         wall["openings"] = _merge_1d_openings(wall.get("openings", []))
-        for op in wall["openings"]:
-            if op.get("type") == "door":
-                d_idx += 1
-                op["id"] = f"Door_{d_idx:02d}"
-            else:
-                w_idx += 1
-                op["id"] = f"Window_{w_idx:02d}"
 
     meta = manifest.setdefault("reconstruction_meta", {})
     meta["target_room_width_m"] = round(new_w, 3)
@@ -2475,6 +2632,7 @@ def reconstruct_scene(
     target_length_m: float | None = None,
     square_fit: bool = False,
     min_score: float = 0.25,
+    opening_trace: OpeningTrace | None = None,
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2505,8 +2663,15 @@ def reconstruct_scene(
     lifted: list[LiftedDetection] = []
     floor_clusters_raw: list[np.ndarray] = []
 
+    trace = opening_trace
+    if trace:
+        trace.meta.update(preprocess_mode=resolved_mode, min_score=min_score,
+                          vggt_confidence_min=conf_min, vggt_frames=len(world_points),
+                          detection_frames=list(detections), mask_frames=masks_data.files)
     for frame_order, (frame_name, items) in enumerate(detections.items()):
         stem = Path(frame_name).stem
+        if trace:
+            trace.register(frame_name, items, normalize_label)
         if stem not in masks_data:
             continue
         frame_masks = masks_data[stem]
@@ -2514,14 +2679,25 @@ def reconstruct_scene(
             continue
         s_idx = _parse_frame_index(frame_name, frame_order)
         if s_idx >= len(world_points):
+            if trace:
+                for i in range(len(items)):
+                    trace.update(frame_name, i, stage="projection", reason="missing_vggt_frame")
             continue
         h_img, w_img = frame_masks.shape[-2:]
-        filtered_items = filter_frame_detections(items, (h_img, w_img), min_score=min_score)
+        def rejected(index, reason):
+            if trace:
+                trace.update(frame_name, index, stage="2d_filter", reason=reason)
+
+        filtered_items = filter_frame_detections(items, (h_img, w_img), min_score=min_score, reject=rejected)
 
         for det_idx, canon_label, it in filtered_items:
             if det_idx >= len(frame_masks):
+                if trace:
+                    trace.update(frame_name, det_idx, reason="missing_mask_index")
                 continue
             raw_mask = np.asarray(frame_masks[det_idx], dtype=bool)
+            if trace:
+                trace.update(frame_name, det_idx, frame_index=s_idx, mask_pixels=int(raw_mask.sum()))
             # Strip silhouette edge bleed on prop, wall, and opening masks before lifting to 3D
             if h_img >= 200 and int(raw_mask.sum()) >= 500:
                 if canon_label in PROP_LABELS:
@@ -2541,6 +2717,9 @@ def reconstruct_scene(
 
             vggt_mask = map_mask_to_vggt(raw_mask, (h_vggt, w_vggt), mode=resolved_mode)
             px_mask = vggt_mask & valid_grid[s_idx]
+            if trace:
+                trace.update(frame_name, det_idx, eroded_pixels=int(raw_mask.sum()),
+                             projected_pixels=int(vggt_mask.sum()), finite_confident_points=int(px_mask.sum()))
             if int(px_mask.sum()) >= 240 and (canon_label in PROP_LABELS or canon_label in {"wall", "door", "window"}):
                 local_conf = world_conf[s_idx][px_mask]
                 if float(local_conf.max()) > float(local_conf.min()) + 0.05:
@@ -2549,6 +2728,9 @@ def reconstruct_scene(
                     conf_mask = px_mask & (world_conf[s_idx] >= thr)
                     if int(conf_mask.sum()) >= 160:
                         px_mask = conf_mask
+            if trace:
+                trace.update(frame_name, det_idx, valid_points=int(px_mask.sum()), stage="projection",
+                             reason="no_valid_points" if vggt_mask.any() else "empty_projected_mask")
             if int(px_mask.sum()) == 0:
                 continue
             pts_raw = world_points[s_idx][px_mask]
@@ -2639,6 +2821,7 @@ def reconstruct_scene(
         tree_colors,
         room_shape=effective_shape,
         total_keyframes=len(detections),
+        trace=trace,
     )
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
 
@@ -2648,10 +2831,18 @@ def reconstruct_scene(
         "scale_meters_per_unit": round(float(scale), 4),
         "calibration_source": cal_source,
         "reconstruction_meta": {
+            "alignment": {
+                "version": "1.0",
+                "r_total": R_total.tolist(),
+                "floor_y_raw": float(floor_y_raw),
+                "scale_meters_per_unit": float(scale),
+                "convention": "row_points: (p @ r_total.T - [0,floor_y_raw,0]) * scale",
+                "up": "+Y", "units": "meters", "handedness": "right",
+            },
             "vggt_preprocess_mode": resolved_mode,
             "floor_tilt_corrected_deg": round(floor_tilt_deg, 2),
             "manhattan_yaw_deg": round(math.degrees(yaw_rad), 2),
-            "keyframes_with_masks": len(detections),
+            "keyframes_with_masks": sum(Path(name).stem in masks_data.files for name in detections),
         },
         "floor": floor_cfg,
         "ceiling_height_m": ceiling_height_m,
@@ -2665,6 +2856,10 @@ def reconstruct_scene(
             target_length_m=target_length_m,
             square_fit=square_fit,
         )
+    if trace:
+        trace.finish(manifest)
+    masks_data.close()
+    vggt_data.close()
     return manifest
 
 
@@ -2690,9 +2885,13 @@ def reconstruct_from_phase0_dir(
     )
 
     manifest_path = Path(out_manifest) if out_manifest else (folder / "scene_manifest.json")
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    with manifest_path.open("w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    if manifest_path.is_file():
+        previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+        messages = retain_asset_assignments(previous, manifest, asset_root=manifest_path.parent)
+        manifest["reconstruction_meta"]["asset_reconciliation_warnings"] = messages
+    from src.manifest_validation import validate_manifest
+    validate_manifest(manifest, base_dir=manifest_path.parent)
+    atomic_json(manifest_path, manifest)
 
     glb_out: Path | None = None
     if out_glb is not None:

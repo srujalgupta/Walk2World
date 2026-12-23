@@ -20,6 +20,7 @@ from src.asset_library import DEFAULT_ASSETS_DIR
 from src.room_builder import export_all_visual_modes, validate_manifest
 from src.scene_reconstructor import reconstruct_from_phase0_dir
 from src.texture_extractor import extract_realistic_textures
+from src.artifact_io import atomic_json
 
 
 def run_phase2(
@@ -52,7 +53,7 @@ def run_phase2(
         with manifest_path.open("r", encoding="utf-8") as f:
             manifest = json.load(f)
 
-    validate_manifest(manifest)
+    validate_manifest(manifest, base_dir=root, assets_dir=assets_dir)
     for prop in manifest.get("props", []):
         if not prop.get("stylized_asset_id_locked"):
             prop.pop("stylized_asset_id", None)
@@ -74,8 +75,8 @@ def run_phase2(
             mc_resolution=triposr_resolution,
         )
 
-    with manifest_path.open("w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    validate_manifest(manifest, base_dir=root, assets_dir=assets_dir)
+    atomic_json(manifest_path, manifest)
 
     glbs = export_all_visual_modes(
         manifest_path,

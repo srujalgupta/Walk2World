@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,11 @@ import trimesh
 from PIL import Image, ImageDraw, ImageFont
 from shapely import constrained_delaunay_triangles
 from trimesh.visual.material import PBRMaterial
+
+from src.manifest_validation import validate_manifest
+from src.artifact_io import atomic_bytes, atomic_json
+from src.asset_lifecycle import resolve_hero
+from src.glb_resources import share_textures
 
 from src.asset_library import (
     DEFAULT_ASSETS_DIR,
@@ -143,6 +149,15 @@ def _assign_material(
     return mesh
 
 
+def _optional_image(path: Path) -> Image.Image | None:
+    try:
+        with Image.open(path) as image:
+            return image.convert("RGB")
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        warnings.warn(f"Cannot read texture {path.name}, using fallback: {exc}", stacklevel=2)
+        return None
+
+
 def _load_realistic_pbr_material(
     tex_bundle: dict[str, Any] | None,
     base_dir: Path | None,
@@ -157,11 +172,13 @@ def _load_realistic_pbr_material(
         alb_rel = tex_bundle.get("albedo")
         alb_path = (base_dir / alb_rel) if alb_rel else None
         if alb_path and alb_path.is_file():
-            alb_img = Image.open(alb_path).convert("RGB")
+            alb_img = _optional_image(alb_path)
+            if alb_img is None:
+                return _make_material(name, fallback_rgba, default_rgba, roughness=default_roughness)
             mr_rel = tex_bundle.get("roughness")
             nrm_rel = tex_bundle.get("normal")
-            mr_img = Image.open(base_dir / mr_rel).convert("RGB") if (mr_rel and (base_dir / mr_rel).is_file()) else None
-            nrm_img = Image.open(base_dir / nrm_rel).convert("RGB") if (nrm_rel and (base_dir / nrm_rel).is_file()) else None
+            mr_img = _optional_image(base_dir / mr_rel) if mr_rel else None
+            nrm_img = _optional_image(base_dir / nrm_rel) if nrm_rel else None
             return PBRMaterial(
                 name=name,
                 baseColorTexture=alb_img,
@@ -351,6 +368,7 @@ def build_wall_mesh(
             if op.get("type") == "door":
                 doors_meta.append({
                     "id": op.get("id", "Door_01"),
+                    "hinge_side": op.get("hinge_side", "left"),
                     "ox0": float(op["offset_m"]),
                     "ox1": float(op["offset_m"]) + float(op["width_m"]),
                     "oy0": oy0,
@@ -628,6 +646,12 @@ def build_door_node(
     ux, uz = door_meta["u_dir"]
     nx, nz = door_meta["n_dir"]
     ox0, oy0 = door_meta["ox0"], door_meta["oy0"]
+    if door_meta.get("hinge_side") == "right":
+        ox0 = door_meta["ox1"]
+        # Reverse both horizontal axes to keep a proper rotation about the opposite jamb.
+        wx, wz = wx + ux * ox0, wz + uz * ox0
+        ux, uz, nx, nz = -ux, -uz, -nx, -nz
+        ox0 = 0
 
     tf = np.eye(4, dtype=np.float64)
     tf[0:3, 0] = [ux, 0.0, uz]
@@ -754,13 +778,13 @@ def _reskin_realistic_parts(
     if tex_bundle and base_dir is not None:
         mr_rel = tex_bundle.get("roughness")
         if mr_rel and (base_dir / mr_rel).is_file():
-            mr_img = Image.open(base_dir / mr_rel).convert("RGB")
+            mr_img = _optional_image(base_dir / mr_rel)
         nrm_rel = tex_bundle.get("normal")
         if nrm_rel and (base_dir / nrm_rel).is_file():
-            nrm_img = Image.open(base_dir / nrm_rel).convert("RGB")
+            nrm_img = _optional_image(base_dir / nrm_rel)
         bc_rel = tex_bundle.get("bedcover_albedo")
         if bc_rel and (base_dir / bc_rel).is_file():
-            bedcover_img = Image.open(base_dir / bc_rel).convert("RGB")
+            bedcover_img = _optional_image(base_dir / bc_rel)
 
     def _pbr_cc0(mat_key: str, suffix: str, tint_vals: list[int] | None, rough_ov: float | None = None, tint_str: float = 0.84) -> PBRMaterial:
         return load_stylized_pbr_material(
@@ -972,6 +996,7 @@ def build_prop_node(
     assets_dir: Path | None = None,
     catalog: dict[str, Any] | None = None,
     realistic_tex_bundle: dict[str, Any] | None = None,
+    hero_crop: str | None = None,
 ) -> tuple[list[tuple[str, trimesh.Trimesh]] | trimesh.Trimesh, np.ndarray]:
     """Build a floor-snapped or elevated oriented prop mesh/group with local bottom-center origin."""
     w, h, d = [float(v) for v in prop_cfg["size_whd"]]
@@ -988,27 +1013,49 @@ def build_prop_node(
     mode_l = (mode or "greybox").lower()
     cat_lower = str(prop_cfg.get("category", "")).lower()
     a_dir = assets_dir if assets_dir is not None else DEFAULT_ASSETS_DIR
+    locked = prop_cfg.get("stylized_asset_id") if prop_cfg.get("stylized_asset_id_locked") else None
+    modular = cat_lower == "counter" and w >= .30 and not locked
 
     if mode_l == "realistic":
-        rel_mesh = prop_cfg.get("realistic_mesh")
-        if rel_mesh and base_dir is not None and (base_dir / rel_mesh).is_file():
-            parts = _load_triposr_prop_parts(base_dir / rel_mesh, (w, h, d))
+        hero_path, hero_reason = None, "Asset root unavailable"
+        if not locked and base_dir is not None:
+            hero_path, hero_reason = resolve_hero(prop_cfg, base_dir, crop_reference=hero_crop)
+        if hero_path is not None:
+            parts = _load_triposr_prop_parts(hero_path, (w, h, d))
             if parts:
+                prop_cfg["geometry_source"] = "reconstructed_mesh"
+                prop_cfg.setdefault("requires_review", False)
+                prop_cfg.pop("geometry_fallback_reason", None)
                 return parts, tf
+            hero_reason = "Validated mesh could not be converted to renderable parts"
+        prop_cfg["geometry_source"] = "library_match"
+        if not locked and prop_cfg.get("realistic_mesh"):
+            prop_cfg["requires_review"] = True
+            prop_cfg["geometry_fallback_reason"] = hero_reason
+        else:
+            prop_cfg.setdefault("requires_review", False)
+            prop_cfg.pop("geometry_fallback_reason", None)
 
         # Build 3D multi-part furniture geometry reskinned with the room's real extracted PBR textures/colors
         try:
-            if cat_lower == "counter" and w >= 0.30:
+            if modular:
                 raw_parts = _build_modular_stylized_counter(prop_cfg, w, h, d, assets_dir=a_dir, style_preset="low_poly")
             else:
-                asset_id = select_stylized_asset_id(prop_cfg, catalog=catalog)
+                asset_id = locked or select_stylized_asset_id(prop_cfg, catalog=catalog)
                 raw_parts = load_stylized_prop_parts(asset_id, (w, h, d), assets_dir=a_dir, style_preset="low_poly")
             if raw_parts:
+                prop_cfg["asset_id"] = "kenney/counter_module" if modular else asset_id
+                if prop_cfg.get("stylized_asset_id_locked") and prop_cfg["asset_id"] == prop_cfg.get("stylized_asset_id"):
+                    prop_cfg["geometry_source"] = "manually_selected"
                 return _reskin_realistic_parts(prop_cfg, raw_parts, realistic_tex_bundle, base_dir, assets_dir=a_dir), tf
         except FileNotFoundError:
             pass
 
         # Fallback if assets_cc0 is absent: clean textured box
+        prop_cfg["geometry_source"] = "greybox"
+        prop_cfg["requires_review"] = True
+        prop_cfg["geometry_fallback_reason"] = (f"Locked library asset unavailable: {locked}" if locked
+                                                else "No usable hero or library mesh")
         fallback = tuple(DEFAULT_PROP_COLORS.get(cat_lower, [150, 150, 160, 255]))
         mat = _load_realistic_pbr_material(
             realistic_tex_bundle,
@@ -1025,11 +1072,11 @@ def build_prop_node(
 
     if mode_l == "stylized":
         try:
-            if cat_lower == "counter" and w >= 0.30:
+            if modular:
                 parts = _build_modular_stylized_counter(prop_cfg, w, h, d, assets_dir=a_dir, style_preset=style_preset)
                 prop_cfg["stylized_asset_id"] = "kenney/counter_module"
                 return parts, tf
-            asset_id = select_stylized_asset_id(prop_cfg, catalog=catalog)
+            asset_id = locked or select_stylized_asset_id(prop_cfg, catalog=catalog)
             prop_cfg["stylized_asset_id"] = asset_id
             parts = load_stylized_prop_parts(asset_id, (w, h, d), assets_dir=a_dir, style_preset=style_preset)
             if parts:
@@ -1069,71 +1116,6 @@ def _add_node_parts(
         )
 
 
-def validate_manifest(manifest: dict[str, Any]) -> None:
-    """Validate structural, numeric, and bounding invariants of a Walk2World scene manifest."""
-    if not isinstance(manifest, dict):
-        raise ValueError("Manifest must be a JSON object.")
-    floor_cfg = manifest.get("floor")
-    if not isinstance(floor_cfg, dict) or len(floor_cfg.get("polygon_xz", [])) < 3:
-        raise ValueError("Manifest floor.polygon_xz must contain at least 3 vertices.")
-    poly_pts: list[tuple[float, float]] = []
-    for x, z in floor_cfg["polygon_xz"]:
-        fx, fz = float(x), float(z)
-        if not (math.isfinite(fx) and math.isfinite(fz)):
-            raise ValueError("Manifest floor.polygon_xz contains non-finite coordinates.")
-        poly_pts.append((fx, fz))
-    floor_poly = sg.Polygon(poly_pts)
-    if not floor_poly.is_valid or floor_poly.area <= 0.05:
-        raise ValueError("Manifest floor.polygon_xz must form a valid non-self-intersecting polygon with positive area.")
-
-    ceiling_h = float(manifest.get("ceiling_height_m", 2.65))
-    if not math.isfinite(ceiling_h) or ceiling_h <= 0.5:
-        raise ValueError(f"Invalid ceiling_height_m: {ceiling_h}")
-
-    walls = manifest.get("walls", [])
-    if not walls:
-        raise ValueError("Manifest must contain at least one wall.")
-
-    seen_ids: set[str] = {"Floor"}
-    for wall in walls:
-        wid = str(wall.get("id", ""))
-        if not wid or wid in seen_ids:
-            raise ValueError(f"Duplicate or missing wall id: {wid!r}")
-        seen_ids.add(wid)
-        x0, z0 = wall["start_xz"]
-        x1, z1 = wall["end_xz"]
-        wlen = math.hypot(float(x1) - float(x0), float(z1) - float(z0))
-        if not math.isfinite(wlen) or wlen < 0.05:
-            raise ValueError(f"Wall {wid} has invalid length: {wlen}")
-        for op in wall.get("openings", []):
-            oid = str(op.get("id", ""))
-            off = float(op.get("offset_m", -1.0))
-            ow = float(op.get("width_m", 0.0))
-            oh = float(op.get("height_m", 0.0))
-            sill = float(op.get("sill_m", 0.0))
-            if ow <= 0.0 or oh <= 0.0 or off < -1e-3 or off + ow > wlen + 1e-2 or sill < -1e-3 or sill + oh > ceiling_h + 0.02:
-                raise ValueError(f"Opening {oid} on {wid} has out-of-bounds dimensions.")
-            if op.get("type") in {"door", "window"}:
-                if not oid or oid in seen_ids:
-                    raise ValueError(f"Duplicate or missing {op.get('type')} id: {oid!r}")
-                seen_ids.add(oid)
-
-    for prop in manifest.get("props", []):
-        pid = str(prop.get("id", ""))
-        if not pid or pid in seen_ids:
-            raise ValueError(f"Duplicate or missing prop id: {pid!r}")
-        seen_ids.add(pid)
-        w, h, d = [float(v) for v in prop["size_whd"]]
-        if not all(math.isfinite(v) and v > 0.0 for v in (w, h, d)):
-            raise ValueError(f"Prop {pid} has invalid size_whd: {prop['size_whd']}")
-        if not all(math.isfinite(float(v)) for v in prop["center_xyz"]):
-            raise ValueError(f"Prop {pid} has non-finite center_xyz.")
-        if "elevation_m" in prop and prop["elevation_m"] is not None:
-            elev = float(prop["elevation_m"])
-            if not math.isfinite(elev) or elev < -0.05 or elev > ceiling_h + 0.05:
-                raise ValueError(f"Prop {pid} has out-of-range elevation_m: {elev}")
-
-
 def build_scene_from_manifest(
     manifest: dict[str, Any],
     *,
@@ -1144,7 +1126,7 @@ def build_scene_from_manifest(
     uv_scale: float = 1.0,
 ) -> trimesh.Scene:
     """Assemble a separated hierarchical trimesh.Scene in greybox, realistic, or stylized mode."""
-    validate_manifest(manifest)
+    validate_manifest(manifest, base_dir=base_dir, assets_dir=assets_dir or DEFAULT_ASSETS_DIR)
     scene = trimesh.Scene()
     floor_cfg = manifest["floor"]
     floor_y = float(floor_cfg.get("y", 0.0))
@@ -1182,6 +1164,12 @@ def build_scene_from_manifest(
             assets_dir=a_dir,
         )
     scene.add_geometry(build_floor_mesh(floor_cfg, material=floor_mat, uv_scale=uv_scale), node_name="Floor", geom_name="Floor_Mesh")
+    ceiling = manifest.get("ceiling")
+    if ceiling is not None and ceiling.get("enabled", True):
+        thickness = ceiling.get("thickness_m", .08)
+        slab = dict(ceiling, polygon_xz=floor_cfg["polygon_xz"], y=floor_y + ceiling_h + thickness)
+        mat = _make_material("Ceiling_Mat", slab.get("color_rgba"), (238, 236, 230, 255))
+        scene.add_geometry(build_floor_mesh(slab, material=mat), node_name="Ceiling", geom_name="Ceiling_Mesh")
 
     # 2. Walls & door openings (clean orthogonal corner spans -> zero Z-fighting)
     walls_list = manifest.get("walls", [])
@@ -1222,9 +1210,21 @@ def build_scene_from_manifest(
             span_override=corner_spans.get(wall_id),
         )
         scene.add_geometry(wall_mesh, node_name=wall_id, geom_name=f"{wall_id}_Mesh")
+        if manifest.get("gameplay"):
+            for opening in wall_cfg.get("openings", []):
+                if opening["type"] != "window":
+                    continue
+                wid = opening["id"]
+                scene.graph.update(frame_to=wid, matrix=np.eye(4))
+                parts = build_opening_trim_parts(dict(wall_cfg, openings=[opening]), ceiling_h,
+                                                  floor_y=floor_y, style_preset=style_preset)
+                for tag, mesh in parts:
+                    name = wid + ("_glass" if tag == "win_glass" else "_frame")
+                    scene.add_geometry(mesh, node_name=name, geom_name=name + "_Mesh", parent_node_name=wid)
         if mode_l != "greybox":
             trim_parts = build_opening_trim_parts(
-                wall_cfg,
+                dict(wall_cfg, openings=[o for o in wall_cfg.get("openings", []) if o["type"] != "window"])
+                if manifest.get("gameplay") else wall_cfg,
                 ceiling_h,
                 floor_y=floor_y,
                 style_preset=style_preset,
@@ -1282,7 +1282,9 @@ def build_scene_from_manifest(
     for raw_prop in manifest.get("props", []):
         prop_cfg = dict(raw_prop)
         prop_id = prop_cfg["id"]
-        if mode_l != "greybox" and float(prop_cfg.get("elevation_m", 0.0)) >= 0.30 and str(prop_cfg.get("category", "")).lower() in {"tv", "monitor", "lamp"}:
+        if (not manifest.get("gameplay") and not manifest.get("studio") and mode_l != "greybox"
+                and float(prop_cfg.get("elevation_m", 0.0)) >= 0.30
+                and str(prop_cfg.get("category", "")).lower() in {"tv", "monitor", "lamp"}):
             px, _, pz = [float(v) for v in prop_cfg["center_xyz"]]
             elev = float(prop_cfg.get("elevation_m", 0.0))
             for bed in beds:
@@ -1300,9 +1302,18 @@ def build_scene_from_manifest(
             assets_dir=a_dir,
             catalog=catalog,
             realistic_tex_bundle=real_tex.get("props", {}).get(prop_id),
+            hero_crop=real_tex.get("triposr_crops", {}).get(prop_id),
         )
         if prop_cfg.get("stylized_asset_id"):
             raw_prop["stylized_asset_id"] = prop_cfg["stylized_asset_id"]
+        if mode_l == "realistic":
+            if prop_cfg.get("geometry_source") in {"greybox", "reconstructed_mesh"}:
+                prop_cfg.pop("asset_id", None)
+            for key in ("geometry_source", "requires_review", "geometry_fallback_reason", "hero_provenance", "asset_id"):
+                if key in prop_cfg:
+                    raw_prop[key] = prop_cfg[key]
+                else:
+                    raw_prop.pop(key, None)
         _add_node_parts(scene, prop_id, prop_parts, prop_tf)
 
     return scene
@@ -1334,7 +1345,8 @@ def export_manifest_to_glb(
     )
     out = Path(output_glb)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(scene.export(file_type="glb", include_normals=True))
+    atomic_bytes(out, scene.export(file_type="glb", include_normals=True,
+                                   tree_postprocessor=share_textures))
     return out
 
 
@@ -1345,7 +1357,7 @@ def render_floorplan_diagram(
     px_size: int = 1024,
 ) -> Path:
     """Render a clean 2D metric CAD architectural floorplan diagram from a scene_manifest."""
-    validate_manifest(manifest)
+    validate_manifest(manifest, base_dir=Path(output_png).parent)
     poly_xz = [(float(x), float(z)) for x, z in manifest["floor"]["polygon_xz"]]
     xs = [p[0] for p in poly_xz]
     zs = [p[1] for p in poly_xz]
@@ -1525,15 +1537,15 @@ def export_all_visual_modes(
             assets_dir=assets_dir,
             uv_scale=uv_scale,
         )
-        glb_file.write_bytes(scene.export(file_type="glb", include_normals=True))
+        atomic_bytes(glb_file, scene.export(file_type="glb", include_normals=True,
+                                           tree_postprocessor=share_textures))
         outputs[mode_name] = glb_file
 
     diagram_path = render_floorplan_diagram(manifest, target_dir / "floorplan_diagram.png")
     manifest["modes"] = {k: p.name for k, p in outputs.items()}
     manifest["floorplan_diagram"] = diagram_path.name
     manifest["stylized_preset"] = style_preset
-    with mpath.open("w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    atomic_json(mpath, manifest)
     return outputs
 
 

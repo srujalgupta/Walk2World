@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import warnings
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ import numpy as np
 from PIL import Image
 
 from src.preflight_check import extract_sharp_keyframes
+from src.artifact_io import atomic_json
 from src.scene_reconstructor import (
     LiftedDetection,
     PROP_LABELS,
@@ -35,20 +38,13 @@ from src.scene_reconstructor import (
     estimate_manhattan_yaw,
 )
 
+TRIPOSR_ELIGIBLE_CATEGORIES = {"bed", "sofa", "chair", "lamp"}
+
 HERO_PRIORITY_CATEGORIES = {
     "bed": 1.40,
     "sofa": 1.35,
-    "refrigerator": 1.25,
-    "desk": 1.20,
-    "table": 1.15,
-    "chair": 1.10,
-    "stove": 1.05,
-    "sink": 1.05,
-    "microwave": 1.00,
-    "cabinet": 0.95,
-    "wardrobe": 0.95,
-    "tv": 0.90,
-    "lamp": 0.85,
+    "chair": 1.15,
+    "lamp": 0.90,
 }
 
 
@@ -292,7 +288,17 @@ def _resolve_alignment(
 
     align = meta.get("alignment")
     if isinstance(align, dict) and "r_total" in align and "floor_y_raw" in align:
-        return np.array(align["r_total"], dtype=np.float64), float(align["floor_y_raw"]), scale, mode
+        rotation = np.asarray(align["r_total"], dtype=np.float64)
+        offset = float(align["floor_y_raw"])
+        exact_scale = float(align.get("scale_meters_per_unit", scale))
+        if (rotation.shape != (3, 3) or not np.isfinite(rotation).all()
+                or not np.allclose(rotation @ rotation.T, np.eye(3), atol=1e-6)
+                or not np.isclose(np.linalg.det(rotation), 1, atol=1e-6)
+                or not math.isfinite(offset) or not math.isfinite(exact_scale) or exact_scale <= 0):
+            raise ValueError("Invalid persisted reconstruction alignment")
+        return rotation, offset, exact_scale, mode
+
+    warnings.warn("Legacy manifest lacks exact alignment; texture alignment is re-estimated", UserWarning, stacklevel=2)
 
     conf_min = 0.99 if float(world_conf.max()) >= 1.0 else 0.0
     valid_grid = np.isfinite(world_points).all(axis=-1) & (world_conf >= conf_min)
@@ -638,11 +644,35 @@ def extract_realistic_textures(
     out_dir: str | Path | None = None,
     max_triposr_crops: int = 5,
     tile_size: int = 512,
+    output_root: str | Path | None = None,
 ) -> dict[str, Any]:
     """Extract & de-light realistic PBR textures for floor, walls, doors, and props + TripoSR hero crops."""
+    projection = manifest.get("reconstruction_meta", {}).get("texture_projection_geometry")
+    if projection:
+        # Room resizing is not a rigid camera transform. Project captured surfaces
+        # using their original geometry, then attach bundles by persistent entity ID.
+        source_manifest = deepcopy(manifest)
+        source_manifest["reconstruction_meta"].pop("texture_projection_geometry")
+        source_manifest.update(deepcopy(projection))
+        extracted = extract_realistic_textures(phase0_dir, source_manifest, keyframes_dir=keyframes_dir,
+            video_path=video_path, out_dir=out_dir, max_triposr_crops=max_triposr_crops, tile_size=tile_size, output_root=output_root)
+        textures = extracted["realistic_textures"]
+        groups = {"walls": {w["id"] for w in manifest["walls"]},
+                  "doors": {o["id"] for w in manifest["walls"] for o in w.get("openings", [])},
+                  "props": {p["id"] for p in manifest.get("props", [])}}
+        for group, ids in groups.items():
+            textures[group] = {k: v for k, v in textures.get(group, {}).items() if k in ids}
+        textures["triposr_crops"] = {k: v for k, v in textures.get("triposr_crops", {}).items() if k in groups["props"]}
+        textures["projection_source"] = "pre_resize_geometry"
+        manifest["realistic_textures"] = textures
+        for p in manifest.get("props", []):
+            original = next((s for s in extracted["props"] if s["id"] == p["id"]), {})
+            p["texture_source"] = original.get("texture_source", "synthesized")
+        return manifest
     root = Path(phase0_dir)
-    tex_root = Path(out_dir) if out_dir is not None else (root / "textures")
-    triposr_dir = root / "triposr_crops"
+    destination = Path(output_root) if output_root is not None else root
+    tex_root = Path(out_dir) if out_dir is not None else (destination / "textures")
+    triposr_dir = destination / "triposr_crops"
     tex_root.mkdir(parents=True, exist_ok=True)
     triposr_dir.mkdir(parents=True, exist_ok=True)
 
@@ -684,6 +714,8 @@ def extract_realistic_textures(
             pp = _synthesize_fallback_patch(p.get("color_rgba"), "prop", size=tile_size)
             tex_manifest["props"][pid] = _save_pbr_bundle(pp, tex_root / "props", pid, "textures/props", "prop")
         manifest["realistic_textures"] = tex_manifest
+        for p in manifest.get("props", []):
+            p["texture_source"] = "synthesized"
         return manifest
 
     vggt_data = np.load(str(vggt_path), allow_pickle=False)
@@ -1202,10 +1234,13 @@ def extract_realistic_textures(
                     bed_cover_rel = f"textures/props/{cov_path.name}"
                     extra_prop["bedcover_albedo"] = bed_cover_rel
 
-            prio = HERO_PRIORITY_CATEGORIES.get(pcat, 0.80) * float(prop.get("confidence", 0.5)) * (vol ** 0.25)
-            hero_candidates.append((prio, prop, best_p_det))
+            if pcat in TRIPOSR_ELIGIBLE_CATEGORIES:
+                prio = HERO_PRIORITY_CATEGORIES.get(pcat, 0.80) * float(prop.get("confidence", 0.5)) * (vol ** 0.25)
+                hero_candidates.append((prio, prop, best_p_det))
         else:
             p_resized = _synthesize_fallback_patch(prop.get("color_rgba"), "prop", size=tile_size)
+
+        prop["texture_source"] = "blended" if best_p_det is not None and crop is not None and crop.size else "synthesized"
 
         min_l_prop = 22 if pcat in {"refrigerator", "stove", "microwave", "tv", "desk"} else (38 if pcat in {"cabinet", "wardrobe", "chair", "counter"} else 55)
         prim_rgba = (
@@ -1284,8 +1319,7 @@ def main() -> None:
         video_path=args.video,
         max_triposr_crops=args.max_hero_crops,
     )
-    with manifest_path.open("w", encoding="utf-8") as f:
-        json.dump(updated, f, indent=2)
+    atomic_json(manifest_path, updated)
     print(f"Extracted Realistic PBR textures to {phase0_dir / 'textures'} (source={updated['realistic_textures']['source']})")
 
 
