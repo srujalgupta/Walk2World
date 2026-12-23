@@ -1,0 +1,573 @@
+# Engineering handover
+
+## 2026-12-23 — Publication regression complete
+
+Both Git probes now isolate stdin after five intermittent WinError 50
+failures. Full reruns passed 145 system and 144 isolated, with one and two
+skips respectively. Node passed 8. Six strict GLB checks matched. Offline
+Colab tests exercised packaging, a simulated job, checkpoint reuse, tamper
+rejection and bounded transfer retries. No live inference. Updated README,
+GPU, Studio and Unity guides, benchmark, reconstruction and playability
+reports. Scan found no flags across 88 paths before final documentation edits.
+Next repeat the scan, publish the approved branch and check GitHub Actions.
+WSL account check is blocked pending interactive Google sign-in.
+
+Follow GPU_VALIDATION_GUIDE.md. Repack after the final commit because worker.json records HEAD. Never reuse an older archive after a changed checkout.
+
+## 2026-12-23 — Final local verification and checkpoint publication started
+
+The offline Colab tests passed simulated transfers, review and recovery.
+scripts/package_worker.py now captures Git stderr to avoid an invalid handle
+under Windows pytest. Added checks for result revision mismatch, local Drive
+settings, unreferenced meshes and category review. VS Code preflight now
+runs CPU checks before packaging. Pending repeat suites, privacy scan, guides,
+approved branch push and Actions verification. Keep cloud execution gated on
+sign-in, free capacity and existing cached weights. No new dependencies.
+
+## 2026-12-23 — Captured and public browser checks passed
+
+The Playwright fixture now passes after the bounded journal retry. See
+BENCHMARK_REPORT.md for measured times and output directories. The first
+87-path publication scan passed after correcting a false match on the scanner's
+own pattern. User approved Git synchronization and the verified worker plus
+a free T4 job only. No paid use or model downloads. Dedicated WSL ADC is still
+absent. Next cover offline transport, session and job recovery with tests,
+reverify the publication set, commit logically and verify the checkpoint
+branch on origin. Keep main untouched.
+
+## 2026-12-23 — Automation implementation resumed and browser evidence checked
+
+tools/run_colab_tests.py, tools/colab_bootstrap.py, tools/colab_job.py,
+tools/drive_sync.py, tools/benchmarks.py, tools/dev.py, tools/review_changes.py,
+.vscode/tasks.json and .github/workflows/cpu.yml now exist. Packaging includes
+the shared job and a sanitized notebook. The prior template is preserved at
+outputs/before_automation__oh4txs1. Both captured Studio rooms passed the
+standalone Playwright suite with six screenshots in outputs/webgl_eo9bc1ny.
+The public fixture failed once on a Windows journal file lock. src/artifact_io.py
+now retries transient Windows sharing errors. The rerun stopped before reporting.
+Next rerun the fixture, test account guards, receipts, packaging and recovery,
+then refresh the guides and DEVELOPMENT_STATUS.md. CLI account check failed.
+No cloud writes, commits, pushes or GPU requests.
+
+## 2026-12-23 — Baseline verified and Colab automation started
+
+Baseline 127/1 and 126/2, 8 Node, 6 GLBs, 231 originals and two replayed rooms.
+Local checkpoint/colab-validation-20261223 at 3515e5d is uncommitted.
+Updated AGENTS.md and ignore rules, redacted a profile path. Official CLI 0.8.1
+installed in an isolated WSL user environment. No OS keyring. Verified SDK
+596.0.1 under ~/.local/share/walk2world for separate ADC login. Authentication
+and cloud approval pending. Added headless and sample paths to the Studio tests.
+Next check runtime results, implement the reviewed worker, explicit free-account
+checks, Drive transfers and CI. No installed project dependency changes.
+
+## 2026-12-23 — VS Code, Colab, CI and synchronization review started
+
+Inherited main at 3515e5d matches fetched origin/main, the only remote branch.
+75 changed or untracked paths before this batch. WSL2 Ubuntu 24.04.4 has
+Python 3.12.3 without pip or colab. Windows Python 3.14.4 has CPU torch and
+Playwright. No connected in-app browser, Unity editor, Drive desktop or Google
+default credentials found. Node 8 passed, pip check clean, 231 originals and
+70 archived files match. Python and strict export checks running. Next isolate
+the official CLI in WSL, verify its account limits, prepare a safe checkpoint,
+test cached rooms and Studio, add workflow, sync, CI and central status.
+First commit, push and cloud write require user approval. No paid compute.
+
+## 2026-12-23 — Phase 2 CPU verification and handover
+
+Final checks passed with system Python 127 / 1 skipped, CPU .venv 126 / 2,
+8 Node tests, 6 strict saved-room GLB comparisons and 231/231 original hashes.
+Both cached reconstructions resumed with identical manifests. No new installed
+dependencies, weight downloads, commits, pushes or capture changes. WebGL
+interaction, Unity compilation, GPU inference and survey measurements remain
+open. See [benchmarks](BENCHMARK_REPORT.md) for timings and limitations.
+
+### Start here
+
+The shared contract is scene_manifest.json. Use Python 3.14 on this Windows
+workstation and the existing .venv for CPU-only work. Use src.pipeline_runner
+from the repository root. Avoid legacy in-place entry points on captures.
+Git HEAD remains 3515e5d4151c7514ef24b9457bfc3250ddcfabab with inherited and
+new uncommitted work. Include untracked files when transferring the development
+tree. The packaged worker is a subset for inference.
+
+| Local evidence under outputs/ | Contents |
+| --- | --- |
+| phase2__ixihfqg/20261222_235406_8326fd3c | Saved bedroom playable export |
+| phase2__ixihfqg/20261222_235450_0868e05d | Saved kitchen playable export |
+| verified_phase2_n79u2rt6/20261223_101714_ea5816e2 | Final bedroom reconstruction, opening overlay and clearance |
+| verified_phase2_n79u2rt6/20261223_101732_1989d842 | Final kitchen reconstruction, opening overlay and clearance |
+| phase2__ixihfqg/20261222_235526_12c05b30 | Earlier interrupted kitchen run, leave intact |
+| recovery_v_yzljzb/20261222_235526_12c05b30 | Recovered copy with two successful resumes |
+| capture_ci3qbd3f/report.json and validation_zymjdry0/report.json | Selection and strict GLB comparisons |
+| worker_f14ifw1i/worker.zip | Verified local notebook, Python, schemas, requirements and library |
+| notebook_before_z2g56nqg/Walk2World_Phase0.ipynb | Previous working notebook before extraction |
+| unity_fixture_j134ljlo/runs/20261223_100236_8b1823d0 | Synthetic CPU sample for Unity |
+
+### P0 verification
+
+| Objective | Evidence and limits |
+| --- | --- |
+| Manifest validation | V1 schema and src/manifest_validation.py cover finite values, graph, geometry, paths, gameplay shape, capsule, spawn and collider targets. Tests include stale boxes and broken links. Engine physics remains separate. |
+| Generated meshes | src/asset_lifecycle.py validates self-contained GLB, dimensions, face and material limits. Missing or stale crop and mesh hashes force fallback. Four unassigned kitchen assets remain quarantined from reuse by name. No live TripoSR run. |
+| Provenance | Explicit library locks and source/crop evidence retained. Offline checks covered 28 catalog meshes and 134 image paths including library maps. Legacy source history and visual identity remain partial. |
+| Stable identity | Unique, exact category and geometric signature matches retain prop assignments. Renumbering and overlap tests cover conservative reuse. Changed geometry, ambiguous objects and opening ordinals across independent fits require review. |
+| Checkpoints | CPU geometry, textures, export and quality replayed for both rooms. Earlier interrupted export recovered on a copy. Model stages have simulated failure and reuse coverage. Real Drive interruption remains untested. |
+| Cache invalidation | SHA-256 covers nested modules, schema, selected inputs, referenced textures, library and edit files. Changes can require a full new job. Frame ordering, video and revision conflicts fail for worker records. Historic caches lack these guarantees. |
+| Exact alignment | Rebuilt scenes record full rotation, floor offset, scale and convention. Texture extraction reuses the transform and pre-adjustment geometry. Legacy saved scenes without it cannot supply exact transforms. |
+| Reproduction metadata | run_manifest.json retains settings, input and artifact hashes, environment and timings. New worker records prompts, revisions, CUDA and job identity. No validated GPU dependency lock yet. |
+| Environments | Separate CPU lock, developer and inference requirements. Isolated pip check passed. Local torch is CPU-only. The Colab setup constrains torch. |
+| Warnings | Read run_manifest.json, opening_candidates.json, scene_quality_report.json, playability_report.json and collision_diagnostics.json together. A completed run can still carry review findings. |
+| Regression | See BENCHMARK_REPORT.md. Windows symlink privileges and optional torch account for skips. Node does not exercise rendering. |
+
+### Next work
+
+Measure the bedroom wall ends, jamb offsets and door swings. Compare a fixed
+16-view authorized GPU job to the cached reconstruction, including detections
+for frame_015, the fitted north edge, camera centers and east-door route.
+Use [the GPU guide](GPU_VALIDATION_GUIDE.md). Run the same kitchen control.
+Review [all candidates](RECONSTRUCTION_QUALITY_REPORT.md) and
+[collision trials](PLAYABILITY_REPORT.md) before changing room constraints.
+Run [Studio](STUDIO_TESTING_GUIDE.md) and [Unity](UNITY_TESTING_GUIDE.md) on
+supported desktops. Preserve logs and new results beside the existing history.
+
+## 2026-12-23 — Final CPU replay complete and handover in progress
+
+System Python 127 passed / 1 skipped, CPU .venv 126 / 2 and pip check clean,
+Node 8 passed. Six strict GLB checks passed under outputs/validation_zymjdry0.
+231 original files matched. Both outputs/verified_phase2_n79u2rt6 runs
+reconstructed, exported and resumed successfully with zero critical findings.
+The 70-file archive in outputs/worker_f14ifw1i matched its local sources.
+See RECONSTRUCTION_QUALITY_REPORT.md and BENCHMARK_REPORT.md. Next complete
+playability, GPU and stabilization notes and verify documentation links.
+No real inference, interactive WebGL, Unity or physical measurement results.
+
+## 2026-12-23 — P0 fixes applied and final regression started
+
+17 focused opening and worker tests passed before the final schema changes.
+Both videos passed preflight with 478 × 850 warnings. src/pipeline_runner.py
+checks worker inputs, frame order, revisions and broader asset fingerprints.
+src/opening_diagnostics.py includes pre-SAM rejection evidence and regenerates
+gameplay on reviewed edits. src/scene_reconstructor.py checks overlap in both
+axes. schemas/scene_manifest.schema.json and src/manifest_validation.py check
+gameplay and collider references. src/validation/quality.py checks door boxes.
+Added tests/test_inference_cache.py and expanded opening and playable tests.
+The notebook constrains torch during optional setup. No dependency changes here.
+Next verify both Python environments, Node, preserved hashes, archive contents
+and the four quality reports. Finish the reports and record remaining checks.
+
+## 2026-12-23 — GPU worker extracted and P0 checks in progress
+
+notebooks/Walk2World_Phase0.ipynb now loads a checked archive built by
+scripts/package_worker.py. src/gpu_inference.py isolates model lifetimes and
+records pre-SAM decisions. src/inference_cache.py writes checked stage outputs.
+scripts/compare_runs.py compares structural results. Previous notebook preserved
+under outputs/notebook_before_z2g56nqg. Next verify the inference contract,
+interruption recovery and overlap behavior, then package and run both suites.
+No weight transfers, package installations or GPU inference.
+
+## 2026-12-23 — Sampling evaluated and GPU preparation started
+
+scripts/compare_capture.py and scripts/frame_evidence.py now record timestamps,
+blur, repeated views and only exact-match historical labels. src/capture_motion.py
+and src/preflight_check.py add opt-in hybrid selection with a per-bin sharpness
+floor. Four tests passed. Verified all original bedroom keyframes from the video.
+Kitchen labels remain unverified. Balanced had strongest overlap, hybrid kept
+more sharpness and fixed was fastest. No default change. Next bind Colab to a
+verified local archive, separate model lifetimes, record revisions, checkpoint
+intermediate outputs and audit P0 before final tests. No weights downloaded.
+
+## 2026-12-23 — Export recovery verified and runtime test kits prepared
+
+The interrupted kitchen export resumed in outputs/recovery_v_yzljzb. A second
+resume reused all four stages. All four runs have zero critical export errors
+and 7 / 3 / 30 / 14 warnings (saved and reconstructed bedroom, then kitchen).
+scripts/verify_studio.py and STUDIO_TESTING_GUIDE.md cover browser verification.
+The Unity importer keeps an existing ImportedRoom with the same room_id.
+Added unity/Tests, scripts/unity_fixture.py and UNITY_TESTING_GUIDE.md.
+Fixture CPU export passed. Browser script syntax, control IDs and Unity JSON
+checked. Neither WebGL nor Unity ran. Optional Playwright was not installed here.
+Next compare real video selections and frame coverage, prepare the local revision
+bundle and Colab checkpoint workflow, and finish P0 review.
+
+## 2026-12-23 — Runtime and export verification resumed
+
+Three runs under outputs/phase2__ixihfqg completed and resumed. Cached kitchen
+12c05b30 stopped inside export. Preserve that partial folder and resume a copy.
+viewer/index.html now releases shared resources once per tree and supports template
+replacement via viewer/project.mjs. Eight Node tests passed before interruption.
+Next complete the WebGL fallback script and Unity duplicate guard, engine tests
+and sample, then evaluate capture and prepare GPU validation. No new installs.
+
+## 2026-12-22 — Quality and resource checks added, runtime verification started
+
+Added src/validation/quality.py and tests/test_quality.py. The runner journals
+scene_quality_report.json and compares exported nodes, mesh data, pivots, wall
+samples and collider poses. Two focused tests passed and all six resource checks
+passed in scripts/verify_manifest_exports.py. Fixed overlay text width failure,
+added coverage and restarted four runs under outputs/phase2__ixihfqg.
+Browser discovery returned no connected browsers. No Unity Editor or compiler
+was found. Next prepare the local WebGL script, Unity duplicate import guard,
+Edit and Play tests and sample instructions. No runtime tests claimed.
+
+## 2026-12-22 — Clearance diagnosis complete and quality reporting started
+
+src/validation/playability.py separates reserved spawn area and actual door
+poses. src/playable.py reuses the result. src/pipeline_runner.py fingerprints
+nested modules and records capsule settings plus JSON and PNG reports.
+Four playable and 11 walkability/journal tests passed. Default saved bedroom
+is connected when closed but Door_02 loses access when open. Kitchen Door_01
+sweep overlaps Cabinet_01. No real objects moved. Next add consistency and
+exported collider/texture checks, run four isolated exports and compare GLBs.
+No new dependencies.
+
+## 2026-12-22 — Opening evidence traced and clearance analysis started
+
+Fresh tests/test_openings.py result 12 passes in 17.18 s. Cached bedroom
+has 17 candidates, 2 accepted, 7 uncertain and 8 rejected or normalized away.
+The entrance is visible in frames 000 and 015. Frame 015 had no cached detection
+pass. The automatic perimeter excludes the frame 000 and 012 clusters by
+3.372 and 1.801 m. The old box resize could rehome a trimmed side door to
+the exact saved north offset 1.069 m. Its historical origin is unproven.
+Removed this relocation. src/scene_reconstructor.py and src/opening_diagnostics.py
+preserve the trace. src/pipeline_runner.py journals overlays and supports
+--opening-edits. Kitchen retained 6 walls, 17 props and 2 openings.
+Next separate spawn safety from path connectivity and verify against synthetic
+and captured scenes. No new dependencies.
+
+Initial diagnostic evidence in outputs/opening_lyoud3z7. Cached DINO data
+is post-filter only. No threshold changes or automatic new cutouts.
+Overlay legend uses green accepted, yellow uncertain and red rejected.
+
+## 2026-12-22 — Phase 2 opening investigation started
+
+Fresh baseline before edits at 3515e5d with inherited working tree. System
+100 passed / 1 skipped, isolated CPU 99 / 2, Node 7 passes, six strict GLB
+comparisons passed, 231 original hashes matched. Trace points to wall association.
+Next instrument cached detections through resize and export, inspect masks and
+camera coverage, compare box and automatic fits, and test both rooms. Then
+validate player clearance, scene quality, runtimes, sampling and GPU readiness.
+Preserve all historical files and isolate new runs. No dependency changes.
+
+## 2026-12-22 — Asset precedence and final CPU verification
+
+Locked library IDs now win in realistic and stylized exports and skip TripoSR.
+Missing locked assets fall back to boxes without losing the selected ID.
+Recorded source crop hashes must match before using generated geometry. Legacy
+meshes without crop evidence remain flagged. Studio copies retain crop references.
+See docs/runs.md. No dependency changes in this fix.
+
+System Python passed 100 with one skip. The isolated CPU environment passed
+99 with two skips and pip check passed. Seven Studio Node tests passed.
+Six saved GLBs passed strict resolved-material and payload comparisons again.
+All 231 original hashes match. See BENCHMARK_REPORT.md for durations and skips.
+WebGL interaction, Unity compilation and real GPU inference remain unverified.
+
+Next trace the missing north door using the original phase0 detections and
+cached reconstruction. Compare the candidates before and after wall fitting,
+consensus and target resizing. Add a focused regression before changing thresholds.
+Preserve the saved bedroom and inspect disconnected player clearance separately.
+
+This fix touched src/asset_lifecycle.py, src/room_builder.py, src/triposr_runner.py,
+schemas/scene_manifest.schema.json, viewer/project.mjs, docs/runs.md,
+tests/test_asset_lifecycle.py, tests/test_manifest_validation.py and
+tests/test_studio.mjs. Missing or changed crop evidence never triggers a new
+model download. Run python -m pytest -q -rs -p no:cacheprovider, repeat with
+.venv/Scripts/python.exe, node --test tests/test_studio.mjs and
+python -m scripts.verify_manifest_exports --strict-resources.
+The final validation report lives under outputs/validation_jtze30g5.
+
+For the next comparison, use python -m src.pipeline_runner outputs/phase0
+--reconstruct in a fresh run. The saved bedroom has three openings.
+Reconstruction had two even after applying the previous target width and length.
+Inspect src/scene_reconstructor.py and the evidence for each opening, avoiding
+room-specific overrides. Existing run journals fingerprint source files, so use
+new runs after source changes. Keep the four orphan kitchen GLBs untouched.
+Follow docs/studio.md and unity/README.md when interactive runtimes are available.
+All work remains local, including untracked modules and documentation. No push.
+
+## 2026-12-22 — Capture selection verified and asset precedence review started
+
+src/capture_motion.py scores sequences across bins. src/preflight_check.py
+adds optional budgets, motion advice and atomic JPEG writes. Notebook exposes
+FRAME_PRESET with fixed default. scripts/compare_capture.py repeated both trials.
+Balanced reduced weak pairs from 6 to 5 and 7 to 1, at a cost in sharpness and
+time. See docs/runs.md and BENCHMARK_REPORT.md. Tests in tests/test_capture_motion.py.
+97 Python passes, one skip in 68.34 s. Six Node passes. Notebook syntax only.
+Next close two P0 asset issues identified on review. Check hero source crop
+hashes when reusing generated geometry and respect manually locked library
+selections. Test fallback, preservation and the full suite. No dependency changes.
+
+## 2026-12-22 — Adaptive capture comparison in progress
+
+Added src/capture_motion.py, optional light/balanced/detail budgets and motion
+advice in src/preflight_check.py. Three focused tests passed, including the new
+tests/test_capture_motion.py. The first greedy trial in outputs/capture_jyg0xoiz
+had 8 weak pairs in the kitchen versus 7 with fixed sampling, and 6 versus 6 in
+the bedroom. Input checksums matched. Next score sequences across bins, rerun
+both videos with the same metrics and verify regressions. Fixed remains default.
+No inference or hardware budget claim.
+
+## 2026-12-22 — Shared GLB resources verified and adaptive selection started
+
+src/glb_resources.py now consolidates repeated image and texture descriptors
+in both src/room_builder.py exporters. The hook skips extensions and retains
+samplers. Two tests in tests/test_glb_resources.py passed. scripts/verify_manifest_exports.py
+verified binary identity and resolved materials on six GLBs. Kitchen realistic
+went from 171 entries to 30 with 7,960 bytes saved. CPU timing was mixed.
+See BENCHMARK_REPORT.md. No dependencies added. Next implement opt-in adaptive
+capture sampling and overlap diagnostics in src/preflight_check.py. Verify
+synthetic cases, both original videos in isolated directories, and full suite.
+Retain fixed sampling for compatibility pending GPU evidence.
+
+## 2026-12-22 — Studio CPU checks complete and GLB optimization started
+
+Studio presets now use persistent manifests with history, furniture handles,
+plan dragging, template copies, alignment, visibility, door state and calibration.
+See docs/studio.md for --studio-manifest export. Six Node tests passed. Python
+passed 92 with one skip in 61.70 s. Both edited captures resumed and all six
+GLBs matched tested transforms. The first export exposed an omitted camera scale
+schema field, now covered. All 231 originals unchanged. WebGL remains untested.
+Next consolidate duplicate image and texture entries using Trimesh's export
+hook. Kitchen realistic has 171 image entries but only 30 distinct binary
+views. Measure before/after size and loading, check material references and
+run regressions. No new installation planned.
+
+Changed viewer/index.html, viewer/project.mjs, src/pipeline_runner.py,
+src/room_builder.py, schemas/scene_manifest.schema.json, tests/test_studio.mjs,
+tests/test_run_journal.py, tests/test_manifest_validation.py, README.md and
+docs/{studio,manifest_validation}.md. Three.js TransformControls uses the same
+0.169 CDN. Loads use a request counter, dispose stale trees and parse local
+buffers directly. Custom preview and temporary stretch stay separate. Studio
+hiding affects editing only. Structural plan edits, walkthrough, calibrated
+confidence and source-frame review remain open. Test steps in docs/studio.md.
+
+## 2026-12-22 — Studio implementation in progress
+
+viewer/project.mjs now holds V1 scene edits, undo, redo, wall snapping,
+calibration and restore checks. viewer/index.html has new controls with wiring
+still in progress. src/pipeline_runner.py accepts --studio-manifest and uses the
+source room as its asset root. src/room_builder.py respects edited elevation.
+No installed dependency changes. Next finish viewer wiring and check Node tests,
+edited CPU exports, reload, original checksums and regression suite. No new
+test pass is claimed at this intermediate checkpoint.
+
+## 2026-12-22 — Unity package prepared and Studio batch started
+
+The local unity package targets Unity 6.0 with glTFast 6.12.1 and Input System 1.11.2.
+The editor imports a selected prefab and sibling scene, binds colliders and doors
+by ID, checks spawn and adds lighting and a first-person player. See unity/README.md.
+Six GLBs passed data checks (14 bedroom and 27 kitchen collider targets per mode).
+Package and assembly JSON parsed. No Unity or C# compiler is installed, so engine
+behavior is pending. Next test durable Studio editing, save/load, calibration and
+mode changes. The browser connection reported zero available browsers.
+
+Added unity/package.json, editor/runtime asmdefs, Walk2WorldImporter.cs,
+SceneManifestLoader.cs, PlayerController.cs and DoorInteractable.cs. Follow the
+manual test sequence in unity/README.md, particularly reflected X, doors and spawn.
+The existing 90-pass CPU result precedes the C# addition.
+
+## 2026-12-22 — Playable export verified and Unity integration started
+
+The new --playable option in src/pipeline_runner.py uses src/playable.py,
+room_builder, manifest_validation and the V1 schema to derive a ceiling, independent
+windows, archways, door settings, estimated supports, colliders and player spawn.
+Legacy previews keep their topology. Four focused tests passed. Full CPU suite
+passed 90 with one symlink skip. All six playable GLBs have matching collider nodes.
+Original hashes matched for 231 files. The bedroom has disconnected clearance
+regions. Test navigation in engine. Next prepare the Unity package, validate its
+contract and document engine testing separately. No local Unity or C# compiler found.
+
+Run python -m src.pipeline_runner outputs/phase0 --playable. See outputs/playable/
+20261222_211328_9d322fed and 20261222_211334_35bd7ac1. The first bedroom attempt
+refused spawn because it reserved a full circle per door. The corrected sweep
+uses the actual angle plus hardware clearance and retains radius 0.28 m.
+
+## 2026-12-22 — CPU stabilization verified and playable geometry started
+
+A2–A5 local batch on main 3515e5d. New artifact_io, asset_lifecycle and pipeline_runner
+modules integrate with preflight, reconstruction, texture projection, TripoSR and
+export. Exact transforms and pre-resize geometry survive projection. Only unique
+exact geometry matches inherit hero assignments. Orphans remain under review.
+The new journal uses content hashes and isolated runs. See docs/runs.md.
+
+Four cached runs resumed all stages. Twelve GLBs exported and 231 original file
+checksums matched. The bedroom north door is still missing after a default rebuild
+and reapplying saved dimensions. The saved manifest remains authoritative.
+Initial suite passed 85 with one skip. Final focused suite passed 11. The clean
+CPU venv passed 85 with two skips (Windows symlink privilege and optional torch).
+pip check passed. The Colab notebook compiles. New model metadata and GPU execution
+still need real Colab testing. Next implement and test explicit playable export,
+ceiling, doors, collision, entity relationships and safe spawn.
+
+Modified src/{asset_library,phase2_pipeline,preflight_check,room_builder,
+scene_reconstructor,texture_extractor,triposr_runner,manifest_validation}.py,
+schemas/scene_manifest.schema.json, notebook, README, requirements-local, test_phase2.
+Added requirements-dev.txt, requirements-inference.txt, requirements-cpu.lock.txt,
+tests/test_asset_lifecycle.py and tests/test_run_journal.py. Shapely minimum is 2.1.
+Use python -m pytest -q -rs -p no:cacheprovider. Inputs and verification journals
+are under outputs/continuation_audit. Old runs precede later source changes and
+will reject resume after the implementation changes. See BENCHMARK_REPORT.md.
+
+## 2026-12-22 — CPU pipeline verification in progress
+
+Codex added hero mesh checks, conservative ID reuse, exact projection data, atomic writes,
+a run journal and local dependency lists. Initial results were 28 focused passes and
+81 full passes with one skip and three warnings. Ten journal and lifecycle checks then
+passed. Counter_02 has degenerate faces. All four kitchen assets remain unassigned.
+Next run both cached rooms in fresh destinations, verify resume and rerun the full suite.
+
+## 2026-12-22 - A2/A5/A3 continuation started
+
+Active batch: validated hero-asset lifecycle and exact alignment, followed by isolated
+resumable runs and environment separation. Preserve inherited changes and captured
+outputs. Pending checks: CPU lifecycle/alignment/cache regressions, complete local
+suite, isolated saved-room exports. No model downloads or GPU/Unity claims.
+
+
+## Current handover — 2026-12-22, A1 batch complete
+
+Resume here; the earlier checkpoints below preserve session history. Branch remains
+`main`, starting/current HEAD `3515e5d`. Changes are uncommitted; nothing pushed.
+Inherited modifications in `scene_reconstructor.py` and `texture_extractor.py` were
+left intact. Original videos, source manifests and saved GLBs were preserved.
+
+### What changed and why
+
+- `src/manifest_validation.py`: non-mutating structured `errors`, `warnings`, and
+  `quality_concerns`; CLI JSON report; ValueError/None-compatible validator.
+- `schemas/scene_manifest.schema.json`: Draft 2020-12 V1 contract with typed fields,
+  required version, positive dimensions, colors/material ranges, references and
+  extensible metadata. Finite-value checks are explicit because JSON parsers can
+  admit NaN/infinity and JSON Schema alone does not guarantee finite geometry.
+- `src/room_builder.py`: delegates validation and supplies asset roots before scene
+  building. `src/phase2_pipeline.py`: validates input and enriched manifest before
+  saving. Original exported geometry remains unchanged.
+- `tests/test_manifest_validation.py`: 51 regression cases for audit gaps, malformed
+  fields, unique IDs, 2D opening overlap, nonfatal edited placements, relationships,
+  unsafe/missing references and preservation of an existing export on invalid input.
+- `requirements-local.txt` and the Colab install cell: added `jsonschema==4.26.0`,
+  already installed locally. No package installation/model download/environment swap.
+- `scripts/verify_manifest_exports.py`: creates a fresh output folder, compares six
+  GLBs, checks finite meshes/transforms and source checksums. No inference or source
+  mutation. `docs/manifest_validation.md` and README explain usage and limitations.
+- Continuity: AGENTS.md, PROJECT_STATE.md, ENGINEERING_HANDOVER.md,
+  DEVELOPMENT_ROADMAP.md, CHANGELOG.md, BENCHMARK_REPORT.md and
+  `docs/initial_engineering_audit.md` retain decisions, evidence and pending work.
+
+The schema is separate from geometry/export to allow future editor/importer reuse.
+Unusual object placements, internal walls and overhangs are review findings, not
+universal errors. Missing optional files retain existing fallback behavior; escaping
+paths always fail. Exact alignment and inherited reconstruction heuristics were not
+changed in this batch. Stable IDs are checked within a manifest, not across reruns.
+
+### Verification and reproduction
+
+```powershell
+python -m pytest tests/test_manifest_validation.py tests/test_room_builder.py -q -p no:cacheprovider
+python -m pytest -q -p no:cacheprovider
+python -m src.manifest_validation outputs/phase0/scene_manifest.json
+python -m src.manifest_validation outputs/room_02/scene_manifest.json
+python -m scripts.verify_manifest_exports
+git diff --check
+```
+
+- Baseline: 25 passed in 48.55s. Focused: **53 passed, 1 skipped in 7.12s**.
+- Full suite: **75 passed, 1 skipped, 3 warnings in 57.03s**. The skip is real
+  symlink creation lacking Windows privileges. Three warnings enumerate optional
+  files whose existence cannot be checked by floor-plan calls without an asset root.
+- Both saved manifests: valid, zero errors/warnings/quality findings.
+- Six exports: identical byte size, triangle/image counts and semantic node names;
+  finite vertices/transforms; eight source manifests/GLBs unchanged by SHA-256.
+  Report: `outputs/validation_8vu6kpjt/report.json` (ignored generated output).
+- Initial sandbox tests and export verification encountered Windows permissions;
+  approved retries passed. Failed export attempt left a new, unused
+  `outputs/validation_tpuxy7tx` directory; it was not deleted. No golden files touched.
+- The sandbox also could not reopen the generated report; an approved read confirmed
+  `source_files_unchanged=True` and six results. Use the normal user permission context
+  to inspect that generated folder; no permissions were changed by this batch.
+- New Python files and every notebook code cell compile; notebook JSON valid.
+  `git diff --check` passed. Colab cells were not executed.
+- Local runtime check: torch **2.12.0+cpu**, `torch.version.cuda=None`,
+  `torch.cuda.is_available()=False`, despite the installed NVIDIA GPU. No AI inference.
+
+### Exact next recommended task and cautions
+
+Start A2 in an isolated output directory: trace generation -> manifest save ->
+reconstruction -> export for the four orphan kitchen files. Add a CPU regression
+that preserves validated hero references/provenance for genuinely matched stable
+entities and rejects stale/corrupt mismatches. Do not attach old meshes solely by
+filename, force TripoSR for every object, or undo the inherited eligible-category rule.
+
+After A2, implement run metadata/cache invalidation and persisted exact alignment
+with coordinate tests, then finish CPU/GPU/dev environment separation. The saved
+bedroom has target width/length metadata, but full historical parameters/model
+revisions are unknown; don't replace it with a default reconstruction as "better".
+
+Remaining: file-content/mesh integrity, default library-match validation, run history,
+atomic artifact writes, ceiling/collisions/relationships at runtime, persistent editor,
+and Unity integration. JSON validation is not a resource-isolation sandbox. GPU,
+real TripoSR (including actual marching cubes), Colab, browser and Unity validation
+remain pending; the original AI test is mocked. No physical accuracy claims or
+fresh commercial-license verification. Full dependency locking/clean install pending.
+
+---
+
+## 2026-12-22 — Baseline and start of A1 (Codex)
+
+Status: baseline recorded; A1 code implemented, verification in progress. Interruption checkpoint.
+
+- Branch `main`; starting HEAD `3515e5d` (Phase 1 polish). No commit/push by Codex.
+- Inherited uncommitted work: `src/scene_reconstructor.py` (perimeter bounds, sink
+  cleanup, cupboard/opening clearance) and `src/texture_extractor.py` (hero categories
+  restricted to bed/sofa/chair/lamp). Preserve it; Codex did not author these changes.
+- The supplied private ChatGPT URL was inaccessible. The master attachment supplied
+  development scope; this file and the roadmap retain actionable context.
+- Eight Python modules, 25 tests, Colab notebook, Three.js HTML viewer, 28 prop
+  assets, five material packs, two videos and two cached rooms. No Unity package.
+- Direct probes confirmed acceptance of NaN opening width, negative wall thickness,
+  NaN yaw, far-outside furniture, unsupported version and negative scale. Placement
+  must be a review concern rather than universally fatal.
+- Four kitchen TripoSR files lack manifest references. Reconstruction creates a
+  fresh manifest; no run history proves when references were lost. Do not reconnect
+  by filename alone. No real generation performed in this session.
+- Texture extraction accepts `reconstruction_meta.alignment`, but reconstruction
+  never writes it; fallback alignment uses differently filtered points.
+- Viewer source has transient edits, no load sequencing, unreleased custom URLs,
+  and uncapped pixel ratio. Browser interaction testing is pending.
+
+### Environment and tests
+
+Windows / PowerShell; Python 3.14.4; trimesh 5.2.5; Shapely 2.2.0; NumPy 2.4.4;
+SciPy 1.17.1; OpenCV 4.13.0.92; Pillow 12.3.0; requests 2.34.0; pytest 9.1.1;
+jsonschema 4.26.0; torch distribution 2.12.0. scikit-image is absent.
+GPU inventory: RTX 5050 Laptop, 8,151 MiB, driver 610.91. No GPU inference.
+Unity not found at standard Hub Editor path; engine execution pending.
+
+```powershell
+python -m pytest -q -p no:cacheprovider
+```
+
+- First sandbox run: 17 passed, 8 temp-directory fixture permission errors.
+- Approved outside-sandbox retry: **25 passed in 48.55s**.
+- TripoSR test uses a mock model and substitutes marching cubes when scikit-image
+  is absent. This does not verify real TripoSR or GPU execution.
+- `.pytest_cache` is sandbox-inaccessible; disable its plugin. No cache deletion.
+
+### Exact next task
+
+Implement A1 with JSON Schema and a separate validation module while preserving
+`src.room_builder.validate_manifest` and existing V1 manifests. Separate fatal,
+recoverable and quality findings; add regressions and isolated saved-room export
+checks. Update all four continuity files and benchmarks. Avoid changing inherited
+reconstruction/texture heuristics, golden outputs or system environments.
+
+### A1 implementation checkpoint
+
+Added `schemas/scene_manifest.schema.json`, `src/manifest_validation.py` and
+`tests/test_manifest_validation.py`; `room_builder.py` imports the compatibility
+validator and passes asset roots before building. Added jsonschema 4.26.0 to local
+requirements (already installed here). No installed environment changed.
+Schema/finite/geometry/reference checks are non-mutating. Optional missing files
+warn; overlaps/invalid dimensions/types/IDs/unsafe paths fail; placement/enclosure
+are quality concerns. Focused tests are running. Next: address failures, wire the
+Colab dependency, run full tests and isolated saved-room exports, record results.

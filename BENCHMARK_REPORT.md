@@ -1,0 +1,372 @@
+# Benchmark report
+
+## 2026-12-23 — Publication regression
+
+Windows system Python passed 145, skipped 1 in 104.59 s. The isolated CPU
+environment passed 144, skipped 2 in 99.28 s. Both skipped symlink creation
+without privileges. Only the isolated environment skipped the torch shim.
+A previous system repeat failed five tests with WinError 50 on inherited
+Git stdin. Both packaging and environment recording now use DEVNULL.
+Node passed 8 in 0.442 s and CPU pip check was clean. Six strict resource
+comparisons passed in outputs/validation_yb3c1q6p. Offline job coverage
+simulated models, CUDA, transport and session cleanup. No live T4 evidence.
+
+Comparing the saved bedroom with CPU run 699d13d7 changed the estimated
+width by −0.216 m, depth by +0.629 m and floor area by +0.937432 m².
+It lost one unconfirmed doorway. The kitchen db31ea59 retained dimensions
+and counts. Prop counts were unchanged in both. These measurements describe
+model differences only. See RECONSTRUCTION_QUALITY_REPORT.md for asset flags.
+
+## 2026-12-23 — Interactive Studio regression
+
+The project Playwright suite ran in headless Chromium on both captured scenes
+(outputs/webgl_eo9bc1ny). No page or console errors were recorded. Six screenshots
+showed distinct geometry and shaded surfaces. The test selected and edited a prop,
+operated a door, switched modes, undid and redid changes, replaced an asset,
+dragged in plan, calibrated, reloaded matching JSON, exercised invalid inputs
+and re-exported both edits. The test used a WebGL2 context. These are browser
+measurements under heavy concurrent load. No hardware rendering or GPU inference
+is inferred from them.
+
+| Preset | Realistic s | Stylized s | Greybox s |
+| --- | --- | --- | --- |
+| Bedroom | 7.608 | 11.343 | 8.100 |
+| Kitchen | 10.260 | 13.565 | 6.945 |
+| Synthetic public sample | 2.473 | 4.059 | 2.192 |
+
+The sample first hit WinError 5 replacing run_manifest.json after edits. An
+interrupted retry had no final evidence. The completed rerun in outputs/webgl_nosnimyf
+used Chromium 151.0.7922.34 with reduced pixel density, passed edited export
+and logged no errors. Timings cover the button click through the ready status.
+No retained resource or long-duration memory conclusion.
+
+## 2026-12-23 — Synchronization baseline
+
+Windows system Python 3.14.4 passed 127 / skipped 1 in 51.66 s, isolated CPU
+passed 126 / skipped 2 in 47.35 s. Same symlink and optional torch skips.
+Node 24.14.1 passed eight in .240 s. pip check clean. All 231 originals
+and 70 previous worker files verified. Six strict GLBs passed again in
+outputs/validation_kowqr51l. Both outputs/colab_baseline_riwljr4z cached
+runs completed and resumed with equal manifests. Bedroom 699d13d7 retained
+2 accepted, 7 uncertain and 8 rejected, 0 critical and 3 warnings. Kitchen
+db31ea59 retained 2, 7 and 22, 0 critical and 14 warnings. No new predictions.
+
+## 2026-12-23 — Supplemental CPU checks
+
+All 28 local library props loaded with finite positive extents, catalog
+dimensions within .001 units and matching triangle counts. Pillow verified
+and decoded all 15 catalog images and 42 bedroom and 77 kitchen image paths
+referenced by the two saved manifests. This checks readability and catalog
+consistency. Material semantics and licensing still require independent review.
+
+Notebook cell indices 4–7 ran locally twice per video with real fixed selection,
+16 views per room, placeholder predictions and simulated CUDA counters.
+The first harness attempt omitted CUDA statistics and stopped with a missing
+peak field. With simulated counters each mock stage ran once per room and the
+repeat reused checkpoints. Both inference records passed CPU input verification.
+No Colab setup, model or CUDA execution occurred. scripts/compare_runs.py read
+the four real saved and reconstructed scenes. A static review corrected the
+Studio script's PBR and CC0 badge strings. Checked script syntax, 19 control
+references and all three badges. No browser interaction occurred.
+
+## 2026-12-23 — Final cached reconstruction replay
+
+Fresh isolated runs in outputs/verified_phase2_n79u2rt6. Both reloaded with
+identical manifests and one journal reuse for each of four stages.
+
+| Run | Geometry s | Textures s | Export s | Quality s | Accepted / uncertain / rejected | Critical / warning |
+| --- | --- | --- | --- | --- | --- | --- |
+| Bedroom 20261223_101714_ea5816e2 | 3.4342 | 9.0943 | 4.1261 | .1918 | 2 / 7 / 8 | 0 / 3 |
+| Kitchen 20261223_101732_1989d842 | 5.2617 | 14.1111 | 12.7662 | .3337 | 2 / 7 / 22 | 0 / 14 |
+
+The final assessor also reread all twelve earlier playable exports and reproduced
+the four warning totals. Repeated radius, hinge and swing experiments agreed
+with the [clearance report](PLAYABILITY_REPORT.md). All timings are local CPU
+measurements with existing prediction files.
+
+## 2026-12-23 — Phase 2 regression and packaged worker
+
+| Check | Prior baseline | Fresh result |
+| --- | --- | --- |
+| System Python | 100 passed, 1 skipped | 127 passed, 1 skipped in 56.98 s |
+| CPU .venv | 99 passed, 2 skipped | 126 passed, 2 skipped in 57.54 s, pip check clean |
+| Node Studio data tests | 7 passed | 8 passed in 0.327 s |
+| Strict GLB comparisons | 6 passed | 6 passed |
+| Original file SHA-256 | 231 matched | 231 matched |
+
+Both Python runs skipped Windows symlink creation due to privileges. The CPU
+environment also skipped the torch-only TripoSR shim. The suites ran concurrently.
+17 focused opening and inference tests passed before the last schema changes.
+Detector outputs, SAM tensors, worker retries and CUDA counters were simulated.
+All 70 worker source and asset digests matched local files and all eight code
+cells compiled. Archive size 1,019,778 bytes. Both original videos passed CPU
+preflight with a low-resolution warning (478 × 850). No fresh model predictions,
+GPU measurements, browser frames, screenshots or Unity results.
+
+Final strict checks in outputs/validation_zymjdry0/report.json matched resolved
+documents and binary payloads. One serialization trial per version in seconds.
+
+| Room and mode | GLB bytes before → after | Seconds before → after |
+| --- | --- | --- |
+| Bedroom grey | 21,360 → 21,360 | .0074 → .0027 |
+| Bedroom realistic | 5,059,956 → 5,058,464 | 1.9827 → 2.0238 |
+| Bedroom stylized | 2,963,088 → 2,962,248 | 1.2350 → 1.1003 |
+| Kitchen grey | 30,256 → 30,256 | .0123 → .0072 |
+| Kitchen realistic | 7,906,916 → 7,898,956 | 6.9478 → 6.9928 |
+| Kitchen stylized | 4,685,556 → 4,684,220 | 1.7289 → 1.7010 |
+
+Counts agree with the December 22 resource table. Kitchen realistic retained
+94 materials, 171 bindings and 30 unique images. Image and texture entries each
+fell from 171 to 30, a 7,960 byte file reduction. The unique RGBA8 estimate
+remains 30 MiB. Timing differences are too variable for a performance claim.
+
+## 2026-12-23 — Capture comparison and recovered exports
+
+python -m scripts.compare_capture stored exact timestamps, video digests and
+camera steps in outputs/capture_ci3qbd3f/report.json. Each mode saved 16 views.
+No repeated pairs under the image-change rule. Blur counts use sharpness <55.
+
+| Video / strategy | Seconds | Weak pairs / 15 | Median overlap | Median sharpness | Blurry | Exact JPEG matches / labelled |
+| --- | --- | --- | --- | --- | --- | --- |
+| Room 1 fixed | 2.453 | 6 | .0533 | 127.795 | 1 | 12 / 5 |
+| Room 1 balanced | 5.871 | 5 | .1100 | 121.345 | 2 | 10 / 5 |
+| Room 1 hybrid | 3.804 | 6 | .0833 | 126.765 | 1 | 12 / 6 |
+| Room 2 fixed | 2.504 | 7 | .0300 | 166.680 | 1 | 0 / 0 |
+| Room 2 balanced | 6.191 | 1 | .1050 | 132.610 | 1 | 0 / 0 |
+| Room 2 hybrid | 4.120 | 6 | .0333 | 166.240 | 1 | 0 / 0 |
+
+All 16 historical bedroom JPEGs reproduced exactly from room_01.mp4.
+The entrance views correspond to frame indices 0 and 687. All kitchen nearest
+indices agreed with fixed selection, but bytes differed, so labels were withheld.
+Bedroom detector labels on the matched subset included floor in 4 / 4 / 5,
+wall in 5 / 5 / 6, door tokens in 5 / 4 / 5 and bed in 3 / 3 / 3 views.
+These include false positives. Visual review of 96 thumbnails found the entrance,
+bed, curtained window and closed wood door in all bedroom sets. All kitchen
+sets showed floor, walls, stove, sink and window. Fixed included a fuller
+final view through the opening than either adaptive run. Raw camera steps
+are relative to the cached poses only. No physical parallax, semantic recall
+or GPU reconstruction accuracy established. Fixed remains default.
+Four capture tests passed. First comparison failed on a NumPy integer in
+the JSON report, corrected before the measured rerun.
+
+Four isolated playable runs completed with 12 GLBs and zero critical findings.
+Review warnings by scene were 7 / 3 for saved / reconstructed bedroom and
+30 / 14 for kitchen. The interrupted kitchen export was preserved, copied
+under outputs/recovery_v_yzljzb and resumed successfully twice. Node 8 passes.
+The synthesized Unity fixture exported at outputs/unity_fixture_j134ljlo.
+No browser or engine tests ran.
+
+## 2026-12-22 — GLB resources and quality checks
+
+Six strict passes (outputs/validation_3rtspi6g/report.json). Each before/after
+pair preserved every resolved material, factor, texture slot, UV accessor, node
+and binary payload. PNG integrity checked. Counts and timings below refer to
+one run, unoptimized serialization first on the same built scene. MiB assumes
+RGBA8 per entry without mipmaps. Actual unique decoded byte estimates were
+unchanged. No render or memory speedup inferred.
+
+| Room / mode | Materials | Bindings | Image entries and naive MiB | Unique MiB | Serialize seconds |
+| --- | --- | --- | --- | --- | --- |
+| Bedroom grey | 12 | 0 | 0 | 0 | .0204 → .0085 |
+| Bedroom realistic | 31 | 51 | 51 → 24 | 24 | 3.8053 → 3.8024 |
+| Bedroom stylized | 21 | 27 | 27 → 12 | 12 | 2.3689 → 2.1511 |
+| Kitchen grey | 25 | 0 | 0 | 0 | .0423 → .0127 |
+| Kitchen realistic | 94 | 171 | 171 → 30 | 30 | 14.2512 → 14.0905 |
+| Kitchen stylized | 26 | 39 | 39 → 15 | 15 | 3.5808 → 3.4728 |
+
+Two synthetic quality tests passed in 4.94 s. Initial runs of both saved rooms
+exported without critical errors. A text width tuple in the overlay broke
+cached reconstructions. Corrected indexing and added an overlay regression.
+
+## 2026-12-22 — Phase 2 baseline and geometry investigation
+
+System Python 100 passes / 1 skip in 169.02 s, .venv 99 / 2 in 159.93 s,
+Node 7 / 0. Concurrent runs. Prior skips reproduced. Six strict comparisons
+in outputs/validation_s0hs5oj_/report.json passed, including realistic kitchen
+171 → 30 descriptors. Original SHA-256 list matched 231/231 before changes.
+
+Cached trace tests passed 12/12. Automatic room 1 had 17 rows (2 accepted,
+7 uncertain, 8 filtered), room 2 had 31 (2, 7, 22). Target box experiment
+2.889 × 3.441 m produced a centered 0.75 m door at offset 1.069 m before
+removing orphan relocation. Afterwards it retained two supported openings.
+The historical manifest remains intact.
+
+Saved-room capsule 0.28 m radius, 1.75 m height, 0.025 m margin. Bedroom
+initial reachable area 1.2252 m², 1.3643 without horizontal margin, 5.9538
+without furniture or leaves. Safe-spawn patches 0.0500 and 0.00166 m².
+All doors open gave 0.4344 reachable and 0.2342 isolated. Kitchen gave
+7.3508 initial and 7.2107 open, both connected. See PLAYABILITY_REPORT.md.
+Four existing gameplay tests and 11 walkability/journal tests passed.
+
+## 2026-12-22 — Final asset selection regression
+
+| Environment | Passed | Skipped | Duration |
+| --- | --- | --- | --- |
+| System Python | 100 | 1 | 67.53 s |
+| Isolated CPU .venv | 99 | 2 | 73.30 s |
+| Node Studio tests | 7 | 0 | 0.371 s |
+
+Both Python runs skipped the Windows symlink privilege case. Only the isolated
+environment skipped the optional mocked torch test. Its pip check passed.
+Tests cover stale source crops, locked selections, missing assets, schema
+metadata and duplicate crop references. No model was loaded for those tests.
+The viewer module passed syntax and static control ID checks. Notebook Python
+cells passed compilation with notebook magic and shell commands excluded.
+
+Final repeat of `python -m scripts.verify_manifest_exports --strict-resources`
+gave six equivalent resolved documents and binary payloads in
+outputs/validation_jtze30g5/report.json. The identity comparison is with the
+two original saved scenes. All 231 files in outputs/continuation_audit/inputs.json
+still matched their recorded SHA-256 checksums. No browser interaction, C#
+compilation, Unity runtime, Colab execution or fresh GPU inference was available.
+
+## 2026-12-22 — Adaptive selection on original videos
+
+Reproduce with `python -m scripts.compare_capture`. Both preflights passed
+with 478 × 850 resolution warnings. The initial greedy trial gave 6 and 8 weak
+transitions. The final sequence scorer reproduced 5 and 1 in two runs
+(outputs/capture_zznzppe6 and outputs/capture_3aht6x2y/report.json).
+Each selection contained 16 frames, with no detected repeats. The table uses
+the latter run and includes selection and JPEG writing time.
+
+| Video and method | Weak pairs / 15 | Median overlap | Median sharpness | CPU wall time s |
+| --- | --- | --- | --- | --- |
+| Room 1 fixed | 6 | 0.0533 | 127.795 | 2.609 |
+| Room 1 balanced | 5 | 0.1100 | 121.345 | 5.873 |
+| Room 2 fixed | 7 | 0.0300 | 166.680 | 2.596 |
+| Room 2 balanced | 1 | 0.1050 | 132.610 | 6.424 |
+
+Overlap is the fraction of ORB keypoints in the preceding saved view with a
+ratio-tested match consistent with a fitted homography. Below 0.025 is weak.
+Sharpness is normalized Laplacian variance at selection. More overlap here
+costs sharpness and time. Physical translation, room coverage, reconstruction
+accuracy and VRAM remain unknown. Synthetic tests cover a frozen video,
+translation, weak features, sequence choice and refusal to overwrite a cache.
+Python passed 97 with one skip in 68.34 s. Six Node tests passed separately.
+
+## 2026-12-22 — Descriptor sharing on existing rooms
+
+`python -m scripts.verify_manifest_exports --strict-resources --load-repeats 4`
+produced outputs/validation_ywdjtmj1/report.json. All six resolved JSON documents
+and SHA-256 hashes of the GLB binary chunks matched the originals. Image data
+already shared buffer views, so only the JSON descriptors shrink. Each count
+below applies to both image and texture descriptors.
+
+| Room / mode | Before → after | Bytes before → after | Triangles | Median Trimesh load ms before → after | Export s |
+| --- | --- | --- | --- | --- | --- |
+| Bedroom greybox | 0 → 0 | 21360 → 21360 | 372 | 6.24 → 5.33 | 0.155 |
+| Bedroom realistic | 51 → 24 | 5059956 → 5058464 | 1914 | 44.48 → 25.97 | 4.666 |
+| Bedroom stylized | 27 → 12 | 2963088 → 2962248 | 1914 | 23.66 → 22.90 | 2.954 |
+| Kitchen greybox | 0 → 0 | 30256 → 30256 | 440 | 11.04 → 9.65 | 0.310 |
+| Kitchen realistic | 171 → 30 | 7906916 → 7898956 | 5968 | 81.73 → 87.49 | 17.400 |
+| Kitchen stylized | 39 → 15 | 4685556 → 4684220 | 5960 | 58.26 → 61.39 | 4.742 |
+
+Four alternating loads per file, local CPU and warm filesystem. Timing varies
+even on unchanged greybox files. No consistent load speed benefit demonstrated.
+Peak memory, GPU use, browser decoding and engine performance unmeasured.
+
+## 2026-12-22 — Studio project round trip
+
+Six Node tests passed on the sample and both local manifests. Python passed
+92 tests with one symlink skip in 61.70 s. The viewer module parsed and all
+static control IDs resolved. The first cross-language trial failed on a
+missing projection scale schema field. The corrected run in
+outputs/studio_audit/0a97df87 moved each first prop by 0.04 m along X,
+set yaw to 15 degrees, opened the first door and calibrated by 1.05.
+After JSON reload both scenes validated, exported and resumed. All six GLBs
+matched the edited X/Z translation and cosine of yaw within 1e-6 and contained
+every collider target. Bedroom clearance is still disconnected. All 231 original
+files matched. No WebGL, GPU or Unity execution is implied.
+
+## 2026-12-22 — Playable exports
+
+Bedroom greybox / realistic / stylized counts rose to 456 / 1926 / 1926 triangles
+and kitchen to 532 / 5988 / 5980 with ceiling and separate windows. The same
+0.28 m radius and 1.75 m capsule fits both scenes. Bedroom clearance splits into
+several regions. These are geometric checks. Engine traversal remains untested.
+All six GLBs loaded with collider targets present. Four focused passes and
+90 full passes with one Windows symlink skip in 34.26 s. All 231 inputs unchanged.
+
+## 2026-12-22 — Cached CPU runs before game geometry
+
+Four isolated runs under outputs/continuation_audit/runs, each followed by one
+verified resume. The six saved-scene exports matched A1 byte sizes, semantic
+nodes, image and triangle counts. All 231 original files retained their hashes.
+
+| Run suffix | Source and action | Seconds | Resume seconds | Grey / real / styled triangles |
+|---|---|---:|---:|---|
+| 4eeb92e2 | Bedroom saved | 6.78 | 0.48 | 372 / 1914 / 1914 |
+| f573bec9 | Bedroom reconstructed | 17.37 | 0.57 | 312 / 1566 / 1566 |
+| 37dd8925 | Kitchen saved | 14.60 | 1.05 | 440 / 5968 / 5960 |
+| 928270e6 | Kitchen reconstructed | 36.95 | 1.20 | 440 / 5968 / 5960 |
+
+Single observations with other CPU work running. The bedroom default was
+2.672 × 4.070 m with two openings. Reapplying 2.889 × 3.441 m targets retained
+two openings and a shifted perimeter. The saved north door was absent in both.
+Both used door calibration (3.6586 versus saved 3.6588). Historical parameters
+remain unknown. Kitchen geometry counts stayed stable. Realistic kitchen bytes
+changed from 7,906,916 to 7,909,844. No ground truth or fresh inference.
+
+Kitchen orphan inspection found degenerate faces in Counter_02. Counter_01,
+Refrigerator_01 and Sink_01 passed legacy mesh checks with 28,644, 38,676 and
+37,032 triangles respectively. All exceed the new generation target of 16,000.
+No saved file was attached or replaced.
+
+## 2026-12-22 — After A1 stabilization
+
+`python -m scripts.verify_manifest_exports` successfully exported both saved rooms
+in all three modes to `outputs/validation_8vu6kpjt/`. Full report: `report.json`
+inside that directory. Every byte-size, triangle and embedded-image count matches
+the baseline table below. Semantic node names also match. Exported mesh vertices
+and node transforms are finite; eight input manifests/GLBs retain their checksums.
+
+| Room | Mode | Export seconds (single run) |
+| --- | --- | ---: |
+| Bedroom | Greybox | 0.172 |
+| Bedroom | Realistic | 6.034 |
+| Bedroom | Stylized | 2.190 |
+| Kitchen | Greybox | 0.217 |
+| Kitchen | Realistic | 20.575 |
+| Kitchen | Stylized | 5.355 |
+
+These times cover validation/build/export, not loading the result for inspection,
+model inference or texture extraction. No prior comparable timings were collected;
+do not interpret this as a speed improvement or accuracy benchmark.
+
+Validation improvement: five malformed audit cases now produce fatal findings;
+the far-outside prop produces a geometry quality concern and remains editable.
+Both unmodified saved manifests have zero findings with asset roots supplied.
+
+Tests: baseline 25 passed (48.55s); focused 53 passed / 1 skipped (7.12s);
+final **75 passed / 1 skipped / 3 warnings (57.03s)**. Real symlink test skipped for
+Windows privileges; three warnings concern unchecked optional files in floor-plan
+calls without an asset root. Permission-blocked initial runs are documented in
+ENGINEERING_HANDOVER.md; only successful approved retries supply final results.
+No GPU/Unity/browser or physical-ground-truth verification added by this batch.
+
+---
+
+## 2026-12-22 — Before A1 stabilization
+
+Read-only saved GLB JSON inspection; indexed triangle counts. No captured outputs
+were regenerated or overwritten.
+
+| Room | Mode | Bytes | Triangles | Embedded images |
+| --- | --- | ---: | ---: | ---: |
+| Bedroom (`phase0`) | Greybox | 21,360 | 372 | 0 |
+| Bedroom | Realistic | 5,059,956 | 1,914 | 51 |
+| Bedroom | Stylized | 2,963,088 | 1,914 | 27 |
+| Kitchen (`room_02`) | Greybox | 30,256 | 440 | 0 |
+| Kitchen | Realistic | 7,906,916 | 5,968 | 171 |
+| Kitchen | Stylized | 4,685,556 | 5,960 | 39 |
+
+Bedroom: 4 walls / 3 openings / 5 props; kitchen: 6 / 2 / 17. No Ceiling nodes
+or realistic_mesh references; kitchen has four unreferenced hero GLBs. Counts match
+the supplied audit. Older PROJECT_STATE.md counts describe previous runs.
+
+All six audit probes were accepted: NaN opening width, negative wall thickness,
+NaN yaw, far-outside prop, unsupported schema, negative scale. Baseline tests:
+25 passed in 48.55s on the approved full-suite retry.
+
+No physical ground truth or measured accuracy; no fresh model inference, browser
+timings, peak memory, or Unity run. Test time is not pipeline throughput.

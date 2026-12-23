@@ -1,0 +1,53 @@
+# Studio WebGL verification
+
+On 23 December 2026 the captured pair and the synthetic sample passed in headless
+Chromium. See [browser timings and exact evidence folders](BENCHMARK_REPORT.md).
+Repeat using `python -m playwright install chromium`, then
+`python -m tools.dev webgl sample` and `python -m tools.dev webgl`.
+The Node project tests exercise document operations separately.
+The following script is prepared for a desktop
+with WebGL2, Edge or Chrome, access to unpkg and the two captured room folders.
+Run from the repository root in an environment with the CPU dependencies.
+Playwright is optional and separate from the runtime requirements.
+
+```powershell
+python -m pip install playwright
+python -m scripts.verify_studio --channel msedge
+```
+
+Use `--channel chrome` for an installed Chrome browser. The test uses a
+temporary browser context, starts a loopback server and prints a unique
+outputs/webgl_ directory. Check evidence.json for completion and errors.
+It verifies the canvas context, edits position, width and rotation, checks
+undo/redo and three mode switches, cycles camera and label controls, replaces
+a prop with another room template, drags in plan view, calibrates and compares
+two downloaded projects across reload and rapid switching. It sends bad GLB
+and JSON inputs and exports the edits through the CPU runner. It records
+screenshots and request-to-ready durations. These durations include UI and
+loader work. Inspect the screenshots even if the assertions pass.
+
+## Manual review
+
+1. Start `python -m http.server 8080 --bind 127.0.0.1` and visit
+   `http://127.0.0.1:8080/viewer/` in a fresh profile. See [Studio](docs/studio.md).
+2. For both rooms compare Greybox, Realistic and Stylized with a fixed camera,
+   lighting and canvas size. Check the floor, door pivots, glass, ceiling visibility,
+   materials, shadow edges and label occlusion. Inspect console errors.
+3. Select through the hierarchy, viewport and plan. Drag all handles on an
+   asymmetric object and verify outline, X/Z, elevation, yaw, scale and undo.
+   Replace uses a new ID and keeps the position. Check the original remains
+   undoable. Verify all controls can be scrolled into view at 1280×720.
+4. Save a project, restart the browser, load the matching preset and import the file.
+   Compare calibrated dimensions before and after export. Try loading it into the
+   other room and verify rejection. Repeat with browser storage disabled.
+5. Throttle the network and cycle modes rapidly 20 times. The last request
+   should own the viewport. Compare idle memory after garbage collection,
+   draw calls and frame times at cycles 5, 10 and 20. Record renderer, browser
+   version, GPU, screenshots and any WebGL warnings. A rising retained count
+   warrants inspection of textures, ImageBitmaps and cloned geometry.
+6. For the texture comparison, use the same camera via 3/4 View for each file
+   in the original folder and corresponding outputs/validation_3rtspi6g folder.
+   Open with `?glb=../outputs/room_02/room_realistic.glb` and
+   `?glb=../outputs/validation_3rtspi6g/1_room_02/room_realistic.glb`.
+   Keep edges and labels equal. Compare UV orientation, normal response,
+   roughness and independent material edits. Record actual GPU use separately.
