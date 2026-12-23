@@ -1,5 +1,72 @@
 # Benchmark report
 
+## 2026-12-23 — Local checks after recovery
+
+Windows Python passed 164 with one skip in 163.09 s. Isolated Python passed
+163 with two skips in 155.10 s. Both skipped privileged symlink creation and
+the isolated environment skipped the torch shim. Node passed eight and
+isolated pip check was clean. All 231 preserved input hashes matched again.
+Initial browser run outputs/webgl_t3lba4qb showed that ceilings obscured the
+interiors despite a nonblank canvas. After the view-only cutaway change,
+Chromium 151.0.7922.34 completed both rooms in outputs/webgl_c38gvg5u with
+no captured errors and both edited exports had zero critical findings.
+The bedroom door control was disabled and the kitchen door interaction ran.
+
+| Fresh result | Realistic s | Stylized s | Greybox s |
+| --- | ---: | ---: | ---: |
+| Bedroom | 2.637 | 2.770 | 1.240 |
+| Kitchen | 3.363 | 4.466 | 2.650 |
+
+These browser timings cover mode request through ready state under local
+load. Hardware rendering and Unity frame rates were not measured. The
+local Room_review.html links to the unedited GLBs. Its before/after images
+are browser screenshots with a temporary prop edit. Both ceiling states and
+all three modes loaded in Chromium. Nine local link targets per state existed.
+
+## 2026-12-23 — Completed real Colab inference and local recovery
+
+Batch `863d53d9252b46b2b3dd7be1331c8990` ran worker
+`2069c5f971ca559599484b92938d095c6387bb68e60a553490df7f76cf483d37`
+at a71f7139de148c5ff1be4035a330c2292e5d1f2f. Both job records match the
+local video hashes, batch, CUDA 13.0, Tesla T4, Drive ID confirmation,
+fixed 16-view selection with padding and the archived worker. Colab used
+Python 3.13.18, torch 2.14.1+cu130, transformers 5.24.1 and trimesh 5.2.6.
+Model pins match src/model_cache.py. VGGT code was a288dd0f14786c93483e45524328726ab7b1b4ce.
+TripoSR and weight downloads were disabled.
+
+| Room | Selection s | VGGT s | DINO s | SAM s | VGGT peak allocated / reserved GB | CPU geometry / textures / export / quality s |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Bedroom | 5.27 | 78.61 | 34.78 | 10.75 | 10.469 / 14.984 | 5.06 / 12.87 / 11.62 / 0.44 |
+| Kitchen | 4.64 | 66.23 | 29.54 | 11.04 | 10.534 / 15.060 | 6.12 / 18.06 / 23.36 / 0.60 |
+
+Times are stage wall times including synchronization and artifact handling.
+GB uses decimal units. Neither room exceeded the 15.637 GB reported device
+capacity. The small gap to peak reserved memory warrants caution with larger
+frame budgets. No independent room measurements or frame-rate tests.
+
+| Room | Saved → fresh area m² | Doors / windows / props before → after | Fresh GLB triangles grey / real / styled | Fresh size in bytes grey / real / styled |
+| --- | --- | --- | --- | --- |
+| Bedroom | 9.938 → 14.997 | 2 / 1 / 5 → 0 / 0 / 9 | 220 / 2740 / 2740 | 16880 / 6102564 / 2639404 |
+| Kitchen | 19.623 → 19.623 | 1 / 1 / 17 → 1 / 1 / 17 | 532 / 5988 / 5980 | 33888 / 7881848 / 4785296 |
+
+The local supervisor stopped recording while the remote job continued.
+The CLI later reported zero sessions, zero balance and zero usage. No
+stop receipt is available for this particular session. Read-only Drive
+recovery matched both completion receipts and benchmarks, all 44 inference
+artifacts and 160 journaled export-stage files. The archived Windows
+session journal was left unchanged. Detailed local evidence lives in
+`outputs/colab/863d53d9252b46b2b3dd7be1331c8990/comparison_d0649a47.json`.
+Reassessment found zero critical errors and 10 bedroom / 15 kitchen warnings.
+The original bedroom report had nine warnings before the new scale check.
+
+Re-export in outputs/validation_cwzs6t3g preserved inputs, nodes and triangle
+counts for all six models. Both greyboxes passed strict resource equality.
+Four shaded GLBs differed at the binary level. Decoded RGBA values and mesh
+buffers matched for both realistic scenes and the stylized bedroom. The
+stylized kitchen differed in one channel by one level on each of two 512²
+images and a single float by 8.93e−18. All material definitions matched.
+No replacement of archived GPU outputs.
+
 ## 2026-12-23 — Corrected session and CI
 
 [GitHub Actions 51306479677](https://github.com/srujalgupta/Walk2World/actions/runs/51306479677)

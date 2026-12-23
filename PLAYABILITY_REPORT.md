@@ -1,5 +1,18 @@
 # Player clearance and interaction report
 
+## 23 December 2026 — Fresh inference exported on Colab
+
+The bedroom has no door or window cutouts. Its initial walkable area is split
+into three regions. The spawn can reach 3.983 m² with 0.584 m² isolated.
+No entrance interaction can be exercised in this version. The kitchen has
+7.349 m² reachable at spawn with no isolated initial region. Door_01 has
+0.117 m usable threshold interval when open, but Cabinet_01 intersects its
+sweep and threshold clearance. Check the actual cabinet footprint and hinge
+in source views before moving furniture. These CPU geometry checks accompany
+the fresh GPU predictions. Unity collision and movement remain untested.
+
+## Earlier cached review
+
 23 December 2026. These are CPU geometry tests. Confirm in-engine motion,
 contacts and interaction rays using the [Unity guide](UNITY_TESTING_GUIDE.md).
 

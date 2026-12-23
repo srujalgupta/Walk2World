@@ -1,5 +1,14 @@
 # Studio WebGL verification
 
+Test both downloaded rooms with `python -m scripts.verify_studio --results
+outputs/colab/BATCH/results --headless --channel bundled`. The harness maps
+room_01 to the first Studio preset in an isolated server directory. It never
+replaces outputs/phase0. Verify the ceiling is hidden in 3/4 and top views,
+visible inside, and still present in the GLB. An explicit saved hide takes
+precedence. If a room has no door, the test checks the disabled control and
+records the missing interaction separately. Inspect screenshots for occlusion
+even when pixel variation is high.
+
 On 23 December 2026 the captured pair and the synthetic sample passed in headless
 Chromium. See [browser timings and exact evidence folders](BENCHMARK_REPORT.md).
 Repeat using `python -m playwright install chromium`, then

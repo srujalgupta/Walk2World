@@ -1,5 +1,69 @@
 # Engineering handover
 
+## 2026-12-23 — Completed T4 review, offline checks and Studio fixes
+
+Real Colab batch 863d53d9252b46b2b3dd7be1331c8990 at a71f713 produced
+two complete scenes. Drive recovery verified both videos, 44 inputs to CPU
+reconstruction, 160 journaled outputs, and six GLBs. Google reported no
+active sessions. Local cleanup cause is unknown. No additional GPU request.
+Commit cf656bf adds offline recovery checks, completed-batch review across
+revisions, lost opening alerts and door-based scale review. e53c858 adds
+Studio ceiling cutaways and browser tests of downloaded rooms. System pytest
+164 passed / 1 skipped, isolated 163 / 2, Node 8 passed, pip check clean.
+Both fresh scenes passed browser testing under outputs/webgl_c38gvg5u.
+All 231 original hashes matched. No dependency changes. The bedroom remains
+unusable for entrance traversal and the kitchen door sweep conflicts with
+Cabinet_01. Next label source views and evaluate the storage filter and wall
+association on recovered CPU inputs, preserving all original exports.
+
+For exact reproduction see GPU_VALIDATION_GUIDE.md and BENCHMARK_REPORT.md.
+Local batch files include results/ROOM, recovery/ROOM/inference, the retained
+comparison_d0649a47.json and Room_review.html. The linked Drive folder allowed
+unauthenticated reads. No permissions were changed. Keep all batch data private.
+Only review the captured outputs locally. Rebuilding a new worker is unnecessary
+for review. The original server execution predates both follow-up fixes.
+
+## 2026-12-23 — Studio ceiling obstruction found during fresh-room validation
+
+Initial screenshots in outputs/webgl_t3lba4qb reveal the generated ceiling
+covers both interiors in the default view. The canvas spread test missed
+this. Next use a view-only cutaway for overhead cameras, verify the ceiling
+returns inside, and retest both scenes. No GLB geometry or persisted edits
+should change. Automatic and box fits of the same fresh bedroom predictions
+both yielded zero openings. Do not invent a doorway or adopt the larger fit.
+
+## 2026-12-23 — Both real T4 runs recovered and verified
+
+Retrieved the completed Drive batch without another allocation. Both run
+journals matched their inference manifests, input hashes, model checkpoints,
+export receipts and batch benchmark. Verified 44 inference files and 160
+export-stage files including all six GLBs. Local review comparison_6d3deae3.json
+passed with zero critical errors. The new bedroom lost both saved doors and its
+window. The kitchen retained its opening counts but Cabinet_01 obstructs the
+door. Next test Studio on these exact results, flag opening losses and scale
+uncertainty, and ensure completed batches can be reviewed across Git revisions
+without an allocation. Keep all original and recovered results intact.
+
+## 2026-12-23 — Drive recovery started after interrupted local monitoring
+
+The Windows runner is no longer present. Its last local status is
+executing and released=false. Google's assignment list and usage both show
+zero active assignments, zero hourly usage and zero paid balance. The CLI
+history has no stop receipt for this session. The authorized Drive listing
+shows both room completion receipts, inference files, exports and a batch
+rooms.json. Recover and verify this batch without requesting another GPU.
+Preserve the original journal and write separate evidence of reconciliation.
+
+## 2026-12-23 — Attended Drive mount and worker upload confirmed
+
+The user launched batch 863d53d9252b46b2b3dd7be1331c8990 at Git
+a71f7139de148c5ff1be4035a330c2292e5d1f2f, worker SHA-256
+2069c5f971ca559599484b92938d095c6387bb68e60a553490df7f76cf483d37.
+Drive mounted, the project ID matched and upload completed at zero paid
+balance. The CLI listed room_01 selection and VGGT checkpoints in its
+versioned Drive directory. Monitor this session only, collect stage evidence,
+verify downloaded exports and confirm cleanup. No concurrent allocation.
+
 ## 2026-12-23 — Colab device confirmed, Drive gate still pending
 
 Code a258a40e1d91ebf700a11591cdfbe21b62c18788 is on the checkpoint

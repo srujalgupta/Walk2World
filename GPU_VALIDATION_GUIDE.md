@@ -1,5 +1,31 @@
 # Walk2World Colab validation
 
+## Completed T4 batch, local review only
+
+The 23 December attended run completed both rooms on Drive. Its local CLI
+journal stopped at executing. A server check later found no assignments.
+Always check the account before assuming an interrupted run still exists.
+When completed.json and exports are available, recover them before allocating.
+An existing complete result set now goes directly to local review on resume
+even after the checkout changes. A partial live resume still checks source
+and input digests before allowing an allocation.
+
+```powershell
+$Batch = "863d53d9252b46b2b3dd7be1331c8990"
+python -m tools.run_colab_tests --review $Batch --recovery-dir "outputs/colab/$Batch/recovery"
+python -m scripts.verify_studio --results "outputs/colab/$Batch/results" --headless --channel bundled
+```
+
+The optional recovery directory contains ROOM/completed.json and
+ROOM/inference with the original job, revision lock, checkpoints, manifest,
+keyframes and model products. Keep the CPU export separately at
+outputs/colab/BATCH/results/ROOM. Verification compares the original video
+and archived worker hashes, checks the benchmark receipt and stage journals,
+then hashes all required prediction files. Preview masks are optional.
+The normal CLI result archive contains the export and embedded inference
+journal. Use review without --recovery-dir when only the export is available.
+Do not publish private videos, auth URLs, folder IDs or local inventories.
+
 ## Windows setup verified 23 December 2026
 
 Existing WSL2 Ubuntu 24.04.4, x86-64, Python 3.12.3. The

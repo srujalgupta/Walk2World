@@ -1,5 +1,35 @@
 # Reconstruction evidence and remaining uncertainty
 
+## 23 December 2026 — Fresh T4 findings
+
+**The fresh bedroom fit is unsuitable as a replacement for the saved layout.**
+All 16 frames now have model coverage. Selected source indices 10, 289,
+430 and 590 differ from the older 0, 300, 440 and 601 at the same slots.
+This and the detector coverage change prevent attributing the regression
+to one model. Of 30 trace entries, six remained uncertain and 24 were
+rejected. In frames 000 and 001 the 3D storage test discarded door evidence.
+Frames 003–005 agreed on a cluster 0.827 m from Wall_02, beyond the 0.65 m
+limit. The 009–010 cluster was close to Wall_06 but too narrow. The final
+view lost doorway evidence to storage overlap and mirror filtering.
+The remaining uncertain window failed the dimensions check.
+
+The scale still derives from an assumed 2.05 m door height. This cue is
+computed before final opening rejection. Updated quality checks flag this
+combination explicitly. The unverified 3.295 × 5.561 m bounding box and
+9 props include an appliance crossing the floor perimeter and a refrigerator
+overlapping storage. Verify class assignments against the original capture.
+An isolated CPU replay of those predictions with room_shape=box produced
+21.141 m² and no openings, compared with 14.997 m² and no openings for auto.
+Box fitting increased intersections from four to six. Retain the automatic
+fit for diagnosis. Do not insert a guessed opening. Local replay evidence
+is under outputs/colab/863d53d9252b46b2b3dd7be1331c8990/fit_ekfz6q0f.
+
+Kitchen retained 5.045 × 5.400 m bounds and 17 props. There are seven box
+intersections and five support warnings. See [playability](PLAYABILITY_REPORT.md)
+for the remaining sweep conflict. Both rooms need physical reference lengths.
+
+## Earlier cached review
+
 23 December 2026. CPU replay of saved rooms and existing VGGT, DINO and SAM
 outputs. No fresh model inference or independent survey.
 
