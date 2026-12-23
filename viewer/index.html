@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Walk2World — 3D Room Studio</title>
+  <link rel="icon" href="data:,">
   <style>
     * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
     body { margin: 0; display: flex; height: 100vh; background: #0f172a; color: #e2e8f0; overflow: hidden; }
@@ -50,6 +51,11 @@
     }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .card { flex-shrink: 0; }
+    #plan { width:100%; height:175px; background:#162238; border-radius:6px; touch-action:none; }
+    #plan rect { cursor:grab; }
+    [hidden] { display:none !important; }
+    #viewport { min-width:0; }
     .dim-input {
       width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569;
       border-radius: 5px; padding: 6px 8px; font-size: 12px;
@@ -104,9 +110,17 @@
       <button class="secondary" id="loadRoom2Btn">Room 2 (Kitchen)</button>
       <label class="btn">
         Open Custom .GLB File
-        <input id="fileInput" type="file" accept=".glb,.gltf" />
+        <input id="fileInput" type="file" accept=".glb" />
       </label>
-      <div class="hint">Tip: Drag and drop any .glb file directly onto the 3D view.</div>
+      <div class="hint">Drop a self-contained GLB to preview it. Preset rooms support project editing.</div>
+      <div id="status" class="hint" role="status"></div>
+      <div id="projectTools" hidden>
+        <div class="btn-row">
+          <button id="undo">Undo</button><button id="redo">Redo</button>
+          <button id="download">Save project</button>
+          <label class="btn">Load project<input id="restore" type="file" accept=".json"></label>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -126,7 +140,28 @@
 
     <div class="card">
       <h2>Selected Object Controls</h2>
+      <div id="templates" class="btn-row" hidden>
+        <select class="dim-input" aria-label="Room template" id="template"></select>
+        <button id="add">Add from room</button>
+      </div>
       <div id="selectedLabel" class="hint">Click an object in the list or 3D scene</div>
+      <div id="inspector" hidden>
+        <div class="btn-row-3" id="fields"></div>
+        <label class="hint"><input type="checkbox" id="snap"> Snap X and Z to 10 cm</label>
+        <div class="btn-row">
+          <button id="apply">Apply</button><button id="wall">Snap to wall</button>
+          <button class="secondary" id="duplicate">Duplicate</button><button class="secondary" id="remove">Delete</button>
+          <button class="secondary" id="replace" style="grid-column:span 2">Replace with room template</button>
+        </div>
+        <div class="btn-row-3" style="margin-top:6px">
+          <button class="secondary" id="translate">Move</button><button class="secondary" id="rotate">Rotate</button><button class="secondary" id="scale">Scale</button>
+        </div>
+        <div class="btn-row-3" style="margin-top:6px">
+          <select class="dim-input" id="alignTarget" aria-label="Alignment target"></select>
+          <button class="secondary" id="alignX">Align X</button><button class="secondary" id="alignZ">Align Z</button>
+        </div>
+        <div id="evidence" class="hint"></div>
+      </div>
       <div class="btn-row">
         <button class="secondary" id="rotLeftBtn">Rotate -15°</button>
         <button class="secondary" id="rotRightBtn">Rotate +15°</button>
@@ -138,7 +173,15 @@
     </div>
 
     <div class="card">
-      <h2>Room Size (Meters)</h2>
+      <h2 id="planHeading">Floor plan</h2>
+      <svg id="plan" aria-label="Drag furniture on the plan"></svg>
+      <div class="hint">Drag furniture to move it. Select a known wall length or door height to calibrate the whole scene.</div>
+      <select class="dim-input" id="reference"></select>
+      <div class="btn-row"><input class="dim-input" id="meters" aria-label="Actual metres" type="number" step="0.01" min="0.01"><button id="calibrate">Calibrate (m)</button></div>
+      <div class="hint" id="calibration"></div>
+    </div>
+    <div class="card">
+      <h2>Stretch preview (unsaved)</h2>
       <div class="btn-row">
         <label class="dim-label">Width X (m)<input class="dim-input" id="roomWidthInput" type="number" step="0.1" min="1.0" /></label>
         <label class="dim-label">Length Z (m)<input class="dim-input" id="roomLengthInput" type="number" step="0.1" min="1.0" /></label>
@@ -186,6 +229,8 @@
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { TransformControls } from "three/addons/controls/TransformControls.js";
+    import { Project, prop, openings, transform, doorAngle, calibrate, measure, references, duplicate, remove, snapWall, area, replaceFromRoom } from "./project.mjs";
 
     const ROOM_PRESETS = {
       sample: {
@@ -219,7 +264,7 @@
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(viewport.clientWidth, viewport.clientHeight);
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -228,7 +273,10 @@
     viewport.appendChild(renderer.domElement);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const environment = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(environment, 0.04).texture;
+    environment.dispose();
+    pmremGenerator.dispose();
     scene.environmentIntensity = 0.68;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -240,7 +288,8 @@
     const dirLight = new THREE.DirectionalLight(0xfffcf5, 1.18);
     dirLight.position.set(5, 9, 6);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.mapSize.set(1024, 1024);
+    renderer.shadowMap.autoUpdate = false;
     dirLight.shadow.bias = -0.0004;
     dirLight.shadow.normalBias = 0.02;
     scene.add(dirLight);
@@ -473,7 +522,7 @@
         const chk = document.createElement("input");
         chk.type = "checkbox";
         chk.checked = node.visible;
-        chk.onclick = (e) => { e.stopPropagation(); node.visible = chk.checked; };
+        chk.onclick = (e) => { e.stopPropagation(); toggleVisibility(node); };
 
         const nameSpan = document.createElement("span");
         nameSpan.className = "node-name";
@@ -487,7 +536,7 @@
         left.appendChild(nameSpan);
         row.appendChild(left);
         row.appendChild(tagSpan);
-        row.onclick = () => selectNode(node);
+        row.onclick = () => { selectNode(node); if (project) renderPlan(project.scene); };
         listEl.appendChild(row);
       });
     }
@@ -496,6 +545,7 @@
       selectedNode = node;
       if (selectionBoxHelper) {
         scene.remove(selectionBoxHelper);
+        selectionBoxHelper.dispose();
         selectionBoxHelper = null;
       }
       if (node && node.visible && node.name !== "Floor") {
@@ -509,6 +559,7 @@
       document.getElementById("selectedLabel").textContent = node
         ? `Selected: ${node.name} (${friendlyTag(node.name, node)} • Y rot: ${Math.round(THREE.MathUtils.radToDeg(node.rotation.y))}°)`
         : "Click an object in the list or 3D scene";
+      updateInspector();
       refreshNodeList();
     }
 
@@ -588,23 +639,24 @@
       });
     }
 
-    function disposeMaterial(m) {
-      if (!m) return;
-      ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"].forEach((k) => {
-        if (m[k] && m[k].dispose) m[k].dispose();
-      });
-      if (m.dispose) m.dispose();
-    }
-
     function disposeNodeTree(root) {
       if (!root) return;
+      const resources = new Set(), bitmaps = new Set();
       root.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
+        if (obj.geometry) resources.add(obj.geometry);
         if (obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach(disposeMaterial);
+          for (const mat of mats) {
+            resources.add(mat);
+            for (const value of Object.values(mat)) if (value?.isTexture && value !== scene.environment) {
+              resources.add(value);
+              if (value.image?.close) bitmaps.add(value.image);
+            }
+          }
         }
       });
+      for (const resource of resources) resource.dispose();
+      for (const bitmap of bitmaps) bitmap.close();
     }
 
     function updateSummaryText(wM, lM) {
@@ -617,18 +669,18 @@
 
     function mountGLTF(gltf, preserveCamera = false) {
       const prevSelectedName = selectedNode ? selectedNode.name : null;
-      const prevScale = currentRoot ? currentRoot.scale.clone() : new THREE.Vector3(1, 1, 1);
 
       if (currentRoot) {
         scene.remove(currentRoot);
         disposeNodeTree(currentRoot);
       }
-      if (selectionBoxHelper) { scene.remove(selectionBoxHelper); selectionBoxHelper = null; }
+      gizmo.detach();
+      if (selectionBoxHelper) { scene.remove(selectionBoxHelper); selectionBoxHelper.dispose(); selectionBoxHelper = null; }
       edgeHelpers = [];
       wallOccluders = [];
       totalTriCount = 0;
       currentRoot = gltf.scene;
-      currentRoot.scale.copy(preserveCamera ? prevScale : new THREE.Vector3(1, 1, 1));
+      currentRoot.scale.setScalar(1);
       scene.add(currentRoot);
 
       currentRoot.traverse((obj) => {
@@ -685,37 +737,334 @@
       if (selectableNodes.length === 0) {
         currentRoot.traverse((obj) => { if (obj.isMesh) selectableNodes.push(obj); });
       }
+      originals = new Map(selectableNodes.map(node => [node.name, {node, rotation:node.quaternion.clone()}]));
       const dispW = preserveCamera ? parseFloat(document.getElementById("roomWidthInput").value) || baseRoomSize.x : baseRoomSize.x;
       const dispL = preserveCamera ? parseFloat(document.getElementById("roomLengthInput").value) || baseRoomSize.z : baseRoomSize.z;
       updateSummaryText(dispW, dispL);
 
-      if (!preserveCamera) {
-        setCameraView("34");
-      }
-      rebuildLabels();
-      const keptNode = prevSelectedName ? selectableNodes.find((n) => n.name === prevSelectedName) : null;
-      selectNode(keptNode || selectableNodes[0] || null);
+      if (!preserveCamera) stretch = [1,1];
+      renderProject(preserveCamera ? prevSelectedName : null);
+      if (!preserveCamera) setCameraView("34");
       syncModeUI();
     }
 
-    function loadUrl(url, preserveCamera = false) {
-      loader.load(url, (gltf) => mountGLTF(gltf, preserveCamera), undefined, (err) => {
-        alert("Could not load .glb (" + url + "). Run room_builder or phase2_pipeline first.");
-        console.error(err);
+    const $ = id => document.getElementById(id);
+    const status = message => { $("status").textContent = message; };
+    const key = room => "walk2world:v1:" + room;
+    let project = null, originals = new Map(), stretch = [1,1], sequence = 0;
+    let copies = [], tool = null;
+    const gizmo = new TransformControls(camera, renderer.domElement);
+    scene.add(gizmo.getHelper());
+    gizmo.setSize(.65);
+    const fields = ["X", "Z", "Base Y", "Width", "Height", "Depth", "Yaw"];
+    const inputs = fields.map((name,i) => {
+      const label = document.createElement("label");
+      label.className = "dim-label";
+      label.textContent = name + (i === 6 ? " (°)" : " (m)");
+      const input = document.createElement("input");
+      input.type = "number";
+      input.className = "dim-input";
+      input.step = i === 6 ? "1" : ".01";
+      label.append(input);
+      $("fields").append(label);
+      return input;
+    });
+
+    const selectedProp = () => project && prop(project.scene, selectedNode?.name);
+    const snapped = x => $("snap").checked ? Math.round(x*10)/10 : x;
+
+    function updateInspector() {
+      const p = selectedProp();
+      $("inspector").hidden = !p;
+      $("projectTools").hidden = !project;
+      $("templates").hidden = !project?.base.props.length;
+      $("plan").parentElement.hidden = !project;
+      $("undo").disabled = !project?.past.length;
+      $("redo").disabled = !project?.future.length;
+      for (const id of ["rotLeftBtn","rotRightBtn"]) $(id).disabled = !!project && !p;
+      gizmo.detach();
+      for (const id of ["translate","scale","rotate"]) $(id).classList.toggle("active-toggle", id === tool);
+      if (!p) return;
+      const targets = project.scene.props.filter(item => item.id !== p.id);
+      $("alignTarget").replaceChildren(...targets.map(item => new Option(item.id,item.id)));
+      $("alignX").disabled = $("alignZ").disabled = targets.length === 0;
+      const [x,,z] = p.center_xyz;
+      const values = [x,z,p.elevation_m ?? 0,...p.size_whd,p.yaw_deg ?? 0];
+      values.forEach((v,i) => { inputs[i].value = Number(v.toFixed(6)); });
+      $("selectedLabel").textContent = p.id + " · " + p.category;
+      $("evidence").textContent = "Detection score " + (p.confidence ?? "unknown") +
+        " · Geometry " + (p.geometry_source ?? "unknown") + " · Texture " +
+        (p.texture_source ?? "unknown") + (p.requires_review ? " · Review needed" : "");
+      if (tool && selectedNode.visible && stretch.every(x => x === 1)) {
+        gizmo.setMode(tool);
+        gizmo.showX = gizmo.showZ = tool !== "rotate";
+        gizmo.showY = true;
+        gizmo.attach(selectedNode);
+      }
+    }
+
+    function renderPlan(m) {
+      const svg = $("plan"), poly = m.floor.polygon_xz;
+      svg.replaceChildren();
+      const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+      const minX = Math.min(...xs), minZ = Math.min(...zs);
+      svg.setAttribute("viewBox",[minX-.3,minZ-.3,Math.max(...xs)-minX+.6,Math.max(...zs)-minZ+.6].join(" "));
+      const shape = (tag, attrs) => {
+        const el = document.createElementNS(svg.namespaceURI, tag);
+        for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+        svg.append(el);
+        return el;
+      };
+      shape("polygon",{points:poly.map(p=>p.join(",")).join(" "),fill:"#28374b",stroke:"#b5c4db","stroke-width":.045});
+      for (const w of m.walls) for (const o of w.openings ?? []) {
+        const at = d => w.start_xz.map((x,i) => x+(w.end_xz[i]-x)*d/measure(w));
+        const [x1,y1] = at(o.offset_m), [x2,y2] = at(o.offset_m+o.width_m);
+        shape("line",{x1,y1,x2,y2,stroke:o.type==="door"?"#fbbf24":"#38bdf8","stroke-width":.08});
+      }
+      for (const p of m.props) {
+        if (m.studio.hidden.includes(p.id)) continue;
+        const [x,,z] = p.center_xyz, [w,,d] = p.size_whd;
+        const rect = shape("rect",{x:-w/2,y:-d/2,width:w,height:d,
+          fill:selectedNode?.name === p.id ? "#818cf8":"#478d94",stroke:"#d1e3ef","stroke-width":.02});
+        const place = (a,b) => rect.setAttribute("transform","translate("+a+" "+b+") rotate("+(-(p.yaw_deg??0))+")");
+        rect.dataset.entity = p.id;
+        place(x,z);
+        rect.onpointerdown = e => {
+          const point = ev => new DOMPoint(ev.clientX,ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+          const start = point(e);
+          let a=x,b=z;
+          rect.setPointerCapture(e.pointerId);
+          rect.onpointermove = ev => {
+            const pt = point(ev);
+            a=snapped(x+pt.x-start.x); b=snapped(z+pt.y-start.y);
+            place(a,b);
+          };
+          rect.onpointercancel = () => renderPlan(m);
+          rect.onpointerup = () => {
+            if (m !== project?.scene) return;
+            if (x === a && z === b) { renderProject(p.id); return; }
+            edit(next => transform(next,p.id,{x:a,z:b,elevation:p.elevation_m??0,
+              yaw:p.yaw_deg??0,size:p.size_whd}),p.id);
+          };
+        };
+      }
+      $("planHeading").textContent = "Floor plan · " + area(poly).toFixed(2) + " m²";
+      const ref = $("reference"), old = ref.value;
+      ref.replaceChildren(...references(m).map(x => new Option(x.id + (x.type==="door"?" height":" length") +
+        " · " + measure(x).toFixed(3) + " m", x.id)));
+      if (references(m).some(x => x.id === old)) ref.value = old;
+      ref.onchange = () => { $("meters").value = measure(references(m).find(x => x.id === ref.value)).toFixed(4); };
+      if (ref.value) ref.onchange();
+      const measured = m.studio.measurement;
+      $("calibration").textContent = (measured ? measured.id + " · " + measured.meters + " m" :
+        m.calibration_source ?? "Estimated") + " · Uncertainty unknown";
+    }
+
+    function renderProject(select = selectedNode?.name) {
+      const k = project?.factor ?? 1, m = project?.scene;
+      currentRoot.scale.set(k*stretch[0],k,k*stretch[1]);
+      for (const node of copies) currentRoot.remove(node);
+      copies = [];
+      selectableNodes = [];
+      for (const [id,{node,rotation}] of originals) {
+        if (m && prop(project.base,id)) { node.visible=false; continue; }
+        if (m) {
+          node.visible = !m.studio.hidden.includes(id);
+          node.quaternion.copy(rotation);
+          node.rotateY(THREE.MathUtils.degToRad(doorAngle(m,id)));
+        }
+        selectableNodes.push(node);
+      }
+      for (const p of m?.props ?? []) {
+        const source = p.studio_template ?? p.id;
+        const {node:original} = originals.get(source);
+        const node = p.studio_template ? original.clone() : original;
+        if (node !== original) {
+          node.name = p.id;
+          node.traverse(child => { if (child.userData.__isEdgeHelper) child.raycast = () => {}; });
+          copies.push(node);
+          currentRoot.add(node);
+        }
+        node.visible = !m.studio.hidden.includes(p.id);
+        const [x,,z] = p.center_xyz;
+        node.position.set(x/k, ((m.floor.y??0)+(p.elevation_m??0))/k, z/k);
+        node.rotation.set(0,THREE.MathUtils.degToRad(p.yaw_deg??0),0);
+        const base = prop(project.base,source);
+        node.scale.fromArray(p.size_whd.map((v,i) => v/(k*base.size_whd[i])));
+        selectableNodes.push(node);
+      }
+      edgeHelpers = [];
+      totalTriCount = 0;
+      for (const n of selectableNodes) n.traverse(child => {
+        if (child.userData.__isEdgeHelper) { child.visible=showEdges; edgeHelpers.push(child); }
+        if (child.isMesh) totalTriCount += Math.floor((child.geometry.index ?? child.geometry.attributes.position).count/3);
+      });
+      const w = baseRoomSize.x*k*stretch[0], l = baseRoomSize.z*k*stretch[1];
+      $("roomWidthInput").value = w.toFixed(3);
+      $("roomLengthInput").value = l.toFixed(3);
+      updateSummaryText(w,l);
+      renderer.shadowMap.needsUpdate = true;
+      currentRoot.updateMatrixWorld(true);
+      rebuildLabels();
+      selectNode(selectableNodes.find(n => n.name === select) ?? selectableNodes[0] ?? null);
+      if (m) renderPlan(m);
+    }
+
+    function save(select) {
+      renderProject(select);
+      try {
+        localStorage.setItem(key(activeRoomKey), JSON.stringify(project.scene));
+        status("Saved in this browser. Download a copy for export.");
+      } catch { status("Browser storage unavailable. Save a project file to keep edits."); }
+    }
+    function edit(action, select) {
+      if (!project) return;
+      try {
+        const id = project.edit(action);
+        save(typeof id === "string" ? id : select);
+      } catch (e) { renderProject(); status(e.message); }
+    }
+
+    function toggleVisibility(node) {
+      if (!node) return;
+      if (!project) { node.visible = !node.visible; renderer.shadowMap.needsUpdate=true; selectNode(node); return; }
+      edit(m => {
+        const hidden = m.studio.hidden;
+        if (node.visible) hidden.push(node.name);
+        else m.studio.hidden = hidden.filter(x=>x!==node.name);
+      },node.name);
+    }
+    function applyInputs(wall) {
+      const id = selectedNode.name;
+      const [x,z,elevation,w,h,d,yaw] = inputs.map(el => el.valueAsNumber);
+      edit(m => {
+        transform(m,id,{x:snapped(x),z:snapped(z),size:[w,h,d],elevation,yaw});
+        if (wall) {
+          const p = prop(m,id), [a,b] = snapWall(m,p);
+          p.center_xyz[0]=a; p.center_xyz[2]=b;
+        }
       });
     }
+    $("apply").onclick = () => applyInputs(false);
+    $("wall").onclick = () => applyInputs(true);
+    $("duplicate").onclick = () => edit(m => duplicate(m,selectedNode.name));
+    $("replace").onclick = () => edit(m => replaceFromRoom(m,selectedNode.name,project.base,$("template").value));
+    $("add").onclick = () => edit(m => duplicate(m,$("template").value,project.base));
+    for (const [button,i] of [["alignX",0],["alignZ",2]]) $(button).onclick = () => edit(m => {
+      prop(m,selectedNode.name).center_xyz[i] = prop(m,$("alignTarget").value).center_xyz[i];
+    });
+    $("remove").onclick = () => edit(m => remove(m,selectedNode.name));
+    $("calibrate").onclick = () => edit(m => calibrate(m,$("reference").value,$("meters").valueAsNumber));
+    $("undo").onclick = () => { project.undo(); save(); };
+    $("redo").onclick = () => { project.redo(); save(); };
+    $("download").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(project.scene,null,2)], {type:"application/json"}));
+      a.download = project.scene.room_id + ".studio.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href),1000);
+    };
+    $("restore").onchange = async e => {
+      const file = e.target.files[0], target = project;
+      e.target.value = "";
+      if (!file) return;
+      try {
+        if (file.size > 2000000) throw Error("Project exceeds 2 MB.");
+        const data = JSON.parse(await file.text());
+        if (project !== target) return;
+        target.restore(data);
+        save();
+      } catch (err) { status(err.message); }
+    };
+    for (const id of ["translate","rotate","scale"]) $(id).onclick = () => {
+      if (stretch.some(v => v !== 1)) { status("Reset the stretch preview before using handles."); return; }
+      tool = tool === id ? null : id;
+      updateInspector();
+    };
+    gizmo.addEventListener("dragging-changed", e => { controls.enabled = !e.value; });
+    gizmo.addEventListener("objectChange", () => { renderer.shadowMap.needsUpdate=true; });
+    gizmo.addEventListener("mouseUp", () => {
+      const node = gizmo.object, p = selectedProp();
+      if (!p || node !== selectedNode) return;
+      const k = project.factor, base = prop(project.base,p.studio_template ?? p.id);
+      const yaw = THREE.MathUtils.radToDeg(new THREE.Euler().setFromQuaternion(node.quaternion,"YXZ").y);
+      edit(m => transform(m,p.id,{x:snapped(node.position.x*k),z:snapped(node.position.z*k),
+        elevation:node.position.y*k-(m.floor.y??0), yaw,
+        size:node.scale.toArray().map((v,i)=>v*k*base.size_whd[i])}));
+    });
 
-    function loadRoomPreset(roomKey, modeKey = activeMode, preserveCamera = false) {
-      activeRoomKey = roomKey;
-      activeMode = modeKey;
-      if (!userSetEdges) {
-        showEdges = (modeKey === "greybox");
-      }
-      document.getElementById("diagramOverlay").classList.remove("open");
-      syncModeUI();
-      const preset = ROOM_PRESETS[roomKey] || ROOM_PRESETS.sample;
-      document.getElementById("viewDiagramBtn").disabled = !preset.diagram;
-      loadUrl(preset[modeKey] || preset.greybox, preserveCamera);
+    async function loadRoomPreset(roomKey, modeKey = activeMode, preserveCamera = false) {
+      const request = ++sequence;
+      const preset = ROOM_PRESETS[roomKey];
+      status("Loading " + preset.label + "…");
+      try {
+        const url = roomKey==="sample" ? "../schemas/sample_manifest.json" : "../outputs/"+roomKey+"/scene_manifest.json";
+        let next = roomKey === activeRoomKey ? project : null;
+        if (!next) {
+          const response = await fetch(url,{cache:"no-store"});
+          if (!response.ok) throw Error("Missing room manifest.");
+          next = new Project(await response.json());
+        }
+        if (request !== sequence) return;
+        const gltf = await loader.loadAsync(preset[modeKey]);
+        if (request !== sequence) { disposeNodeTree(gltf.scene); return; }
+        if (next.base.props.some(p => !gltf.scene.children.some(c => c.name === p.id))) {
+          disposeNodeTree(gltf.scene);
+          throw Error("GLB and room manifest disagree. Rebuild the room.");
+        }
+        let message = "Project ready. Changes save locally.";
+        if (next !== project) {
+          try {
+            const stored = localStorage.getItem(key(roomKey));
+            if (stored) { next.restore(JSON.parse(stored)); message = "Restored browser project."; }
+          } catch { message = "Saved edits unavailable or incompatible. Showing original room."; }
+        }
+        project = next;
+        $("template").replaceChildren(...next.base.props.map(p => new Option(p.id,p.id)));
+        activeRoomKey = roomKey;
+        activeMode = modeKey;
+        if (!userSetEdges) showEdges = modeKey === "greybox";
+        $("diagramOverlay").classList.remove("open");
+        $("viewDiagramBtn").disabled = !preset.diagram;
+        mountGLTF(gltf,preserveCamera);
+        status(message);
+      } catch (err) { if (request === sequence) status(err.message); }
+    }
+
+    async function loadCustom(source) {
+      const request = ++sequence;
+      try {
+        const max = 128*1024*1024;
+        let file = source;
+        if (typeof source === "string") {
+          const url = new URL(source, location.href);
+          if (url.origin !== location.origin || !url.pathname.endsWith(".glb")) throw Error("Use a local .glb URL.");
+          const res = await fetch(url,{redirect:"error"});
+          if (!res.ok || Number(res.headers.get("content-length")) > max) throw Error("GLB missing or too large.");
+          file = await res.blob();
+        }
+        if (file.size > max || file.size < 20) throw Error("Use a GLB up to 128 MB.");
+        const buffer = await file.arrayBuffer(), view = new DataView(buffer);
+        if (view.getUint32(0,true)!==0x46546c67 || view.getUint32(4,true)!==2 ||
+            view.getUint32(8,true)!==buffer.byteLength) throw Error("Invalid GLB 2.0 header.");
+        const manager = new THREE.LoadingManager();
+        manager.setURLModifier(url => {
+          if (!url.startsWith("blob:")) throw Error("External GLB resources are disabled.");
+          return url;
+        });
+        const gltf = await new GLTFLoader(manager).parseAsync(buffer,"");
+        if (request !== sequence) { disposeNodeTree(gltf.scene); return; }
+        if (!gltf.scene.getObjectByProperty("isMesh",true)) {
+          disposeNodeTree(gltf.scene);
+          throw Error("No mesh in GLB.");
+        }
+        project=null;
+        activeRoomKey="custom";
+        $("viewDiagramBtn").disabled=true;
+        $("diagramOverlay").classList.remove("open");
+        mountGLTF(gltf);
+        status("Custom GLB preview. Changes are temporary.");
+      } catch (err) { if (request === sequence) status(err.message); }
     }
 
     document.getElementById("modeRealisticBtn").onclick = () => {
@@ -748,23 +1097,14 @@
       syncModeUI();
     };
 
-    document.getElementById("fileInput").onchange = (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      activeRoomKey = "custom";
-      syncModeUI();
-      loadUrl(URL.createObjectURL(file), false);
+    $("fileInput").onchange = e => {
+      if (e.target.files[0]) loadCustom(e.target.files[0]);
+      e.target.value = "";
     };
-
-    viewport.ondragover = (e) => e.preventDefault();
-    viewport.ondrop = (e) => {
+    viewport.ondragover = e => e.preventDefault();
+    viewport.ondrop = e => {
       e.preventDefault();
-      const file = e.dataTransfer.files[0];
-      if (file) {
-        activeRoomKey = "custom";
-        syncModeUI();
-        loadUrl(URL.createObjectURL(file), false);
-      }
+      if (e.dataTransfer.files[0]) loadCustom(e.dataTransfer.files[0]);
     };
 
     document.getElementById("viewDiagramBtn").onclick = () => {
@@ -777,72 +1117,65 @@
       document.getElementById("diagramOverlay").classList.remove("open");
     };
 
-    document.getElementById("rotLeftBtn").onclick = () => {
+    function rotate(degrees) {
       if (!selectedNode) return;
-      selectedNode.rotation.y -= THREE.MathUtils.degToRad(15);
-      selectNode(selectedNode);
-    };
-    document.getElementById("rotRightBtn").onclick = () => {
-      if (!selectedNode) return;
-      selectedNode.rotation.y += THREE.MathUtils.degToRad(15);
-      selectNode(selectedNode);
-    };
-    document.getElementById("toggleVisBtn").onclick = () => {
-      if (!selectedNode) return;
-      selectedNode.visible = !selectedNode.visible;
-      refreshNodeList();
-    };
-    document.getElementById("toggleDoorBtn").onclick = () => {
-      const door = (selectedNode && selectedNode.name.toLowerCase().includes("door"))
-        ? selectedNode
-        : selectableNodes.find((n) => n.name.toLowerCase().includes("door"));
+      if (!project) {
+        selectedNode.rotateY(THREE.MathUtils.degToRad(degrees));
+        renderer.shadowMap.needsUpdate = true;
+        selectNode(selectedNode);
+      } else if (selectedProp()) {
+        edit(m => {
+          const p = prop(m,selectedNode.name);
+          p.yaw_deg = (p.yaw_deg ?? 0) + degrees;
+        });
+      }
+    }
+    $("rotLeftBtn").onclick = () => rotate(-15);
+    $("rotRightBtn").onclick = () => rotate(15);
+    $("toggleVisBtn").onclick = () => toggleVisibility(selectedNode);
+    $("toggleDoorBtn").onclick = () => {
+      const doors = selectableNodes.filter(n => n.name.toLowerCase().startsWith("door"));
+      const door = doors.includes(selectedNode) ? selectedNode : doors[0];
       if (!door) return;
-      door.userData.isOpen = !door.userData.isOpen;
-      door.rotation.y += THREE.MathUtils.degToRad(door.userData.isOpen ? 85 : -85);
-      selectNode(door);
-    };
-
-    document.getElementById("applyDimBtn").onclick = () => {
-      if (!currentRoot) return;
-      const w = parseFloat(document.getElementById("roomWidthInput").value);
-      const l = parseFloat(document.getElementById("roomLengthInput").value);
-      if (!Number.isFinite(w) || !Number.isFinite(l) || w < 1.0 || l < 1.0) return;
-      currentRoot.scale.set(w / baseRoomSize.x, 1, l / baseRoomSize.z);
-      updateSummaryText(w, l);
-      const box = new THREE.Box3().setFromObject(currentRoot);
-      if (!box.isEmpty()) {
-        const center = box.getCenter(new THREE.Vector3());
-        controls.target.set(center.x, center.y * 0.8, center.z);
-        controls.update();
+      if (!project) {
+        door.userData.isOpen = !door.userData.isOpen;
+        door.rotateY(THREE.MathUtils.degToRad(door.userData.isOpen ? 85 : -85));
+        renderer.shadowMap.needsUpdate = true;
+        selectNode(door);
+        return;
       }
-      updateLabels();
+      edit(m => {
+        const o = openings(m).find(o => o.id === door.name);
+        o.initial_state = o.initial_state === "open" ? "closed" : "open";
+      },door.name);
     };
-    document.getElementById("resetDimBtn").onclick = () => {
+    $("applyDimBtn").onclick = () => {
       if (!currentRoot) return;
-      currentRoot.scale.set(1, 1, 1);
-      document.getElementById("roomWidthInput").value = baseRoomSize.x.toFixed(2);
-      document.getElementById("roomLengthInput").value = baseRoomSize.z.toFixed(2);
-      updateSummaryText(baseRoomSize.x, baseRoomSize.z);
-      const box = new THREE.Box3().setFromObject(currentRoot);
-      if (!box.isEmpty()) {
-        const center = box.getCenter(new THREE.Vector3());
-        controls.target.set(center.x, center.y * 0.8, center.z);
-        controls.update();
-      }
-      updateLabels();
+      const w = $("roomWidthInput").valueAsNumber, l = $("roomLengthInput").valueAsNumber;
+      if (![w,l].every(v => Number.isFinite(v) && v>=1 && v<=100)) return;
+      const k = project?.factor ?? 1;
+      stretch = [w/(baseRoomSize.x*k), l/(baseRoomSize.z*k)];
+      renderProject();
+    };
+    $("resetDimBtn").onclick = () => {
+      if (!currentRoot) return;
+      stretch = [1,1];
+      renderProject();
     };
 
     renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (gizmo.dragging || e.button !== 0) return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       if (!currentRoot) return;
-      const hits = raycaster.intersectObjects(selectableNodes, true);
+      const hits = raycaster.intersectObjects(selectableNodes.filter(n => n.visible),true);
       if (hits.length > 0) {
         let obj = hits[0].object;
-        while (obj.parent && obj.parent !== currentRoot) obj = obj.parent;
+        while (obj.parent && !selectableNodes.includes(obj)) obj = obj.parent;
         selectNode(obj);
+        if (project) renderPlan(project.scene);
       }
     });
 
@@ -864,11 +1197,9 @@
     const params = new URLSearchParams(window.location.search);
     const initialGlb = params.get("glb");
     if (initialGlb) {
-      activeRoomKey = "custom";
-      syncModeUI();
-      loadUrl(initialGlb, false);
+      loadCustom(initialGlb);
     } else {
-      const initRoom = ROOM_PRESETS[params.get("room")] ? params.get("room") : "phase0";
+      const initRoom = Object.hasOwn(ROOM_PRESETS,params.get("room")) ? params.get("room") : "phase0";
       const initMode = ["realistic", "stylized", "greybox"].includes(params.get("mode")) ? params.get("mode") : "realistic";
       loadRoomPreset(initRoom, initMode, false);
     }
