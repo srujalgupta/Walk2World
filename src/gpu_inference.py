@@ -21,7 +21,7 @@ MODELS = {"vggt":"facebook/VGGT-1B-Commercial","dino":"IDEA-Research/grounding-d
           "sam":"facebook/sam2.1-hiera-small"}
 
 
-def geometry(output, frames, weights, revision, allow_downloads=False, preprocess_mode="pad"):
+def geometry(output, frames, weights, revision, allow_downloads=False, preprocess_mode="pad", *, local_model=None):
     import torch
     from huggingface_hub import snapshot_download
     from vggt.models.vggt import VGGT
@@ -33,7 +33,7 @@ def geometry(output, frames, weights, revision, allow_downloads=False, preproces
     torch.backends.cuda.enable_math_sdp(True)
     torch.backends.cuda.enable_mem_efficient_sdp(True)
     cache = Path(weights)/"vggt_snapshots"
-    local = Path(snapshot_download(repo_id=MODELS["vggt"], revision=revision,
+    local = Path(local_model or snapshot_download(repo_id=MODELS["vggt"], revision=revision,
                                    cache_dir=str(cache), local_files_only=not allow_downloads))
     device = "cuda"
     vggt_model = VGGT.from_pretrained(str(local)).to(device).eval()

@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 
 from src import gpu_inference as gpu
+from src import model_cache
 from src.artifact_io import atomic_json, file_digest, project_path
 from src.inference_cache import run_stage
 from src.pipeline_runner import run_project
@@ -48,6 +49,8 @@ def revisions(config, drive):
                 raise ValueError(f"Select a revision lock for multiple {k} snapshots")
             if choices:
                 lock[k] = choices[0]
+            elif (drive/"weights"/model_cache.FOLDERS[k]).is_dir():
+                lock[k] = model_cache.REVISIONS[k]
             elif config["allow_downloads"]:
                 lock[k] = api.model_info(name).sha
             else:
@@ -125,12 +128,16 @@ def run_room(config,drive,video,lock):
 
     # Fail before expensive inference if later models are missing.
     dirs = {}
-    for k in ("dino","sam"):
+    for k in ("dino","sam","vggt"):
         checkpoint = source/(k+"_checkpoint.json")
         if not checkpoint.exists() or read(checkpoint).get("status")!="complete":
-            dirs[k] = prepare_model(k,weights,batch,lock,allowed)
+            print("Checking cached",k,flush=True)
+            dirs[k] = model_cache.cached_files(weights,k,gpu.MODELS[k],lock[k],
+                                               Path("/content")/("w2w_verified_"+batch+"_"+k))
+            if not dirs[k] and k!="vggt":
+                dirs[k] = prepare_model(k,weights,batch,lock,allowed)
     stages["vggt"] = run_stage(source,"vggt",inputs,lambda dest:
-        gpu.geometry(dest,frames,weights,lock["vggt"],allowed,config["preprocess"]),torch.cuda)
+        gpu.geometry(dest,frames,weights,lock["vggt"],allowed,config["preprocess"],local_model=dirs["vggt"]),torch.cuda)
     stages["dino"] = run_stage(source,"dino",inputs,lambda dest:
         gpu.detect(dest,frames,lock["dino"],local_model=dirs["dino"]),torch.cuda)
     stages["sam"] = run_stage(source,"sam",{**inputs,"boxes":stages["dino"]["artifacts"]},lambda dest:

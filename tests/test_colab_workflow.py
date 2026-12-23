@@ -30,6 +30,43 @@ def test_execute_requires_opt_in():
     assert err.value.code==2
 
 
+@pytest.mark.parametrize("key",["vggt","dino","sam"])
+def test_legacy_model_cache(tmp_path,monkeypatch,key):
+    import hashlib
+    from src import model_cache
+    repo=worker.gpu.MODELS[key]
+    rev=model_cache.REVISIONS[key]
+    root=tmp_path/model_cache.FOLDERS[key]
+    data=b"test"*512
+    sha=hashlib.sha256(data).hexdigest()
+    text=hashlib.sha1(b"blob 2\0{}",usedforsecurity=False).hexdigest()
+    monkeypatch.setitem(model_cache.FILES,key,{"model.safetensors":sha,"config.json":text})
+    out=tmp_path/"local"
+    def stage():
+        return model_cache.cached_files(tmp_path,key,repo,rev,out)
+    assert stage() is None
+    root.mkdir()
+    with pytest.raises(FileNotFoundError):
+        stage()
+    if key=="vggt":
+        (root/"model.safetensors").write_bytes(data)
+        (root/"config.json").write_bytes(b"{}")
+    else:
+        blobs=root/("models--"+repo.replace("/","--"))/"blobs"
+        blobs.mkdir(parents=True)
+        (blobs/text).write_bytes(b"{}")
+        (blobs/sha).write_bytes(data if key=="dino" else b"link")
+        if key=="sam":
+            shared=root/"blobs"/"aa"
+            shared.mkdir(parents=True)
+            (shared/"blob").write_bytes(data)
+    assert stage()==str(out)
+    assert (out/"model.safetensors").read_bytes()==data
+    (out/"config.json").write_bytes(b"changed")
+    with pytest.raises(ValueError,match="pinned"):
+        stage()
+
+
 @pytest.mark.parametrize("message", ["HTTP 429", "Quota exceeded", "RESOURCE_EXHAUSTED"])
 def test_transfer_quota_failure_never_retried(monkeypatch,message):
     calls = []
@@ -44,6 +81,21 @@ def test_transfer_quota_failure_never_retried(monkeypatch,message):
     assert len(calls)==1
 
 
+@pytest.mark.parametrize("usage,expected", [
+    ([0,1.32,1],1), ([0,0,0],0), ([.001,0,0],0), ([1,1.32,1],1),
+    ([0,1.32,0],0), ([0,0,2],1), ([0,-1,1],1), ([0,0,0],1)])
+def test_exact_colab_balance(monkeypatch,usage,expected):
+    client=cli.Colab.__new__(cli.Colab)
+    client.prefix=["colab","--auth","adc"]
+    client.wsl=[]
+    monkeypatch.setattr(cli.subprocess,"run",lambda *a,**k:SimpleNamespace(returncode=0,stdout=str(usage)))
+    if usage in ([0,1.32,1],[0,0,0]) and usage[2]==expected:
+        assert client.verify_balance(expected)["balance"]==0
+    else:
+        with pytest.raises(ValueError):
+            client.verify_balance(expected)
+
+
 class FakeSession:
     def __init__(self,store,fail=None):
         self.store = store
@@ -54,7 +106,15 @@ class FakeSession:
         if self.fail=="check":
             raise ValueError("no credentials")
 
+    def verify_balance(self,assignments):
+        assert assignments==1
+        if self.fail=="balance":
+            raise ValueError("unexpected paid balance")
+        return {"balance":0,"rate_per_hour":1.32,"active_assignments":1}
+
     def call(self,cmd,*args,**kwargs):
+        if cmd=="exec" and "mount_" in args[-1]:
+            return "" if self.fail=="probe" else "W2W_DRIVE_READY\n"
         self.calls.append(cmd)
         assert args[:2]==("-s",self.session)
         if cmd=="upload":
@@ -69,7 +129,7 @@ class FakeSession:
             shutil.copyfile(self.store/args[2].removeprefix("content/"),cli.ROOT/args[3])
 
 
-@pytest.mark.parametrize("failure",["check","new","drivemount","upload","exec","download","stop"])
+@pytest.mark.parametrize("failure",["check","new","balance","drivemount","probe","upload","exec","download","stop"])
 def test_cleanup_and_bounded_retries(tmp_path,monkeypatch,failure):
     monkeypatch.setattr(cli,"ROOT",tmp_path)
     monkeypatch.setattr(cli.time,"sleep",lambda _:None)
@@ -77,11 +137,15 @@ def test_cleanup_and_bounded_retries(tmp_path,monkeypatch,failure):
         monkeypatch.setattr(cli,"retrieve",lambda *args:None)
     client = FakeSession(tmp_path,failure)
     with pytest.raises((ValueError,RuntimeError)):
-        cli.execute(client,tmp_path,{"batch":BATCH,"source":"cli"},1,90)
+        cli.execute(client,tmp_path,{"batch":BATCH,"source":"cli","drive_root":cli.DEFAULT_DRIVE},1,90)
     if failure=="check":
         assert not client.calls
         return
     assert client.calls[-1]=="stop" and client.calls.count("stop")==1
+    if failure=="balance":
+        assert client.calls==["new","stop"]
+    if failure=="probe":
+        assert client.calls==["new","drivemount","stop"]
     assert client.calls.count("new")==1 and client.calls.count("exec")<=1
     if failure in ("upload","download"):
         assert client.calls.count(failure)==2
@@ -150,7 +214,7 @@ def test_offline_job_through_export_download_and_review(tmp_path,monkeypatch):
     video = tmp_path/"drive/test_videos/example.mp4"
     video.parent.mkdir(parents=True)
     video.write_bytes(b"synthetic")
-    config = dict(batch=BATCH,videos={video.name:file_digest(video)},allow_downloads=False,
+    config = dict(batch=BATCH,videos={video.name:file_digest(video)},allow_downloads=False,drive_root=cli.DEFAULT_DRIVE,
                   source="cli",revision="a"*64,base_commit="a"*40,drive_id_verified=False,
                   preset=None,preprocess="pad",triposr=False,lock=None)
     lock = {k:"b"*40 for k in [*worker.gpu.MODELS,"vggt_code"]}

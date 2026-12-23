@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -130,10 +131,35 @@ class Colab:
             self.prefix.append("GOOGLE_APPLICATION_CREDENTIALS="+config+"/application_default_credentials.json")
         self.prefix.extend([command,"--auth",auth])
 
+    def verify_balance(self, assignments):
+        # CLI 0.8.1 formats the balance to two decimals. Query its own client
+        # in the same environment, so a small positive balance cannot round to zero.
+        probe = """import json,sys
+from colab_cli.common import state,AuthProvider
+state.auth_provider=AuthProvider(sys.argv[1])
+u=state.client.get_consumption_user_info()
+print(json.dumps([u.paid_compute_units_balance,u.consumption_rate_hourly,u.assignments_count]))
+"""
+        python = str(Path(self.prefix[-3]).with_name("python")) if not self.wsl else self.prefix[-3].rsplit("/",1)[0]+"/python"
+        result = subprocess.run([*self.prefix[:-3],python,"-c",probe,self.prefix[-1]],cwd=ROOT,
+                                capture_output=True,stdin=subprocess.DEVNULL,text=True,timeout=90)
+        if result.returncode:
+            raise RuntimeError("Cannot verify precise Colab balance with the installed CLI environment")
+        balance,rate,count = json.loads(result.stdout.strip().splitlines()[-1])
+        if (balance!=0 or count!=assignments or not math.isfinite(rate) or rate<0
+                or (assignments==0 and rate!=0)):
+            raise ValueError("Paid balance, unexpected assignments or invalid usage. Stopping.")
+        return {"balance":balance,"rate_per_hour":rate,"active_assignments":count}
+
     def call(self,*args,timeout=120,interactive=False,capture=False):
         # Relative paths work on the Windows mount and native Linux. Never log OAuth URLs.
         capture = capture or args[0] in {"upload", "download"}
-        proc = subprocess.run([*self.prefix,*map(str,args)],cwd=ROOT,text=True,encoding="utf-8",errors="replace",
+        prefix = self.prefix
+        if args[0]=="drivemount" and self.wsl:
+            # Detach from WSL's separate /dev/tty. The CLI then reads the
+            # user's approval from the same stdin as the Windows terminal.
+            prefix = [*self.wsl,"setsid","--wait",*self.prefix[len(self.wsl):]]
+        proc = subprocess.run([*prefix,*map(str,args)],cwd=ROOT,text=True,encoding="utf-8",errors="replace",
             timeout=timeout,stdin=None if interactive else subprocess.DEVNULL,
             stdout=subprocess.PIPE if capture else None,stderr=subprocess.PIPE if capture else None)
         if proc.returncode:
@@ -153,6 +179,7 @@ class Colab:
             raise RuntimeError("Colab account unavailable. Run python -m tools.run_colab_tests --login "
                                "in VS Code, then --check. No allocation.") from exc
         require_idle_free(usage)
+        self.verify_balance(0)
         print("CLI available. Zero reported balance, rate and active assignments. T4 capacity unknown until allocation.")
 
 
@@ -226,7 +253,31 @@ def execute(client,folder,config,retries,timeout):
         client.call("new","-s",session,"--gpu","T4",timeout=240)
         state["status"]="allocated"
         atomic_json(log,state)
+        state["allocation_usage"]=client.verify_balance(1)
+        atomic_json(log,state)
+        print("Allocated session usage",state["allocation_usage"],flush=True)
         client.call("drivemount","-s",session,timeout=420,interactive=True)
+        # CLI 0.8.1 can exit zero after a Python exception in drive.mount().
+        probe = folder/("mount_"+session+".py")
+        probe.write_text("from pathlib import Path\n"
+                         "mount=Path('/content/drive/MyDrive')\n"
+                         "if not mount.is_dir(): raise RuntimeError('Drive mount failed')\n"
+                         f"root=Path({config['drive_root']!r}).resolve()\n"
+                         "if not root.is_relative_to('/content/drive') or not (root/'test_videos').is_dir(): "
+                         "raise RuntimeError('Check the Walk2World folder path')\n"
+                         "if not (root/'weights').is_dir(): raise RuntimeError('Drive weights missing')\n"
+                         "print('W2W_DRIVE_READY')\n",encoding="utf-8")
+        state["status"]="checking_drive"
+        atomic_json(log,state)
+        try:
+            output = client.call("exec","-s",session,"--timeout","60","-f",
+                                 probe.relative_to(ROOT).as_posix(),capture=True)
+        except RuntimeError as exc:
+            raise RuntimeError("Drive mount or project folder check failed before upload") from exc
+        if "W2W_DRIVE_READY" not in output.splitlines():
+            raise RuntimeError("Missing Drive mount evidence before upload")
+        state["before_upload"]=client.verify_balance(1)
+        atomic_json(log,state)
         if config["source"]=="cli":
             retry(lambda:client.call("upload","-s",session,(folder/"worker.zip").relative_to(ROOT).as_posix(),
                                      "content/worker_"+config["batch"]+".zip"),retries)
