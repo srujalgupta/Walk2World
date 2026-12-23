@@ -14,7 +14,7 @@ from threading import Thread
 import time
 
 
-def exercise(page, folder, url, room, evidence):
+def exercise(page, folder, url, room, evidence, source):
     from playwright.sync_api import expect
     page.goto(url + "?room=" + room + "&mode=greybox")
     def el(key):
@@ -22,15 +22,19 @@ def exercise(page, folder, url, room, evidence):
     ready = re.compile("Project ready|Restored browser|Saved in this browser")
     expect(el("status")).to_have_text(ready, timeout=60000)
     assert page.locator("canvas").first.evaluate("c => !!c.getContext('webgl2')")
-    source = Path("schemas") if room=="sample" else Path("outputs")/room
     base = json.loads((source/("sample_manifest.json" if room=="sample" else "scene_manifest.json")).read_text(encoding="utf-8"))
     key = base["props"][0]["id"]
     select = page.locator(".node-name").filter(has_text=re.compile("^"+re.escape(key)+"$"))
     select.click()
-    el("toggleDoorBtn").click()
-    expect(el("selectedLabel")).to_contain_text("Door")
-    el("undo").click()
-    select.click()
+    doors = [o["id"] for w in base["walls"] for o in w.get("openings",[]) if o["type"]=="door"]
+    if doors:
+        el("toggleDoorBtn").click()
+        expect(el("selectedLabel")).to_contain_text(doors[0])
+        el("undo").click()
+        select.click()
+    else:
+        evidence.setdefault("no_door_to_test",[]).append(base["room_id"])
+        expect(el("toggleDoorBtn")).to_be_disabled()
     fields = el("fields").locator("input")
     def read(i):
         return float(fields.nth(i).input_value())
@@ -43,11 +47,15 @@ def exercise(page, folder, url, room, evidence):
     assert read(6) == yaw
     el("redo").click()
     badges = {"Realistic":"REALISTIC PBR", "Stylized":"STYLIZED CC0", "Greybox":"GREYBOX"}
+    has_ceiling = base.get("ceiling") is not None and base["ceiling"].get("enabled",True)
+    ceiling = page.locator(".node-row").filter(has_text=re.compile("Ceiling")).locator("input")
     for mode, badge in badges.items():
         start = time.perf_counter()
         el("mode"+mode+"Btn").click()
         expect(el("modeBadge")).to_have_text(badge,timeout=60000)
         expect(el("status")).to_have_text(ready,timeout=60000)
+        if has_ceiling:
+            expect(ceiling).not_to_be_checked()
         evidence["mode_seconds"][room+"_"+mode] = time.perf_counter()-start
         assert (read(0),read(3),read(6)) == (x,width,yaw+15)
         page.screenshot(path=folder/(room+"_"+mode+".png"))
@@ -57,6 +65,8 @@ def exercise(page, folder, url, room, evidence):
         assert max(spread)>2, "Viewport appears blank"
     for control in ("viewTopBtn","viewInsideBtn","view34Btn","toggleLabelsBtn","toggleLabelsBtn"):
         el(control).click()
+        if has_ceiling:
+            expect(ceiling).to_be_checked(checked=control=="viewInsideBtn")
     el("template").select_option(index=1)
     el("replace").click()
     expect(el("selectedLabel")).to_contain_text("_copy")
@@ -94,6 +104,7 @@ def exercise(page, folder, url, room, evidence):
     expect(el("status")).to_contain_text("Invalid GLB")
     el("restore").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})
     expect(el("status")).to_contain_text("Invalid Studio")
+    page.goto("about:blank")
     subprocess.run([sys.executable,"-m","src.pipeline_runner",str(source),
                     "--studio-manifest",str(saved),"--runs-dir",str(folder/"exports")],check=True)
 
@@ -103,7 +114,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--channel",default="msedge")
     parser.add_argument("--headless",action="store_true")
-    parser.add_argument("--sample",action="store_true",help="Use a temporary public fixture only")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--sample",action="store_true",help="Use a temporary public fixture only")
+    inputs.add_argument("--results",type=Path,help="Test downloaded room_01 and room_02 exports in an isolated site")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     if Path.cwd() != root:
@@ -115,6 +128,7 @@ def main():
     site = dest/"site"
     shutil.copytree(root/"viewer",site/"viewer")
     rooms = ("sample",) if args.sample else ("phase0","room_02")
+    sources = {}
     if args.sample:
         from src.artifact_io import atomic_json
         from src.pipeline_runner import run_project
@@ -125,6 +139,9 @@ def main():
         atomic_json(site/"schemas/sample_manifest.json",sample)
     for room in rooms:
         source = built if args.sample else root/"outputs"/room
+        if args.results:
+            source = args.results/("room_01" if room=="phase0" else room)
+        sources[room] = Path("schemas") if args.sample else source
         target = site/"outputs" if args.sample else site/"outputs"/room
         target.mkdir(exist_ok=True,parents=True)
         if not args.sample:
@@ -146,7 +163,7 @@ def main():
             page.on("console",lambda msg:evidence["errors"].append(msg.text) if msg.type=="error" else None)
             try:
                 for room in rooms:
-                    exercise(page,dest,f"http://127.0.0.1:{server.server_port}/viewer/",room,evidence)
+                    exercise(page,dest,f"http://127.0.0.1:{server.server_port}/viewer/",room,evidence,sources[room])
                 assert not evidence["errors"],evidence["errors"]
                 evidence["complete"]=True
             finally:

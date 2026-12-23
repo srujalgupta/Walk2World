@@ -318,6 +318,7 @@
     let labelEntries = [];
     let wallOccluders = [];
     let showLabels = true;
+    let ceilingCutaway = true;
     let showEdges = false;
     let totalTriCount = 0;
 
@@ -403,6 +404,13 @@
 
     function setCameraView(mode) {
       if (!currentRoot) return;
+      ceilingCutaway = mode !== "inside";
+      const ceiling = originals.get("Ceiling")?.node;
+      if (ceiling) {
+        ceiling.visible = !ceilingCutaway && !project?.scene.studio.hidden.includes("Ceiling");
+        renderer.shadowMap.needsUpdate = true;
+        selectNode(selectedNode);
+      }
       currentRoot.updateWorldMatrix(true, true);
       const box = new THREE.Box3().setFromObject(currentRoot);
       if (box.isEmpty()) return;
@@ -416,7 +424,7 @@
         const ln = (n.name || "").toLowerCase();
         if (ln.startsWith("wall") || ln.startsWith("door")) {
           n.traverse((m) => { if (m.isMesh) wallMeshes.push(m); });
-        } else if (ln !== "floor") {
+        } else if (ln !== "floor" && ln !== "ceiling") {
           tmpBox.setFromObject(n);
           if (!tmpBox.isEmpty()) propCenters.push(tmpBox.getCenter(new THREE.Vector3()));
         }
@@ -873,6 +881,7 @@
           node.quaternion.copy(rotation);
           node.rotateY(THREE.MathUtils.degToRad(doorAngle(m,id)));
         }
+        if (id === "Ceiling" && ceilingCutaway) node.visible = false;
         selectableNodes.push(node);
       }
       for (const p of m?.props ?? []) {
@@ -903,6 +912,7 @@
       $("roomWidthInput").value = w.toFixed(3);
       $("roomLengthInput").value = l.toFixed(3);
       updateSummaryText(w,l);
+      $("toggleDoorBtn").disabled = !selectableNodes.some(n => /^door/i.test(n.name));
       renderer.shadowMap.needsUpdate = true;
       currentRoot.updateMatrixWorld(true);
       rebuildLabels();
@@ -927,6 +937,15 @@
 
     function toggleVisibility(node) {
       if (!node) return;
+      if (node.name === "Ceiling" && ceilingCutaway) {
+        ceilingCutaway = false;
+        if (!project?.scene.studio.hidden.includes(node.name)) {
+          node.visible = true;
+          renderer.shadowMap.needsUpdate = true;
+          selectNode(node);
+          return;
+        }
+      }
       if (!project) { node.visible = !node.visible; renderer.shadowMap.needsUpdate=true; selectNode(node); return; }
       edit(m => {
         const hidden = m.studio.hidden;
