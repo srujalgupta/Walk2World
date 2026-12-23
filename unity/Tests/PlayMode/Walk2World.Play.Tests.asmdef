@@ -1,0 +1,5 @@
+{
+  "name": "Walk2World.Play.Tests",
+  "references": ["Walk2World.Runtime"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Walk2World.Editor.Tests",
+  "references": ["Walk2World.Editor","Walk2World.Runtime"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}
