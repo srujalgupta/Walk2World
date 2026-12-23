@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Project, prop, transform, calibrate, duplicate, remove, snapWall, measure,
+         area, references, openings, doorAngle } from "../viewer/project.mjs";
+
+const load = path => JSON.parse(readFileSync(path, "utf8"));
+const sample = load("schemas/sample_manifest.json");
+const roundTrip = (base, doc) => {
+  const fresh = new Project(base);
+  fresh.restore(JSON.parse(JSON.stringify(doc)));
+  return fresh;
+};
+
+for (const path of ["schemas/sample_manifest.json", "outputs/phase0/scene_manifest.json",
+                   "outputs/room_02/scene_manifest.json"]) {
+  test("edit, recalibrate, restore and undo " + path, t => {
+    let base;
+    try { base = load(path); }
+    catch (e) { if (e.code === "ENOENT") return t.skip("Local capture unavailable"); throw e; }
+    const before = structuredClone(base);
+    const project = new Project(base);
+    const id = base.props[0].id;
+    const clone = project.edit(m => duplicate(m,id));
+    project.edit(m => transform(m,clone,{x:1,z:2,elevation:.25,size:[1,1,1],yaw:195}));
+    project.edit(m => {
+      openings(m).find(o => o.type === "door").initial_state = "open";
+      m.studio.hidden.push(id);
+    });
+    const wall = base.walls[0], door = references(base).find(o => o.type === "door");
+    project.edit(m => calibrate(m,wall.id,measure(wall)*1.1));
+    project.edit(m => calibrate(m,door.id,door.height_m*1.3));
+    const fresh = roundTrip(base,project.scene);
+    const result = fresh.scene;
+    assert.ok(Math.abs(fresh.factor-1.3)<1e-10);
+    assert.ok(Math.abs(area(result.floor.polygon_xz)/area(base.floor.polygon_xz)-1.69)<1e-10);
+    assert.equal(Math.abs(doorAngle(result,door.id)),90);
+    assert.deepEqual(result.studio.hidden,[id]);
+    assert.equal(prop(result,clone).yaw_deg,195);
+    assert.ok(Math.abs(prop(result,clone).center_xyz[1]-.975)<1e-10);
+    assert.deepEqual(result.reconstruction_meta.texture_projection_geometry.props,base.props);
+    assert.deepEqual(base,before);
+    fresh.edit(m => remove(m,id));
+    assert.equal(prop(fresh.scene,id),undefined);
+    roundTrip(base,fresh.scene);
+    fresh.undo();
+    assert.ok(prop(fresh.scene,id));
+    fresh.redo();
+    assert.equal(prop(fresh.scene,id),undefined);
+    fresh.edit(m => remove(m,clone));
+    assert.equal(fresh.future.length,0);
+    roundTrip(base,fresh.scene);
+  });
+}
+
+test("an original template can be added after deletion and calibration", () => {
+  const project = new Project(sample);
+  const source = sample.props[0];
+  project.edit(m => remove(m,source.id));
+  project.edit(m => calibrate(m,m.walls[0].id,measure(m.walls[0])*2));
+  const id = project.edit(m => duplicate(m,source.id,sample));
+  const restored = roundTrip(sample,project.scene);
+  assert.deepEqual(prop(restored.scene,id).size_whd,source.size_whd.map(v => v*2));
+});
+
+test("snap uses the rotated footprint and the wall face", () => {
+  const p = structuredClone(sample.props[0]);
+  p.center_xyz = [0,0,1.75];
+  p.yaw_deg = 90;
+  const [x,z] = snapWall(sample,p);
+  assert.equal(x,0);
+  assert.ok(Math.abs(z-(1.85-.07-p.size_whd[0]/2)) < 1e-9);
+});
+
+test("a duplicate keeps the crop needed to verify its mesh after deleting the template", () => {
+  const base = structuredClone(sample);
+  const source = base.props[0].id;
+  base.realistic_textures = {triposr_crops: {[source]:"crop.png"}};
+  const project = new Project(base);
+  const id = project.edit(m => duplicate(m,source));
+  project.edit(m => remove(m,source));
+  const fresh = roundTrip(base,project.scene);
+  assert.deepEqual(fresh.scene.realistic_textures.triposr_crops,{[id]:"crop.png"});
+});
+
+test("room replacement has its own asset ID, pose, undo and reload", async () => {
+  const {replaceFromRoom} = await import("../viewer/project.mjs");
+  const project = new Project(sample);
+  const [first,second] = sample.props;
+  const id = project.edit(m => replaceFromRoom(m,first.id,sample,second.id));
+  const restored = roundTrip(sample,project.scene);
+  assert.equal(prop(restored.scene,id).category,second.category);
+  assert.equal(prop(restored.scene,id).center_xyz[0],first.center_xyz[0]);
+  assert.equal(prop(restored.scene,first.id),undefined);
+  project.undo();
+  assert.ok(prop(project.scene,first.id));
+});
+
+test("bad edits and imports leave history and current state intact", () => {
+  const project = new Project(sample);
+  const before = structuredClone(project.scene);
+  for (const change of [
+    m => { m.room_id = "elsewhere"; },
+    m => { m.props[0].size_whd[1] = -1; },
+    m => { m.props.push(m.props[0]); },
+    m => { m.props[0].realistic_mesh = "../wrong.glb"; },
+    m => { m.walls[0].end_xz[0] += .1; }
+  ]) {
+    const invalid = structuredClone(before);
+    change(invalid);
+    assert.throws(() => project.restore(invalid));
+  }
+  assert.throws(() => project.edit(m => calibrate(m,m.walls[0].id,NaN)));
+  assert.deepEqual(project.scene,before);
+  assert.equal(project.past.length,0);
+});

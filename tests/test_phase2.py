@@ -11,6 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import trimesh
+import pytest
 from PIL import Image
 
 from src.asset_library import (
@@ -193,7 +194,7 @@ def test_triposr_runner_fallback_and_postprocess(tmp_path: Path, monkeypatch) ->
             monkeypatch.setitem(sys.modules, "skimage", skimage_mod)
             monkeypatch.setitem(sys.modules, "skimage.measure", measure_mod)
 
-    import torch
+    torch = pytest.importorskip("torch", reason="Optional TripoSR CPU shim test requires torch")
 
     assert install_torchmcubes_fallback(force=True) is True
     import torchmcubes  # type: ignore
