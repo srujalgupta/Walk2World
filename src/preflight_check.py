@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from src.artifact_io import atomic_bytes, atomic_json, file_digest
+from src.capture_motion import advice, best_sequence, compare, describe
 from typing import Any
 
 import cv2
 import numpy as np
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
+FRAME_BUDGETS = {"light": 8, "balanced": 16, "detail": 24, "hybrid": 16}
 
 
 def find_latest_video(video_dir: str | Path, preferred_name: str = "room_01.mp4") -> Path:
@@ -72,7 +75,8 @@ def _frame_visual_richness(frame_bgr: np.ndarray) -> float:
     return sharpness * spread_weight
 
 
-def _read_sampled_frames(cap: cv2.VideoCapture, sorted_indices: list[int]) -> dict[int, np.ndarray]:
+def _read_sampled_frames(cap: cv2.VideoCapture, sorted_indices: list[int],
+                         max_side: int | None = None) -> dict[int, np.ndarray]:
     """Decode sampled frame indices in order using fast sequential grab/retrieve when practical."""
     frames: dict[int, np.ndarray] = {}
     if not sorted_indices:
@@ -91,7 +95,7 @@ def _read_sampled_frames(cap: cv2.VideoCapture, sorted_indices: list[int]) -> di
                 if not ok:
                     break
                 if frame is not None:
-                    frames[pos] = frame
+                    frames[pos] = _resize_max_side(frame, max_side) if max_side else frame
             elif not cap.grab():
                 break
             pos += 1
@@ -104,7 +108,7 @@ def _read_sampled_frames(cap: cv2.VideoCapture, sorted_indices: list[int]) -> di
         cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
         ok, frame = cap.read()
         if ok and frame is not None:
-            frames[idx] = frame
+            frames[idx] = _resize_max_side(frame, max_side) if max_side else frame
     return frames
 
 
@@ -136,7 +140,8 @@ def check_video_quality(
         indices = np.linspace(0, max(total_frames - 1, 0), min(sample_count, max(total_frames, 1)), dtype=int)
         brightness_vals: list[float] = []
         sharpness_vals: list[float] = []
-        sampled = _read_sampled_frames(cap, [int(i) for i in indices])
+        sampled = _read_sampled_frames(cap, [int(i) for i in indices], max_side=640)
+        previous, pairs = None, []
         for idx in indices:
             frame = sampled.get(int(idx))
             if frame is None:
@@ -144,6 +149,10 @@ def check_video_quality(
             b, s = _frame_metrics(frame)
             brightness_vals.append(b)
             sharpness_vals.append(s)
+            current = describe(frame)
+            if previous is not None:
+                pairs.append(compare(previous, current))
+            previous = current
     finally:
         cap.release()
 
@@ -155,7 +164,7 @@ def check_video_quality(
     blurry_fraction = float(np.mean([s < min_sharpness for s in sharpness_vals]))
 
     errors: list[str] = []
-    warnings: list[str] = []
+    motion, warnings = advice(pairs)
 
     if duration_s < min_duration_s:
         errors.append(f"Video too short ({duration_s:.1f}s < {min_duration_s:.0f}s). Walk slowly for 20-45s.")
@@ -195,6 +204,7 @@ def check_video_quality(
             "mean_brightness": round(mean_brightness, 2),
             "median_sharpness": round(median_sharpness, 2),
             "blurry_fraction": round(blurry_fraction, 3),
+            "motion": motion,
         },
     }
 
@@ -216,18 +226,23 @@ def extract_sharp_keyframes(
     num_keyframes: int = 16,
     max_side: int = 1024,
     candidates_per_bin: int = 5,
+    *,
+    preset: str | None = None,
 ) -> list[Path]:
-    """Sample evenly spaced temporal bins and save the sharpest frame per bin in monotonic order."""
+    """Sample temporal bins. An optional adaptive preset caps distinct views."""
+    if min(num_keyframes, max_side, candidates_per_bin) < 1:
+        raise ValueError("Frame count, dimensions and probe count must be positive")
+    if preset is not None:
+        if preset not in FRAME_BUDGETS:
+            raise ValueError("Unknown frame budget")
+        num_keyframes = FRAME_BUDGETS[preset]
     path = Path(video_path)
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clear stale keyframes and previous metadata so consecutive runs stay clean
-    for old in out_dir.glob("frame_*.jpg"):
-        old.unlink()
     meta_json = out_dir / "keyframes_meta.json"
-    if meta_json.is_file():
-        meta_json.unlink()
+    if preset and (meta_json.exists() or any(out_dir.glob("frame_*.jpg"))):
+        raise FileExistsError("Use a fresh adaptive keyframe directory")
 
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
@@ -254,7 +269,8 @@ def extract_sharp_keyframes(
             bin_probes.append(probes)
             all_probes.extend(int(i) for i in probes)
 
-        sampled_frames = _read_sampled_frames(cap, all_probes)
+        sampled_frames = _read_sampled_frames(cap, all_probes, max_side=640 if preset else None)
+        candidate_bins = []
         # Store (frame_idx, frame, score, brightness, sharpness)
         selected_candidates: list[dict[str, Any]] = []
         prev_tiny: np.ndarray | None = None
@@ -265,12 +281,18 @@ def extract_sharp_keyframes(
             best_score = -1.0
             best_b = 0.0
             best_s = 0.0
+            candidates = []
             for f_idx in probe_indices:
                 frame = sampled_frames.get(int(f_idx))
                 if frame is None:
                     continue
                 richness = _frame_visual_richness(frame)
                 b, s = _frame_metrics(frame)
+                if preset:
+                    candidates.append({"frame_idx": int(f_idx), "features": describe(frame),
+                                       "richness": richness, "brightness": round(b, 2),
+                                       "sharpness": round(s, 2)})
+                    continue
 
                 # Parallax / visual motion diversity bonus: slight penalty if near-identical to previous keyframe
                 tiny = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA)
@@ -287,7 +309,9 @@ def extract_sharp_keyframes(
                     best_idx = int(f_idx)
                     best_b = b
                     best_s = s
-
+            if preset:
+                candidate_bins.append(candidates)
+                continue
             if best_frame is not None:
                 prev_tiny = cv2.resize(cv2.cvtColor(best_frame, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA)
                 selected_candidates.append({
@@ -298,14 +322,33 @@ def extract_sharp_keyframes(
                     "sharpness": round(best_s, 2),
                 })
 
+        if preset:
+            sampled_frames.clear()
+            selected_candidates, rejected_repeats = best_sequence(candidate_bins, hybrid=preset=="hybrid")
+
         # Ensure strict monotonic temporal ordering by original frame index
         selected_candidates.sort(key=lambda x: x["frame_idx"])
+        if not selected_candidates:
+            raise RuntimeError("No readable keyframe candidates")
+        if preset:
+            # Retain only thumbnails while scoring. Decode the selected views at output resolution.
+            cap.release()
+            cap = cv2.VideoCapture(str(path))
+            selected_ids = [item["frame_idx"] for item in selected_candidates]
+            full = _read_sampled_frames(cap, selected_ids, max_side=max_side)
+            if len(full) != len(selected_ids):
+                raise RuntimeError("Failed to decode selected views at export resolution")
+            for item in selected_candidates:
+                item["frame"] = full[item["frame_idx"]]
 
         for bin_idx, item in enumerate(selected_candidates):
             frame = item["frame"]
             resized = _resize_max_side(frame, max_side)
             out_file = out_dir / f"frame_{bin_idx:03d}.jpg"
-            cv2.imwrite(str(out_file), resized, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            ok, jpg = cv2.imencode(".jpg", resized, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            if not ok:
+                raise RuntimeError(f"JPEG encoding failed for frame {item['frame_idx']}")
+            atomic_bytes(out_file, jpg.tobytes())
             saved_paths.append(out_file)
             ts_s = (item["frame_idx"] / fps) if fps > 0 else 0.0
             meta_records.append({
@@ -315,17 +358,31 @@ def extract_sharp_keyframes(
                 "sharpness": item["sharpness"],
                 "brightness": item["brightness"],
                 "richness": round(float(item["richness"]), 2),
+                **({"motion_from_previous": item["motion"]} if preset else {}),
             })
 
         meta_doc = {
+            "schema_version": "1.0",
+            "input_sha256": file_digest(path),
+            "selection_configuration": {"num_keyframes": num_keyframes, "max_side": max_side, "candidates_per_bin": candidates_per_bin},
             "video_path": str(path),
             "total_frames": total_frames,
             "fps": round(fps, 2),
             "num_keyframes": len(saved_paths),
             "keyframes": meta_records,
         }
-        with (out_dir / "keyframes_meta.json").open("w", encoding="utf-8") as f:
-            json.dump(meta_doc, f, indent=2)
+        if preset:
+            meta_doc["selection_configuration"].update(preset=preset, method="hybrid_v1" if preset=="hybrid" else "orb_sequence_v1")
+            meta_doc["rejected_repeat_probes"] = rejected_repeats
+            meta_doc["motion"], meta_doc["warnings"] = advice([x["motion"] for x in selected_candidates[1:]])
+            if len(saved_paths) < 3:
+                meta_doc["warnings"].append("Too few distinct views. Recapture before running reconstruction.")
+        else:
+            # Legacy fixed sampling supports refreshing an existing cache.
+            for old in out_dir.glob("frame_*.jpg"):
+                if old not in saved_paths:
+                    old.unlink()
+        atomic_json(meta_json, meta_doc)
     finally:
         cap.release()
 
@@ -336,7 +393,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Walk2World Pre-Flight Check & Keyframe Extractor")
     parser.add_argument("video", help="Path to input .mp4/.mov video")
     parser.add_argument("--out", default="keyframes", help="Directory to write sampled keyframes")
-    parser.add_argument("--count", type=int, default=16, help="Number of keyframes to extract")
+    budget = parser.add_mutually_exclusive_group()
+    budget.add_argument("--count", type=int, default=16, help="Number of keyframes to extract")
+    budget.add_argument("--preset", choices=FRAME_BUDGETS, help="Adaptive 8, 16 or 24 view budget")
     parser.add_argument("--max-side", type=int, default=1024, help="Max image dimension in pixels")
     args = parser.parse_args()
 
@@ -345,7 +404,12 @@ def main() -> None:
     if not report["passed"]:
         raise SystemExit(1)
 
-    saved = extract_sharp_keyframes(args.video, args.out, num_keyframes=args.count, max_side=args.max_side)
+    saved = extract_sharp_keyframes(args.video, args.out, num_keyframes=args.count,
+                                    max_side=args.max_side, preset=args.preset)
+    if args.preset:
+        meta = json.loads((Path(args.out) / "keyframes_meta.json").read_text(encoding="utf-8"))
+        for message in meta["warnings"]:
+            print(message)
     print(f"Extracted {len(saved)} sharp keyframes to {args.out}")
 
 
