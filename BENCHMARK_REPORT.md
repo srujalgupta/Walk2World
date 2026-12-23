@@ -1,5 +1,19 @@
 # Benchmark report
 
+## 2026-12-23 — Transfer paths and quota handling
+
+After correcting remote paths, system Python passed 148 with one skip in
+56.99 s. Isolated Python passed 147 with two skips in 53.77 s, with the same
+skip reasons as below. The fake session now enforces the server's content/
+prefix. Simulated 429, quota and RESOURCE_EXHAUSTED responses each used one
+attempt with three retries configured. A dry run against a temporary local
+mount created no files. All 231 original SHA-256 values matched again.
+
+[GitHub Actions run 51301010524](https://github.com/srujalgupta/Walk2World/actions/runs/51301010524)
+passed at 96bff68 on Ubuntu, including source checks, fixture generation, CPU,
+Node and synthetic Chromium tests. That run predates the CLI path change.
+No live Google service, private room or Unity Editor was exercised in CI.
+
 ## 2026-12-23 — Publication regression
 
 Windows system Python passed 145, skipped 1 in 104.59 s. The isolated CPU

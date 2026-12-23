@@ -1,5 +1,33 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-23 — Colab transfer correction verified locally
+
+The installed CLI's Jupyter contents client requires content/ relative
+to server root. tools/run_colab_tests.py now uses that prefix for the worker,
+inventory and result parts. It stops on quota and rate errors even during file
+transfers. tests/test_colab_workflow.py checks both directions and three quota
+responses. Code commit 0c3e02787138a672a73b25e6e06ef60b29cda247 passed 148/1
+and 147/2 locally (passed/skipped). All 231 input hashes matched. No dependency
+change. GitHub Actions 51301010524 passed at initial remote checkpoint 96bff68.
+The code commit worker passed local preparation and resume. Its SHA-256 is
+7af0650d9eb731590f1ae06a4d7b893fb1210eae0baf52d76406b89636c65578.
+Refresh the worker after documentation commits. Verify the latest branch
+with git ls-remote and the Actions page. The next external step is Google
+sign-in from VS Code. No GPU, Drive or Unity execution has been verified.
+
+See DEVELOPMENT_STATUS.md for the current checklist and links to evidence. No changes to main or original room files.
+
+## 2026-12-23 — Remote checkpoint verified, CLI transfer correction in progress
+
+Nine commits pushed to checkpoint/colab-validation-20261223. Fetched
+96bff68787487fc5ead64010a27354e138d6d37e matched HEAD and all 88 changes.
+Remote main remains 3515e5d. Actions run 51301010524 started. Local 75-file
+worker 13257512de2245aea4ade4b5d8fba0f4daec2afe2f314ed784c44515e220f9d7
+passed checksum and resume. Git and Drive source preparation passed offline.
+CLI 0.8.1 contents API uses paths relative to server root. Correct CLI uploads
+and downloads to use content/ and strengthen tests. Recheck CI, package again
+and verify the follow-up push. WSL ADC absent. No allocation or Drive writes.
+
 ## 2026-12-23 — Publication regression complete
 
 Both Git probes now isolate stdin after five intermittent WinError 50

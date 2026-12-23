@@ -43,7 +43,9 @@ interactive OAuth. The default uses Application Default Credentials in
    `python -m tools.run_colab_tests --resume BATCH --execute --confirm-free --retries 1`.
    Approve Drive mounting if prompted. This requests one uniquely named T4,
    checks CUDA and model pins, runs selected rooms and retrieves verified parts.
-   The retry limit (0–3) applies to file transfers. Never repeat a quota failure.
+   The retry limit (0–3) applies to file transfers. Detected quota and rate
+   limits stop immediately. The CLI targets content/ relative to the Jupyter
+   server root for both uploads and downloads. Never repeat a quota failure.
    Default execution timeout is 3600 seconds. Check session_*.json for released
    and confirm in Colab Manage Sessions if cleanup failed or the terminal died.
    Release only the identified test runtime.
