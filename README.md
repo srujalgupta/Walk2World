@@ -74,3 +74,13 @@ Unity compilation and play testing.
   [measured baselines](BENCHMARK_REPORT.md).
 - **Never commit `.mp4` videos or model checkpoints (`.safetensors` / `.pt` / `.ply`)** to GitHub—store them in your shared `Walk2World` Google Drive folder.
 - **Never paste `HF_TOKEN` into code or notebooks**—store it in Google Colab **Secrets (`HF_TOKEN`)**.
+
+Developer test runs now save `outputs/test_suite_*/receipt.json` with each process
+exit code, elapsed time and log path. `python -m tools.test_suite --python-only`
+provides the same receipt for a separate CPU environment. A nonzero exit remains
+a failure even if pytest printed successful assertions.
+
+Create local review ZIPs with `python -m tools.package_review`. Optional
+`--experiments MATRIX_DIRECTORY --screenshots WEBGL_DIRECTORY` includes isolated
+calibration variants and selected browser screenshots. Packages remain private
+under outputs; generated room geometry and imagery must not be published.

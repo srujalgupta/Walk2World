@@ -1,5 +1,106 @@
 # Engineering handover
 
+## 2026-12-24 - Authorized GitHub synchronization started
+
+User explicitly authorized committing and pushing completed verified work to
+checkpoint/colab-validation-20261223, then synchronizing meaningful tested
+improvements as development proceeds. Main and private artifacts remain excluded.
+Scope: review inherited 33-file batch, privacy scan, logical commits, push and
+remote-SHA/CI verification. Existing receipts establish 194/1 system, 193/2 CPU,
+Node 9 and six saved-GLB comparisons, all exit 0; four later focused checks pass.
+No additional review packages in the next phase, as requested. After publication,
+resume entrance/window/scale and furniture evidence investigation.
+
+## 2026-12-24 - Opening experiments and verification completed
+
+CPU VERIFIED: storage volume/confidence diagnostics, optional calibration anchor
+exclusions, suspected cross-category duplicates, shared 2 cm floor tolerance,
+versioned quality reports and persistent process-exit test receipts. See
+[opening/calibration batch](docs/opening_calibration_20261224.md) for files,
+commands, decisions and limits. Schema contract preserved; no dependencies added.
+System 194 passed/1 skipped, isolated 193/2, Node 9; all process exits 0 in
+outputs/test_suite_pyozmqj0 and outputs/test_suite_7ftzgu91. Six strict saved GLB
+comparisons passed. Later packaging/receipt focused tests: 4 passed, exit 0.
+All 231 originals match and archived GPU recovery review passed offline.
+WEBGL VERIFIED: both evidence/variant sets complete without captured errors;
+variant bedroom door exercised. Screenshots visually inspected. No Unity claim.
+EXPERIMENTAL: bedroom variant has 1 door, 0 windows, 8 props, 14.50596 m2,
+7 warnings/0 critical. Kitchen retains 1 door/window, 17 props, 19.62252 m2.
+No variant promoted; apparent improvements do not establish physical accuracy.
+No commit, push, cloud writes, GPU allocation or weight downloads.
+Next: score boundary candidates using actual entrance views 000/001 and camera
+rays, separate physical door anchors from storage, and obtain measured references
+when available. Bed proportions, missing window and kitchen sweep remain open.
+
+## 2026-12-24 - Verification receipts and review completion started
+
+Recovered browser completion receipts for both evidence and calibration variants
+(no captured errors). Final pytest logs show 192/1 system and 191/2 isolated, but
+the turn interruption lost process handles and their exit codes. Do not infer
+normal shutdown from passed assertions. Scope: persist suite exit receipts in the
+existing developer test workflow, rerun CPU checks, inspect rendered screenshots,
+finish comparison documentation and refresh private review packages.
+
+## 2026-12-24 - Evidence replay and tolerance follow-up
+
+Four controlled CPU reconstructions completed under outputs/calibration_experiments/
+matrix_br02dqva. Bedroom calibration variant recovers one visually supported door
+(frames 009/010), area 14.50596 m2, 8 props, 7 warnings; remains experimental.
+Kitchen stays 19.62252 m2 with one door/window and 17 props. Source views confirm
+frames 000/001 show a room door, 008 storage, 013/014 mirrored storage.
+System 191/1 and isolated 190/2 passed with exit 0. Browser check running.
+Next unify the 2 cm floor containment tolerance across quality and validation,
+test negligible versus meaningful overhang, then update final reports/packages.
+
+## 2026-12-24 - Opening evidence continuation started
+
+Preserve inherited P0 fixes and review packages. Scope: inspect recovered source
+views, add evidence-aware 3D storage filtering and cross-category diagnostics,
+record calibration uncertainty, and export isolated CPU experiments for both rooms.
+Pending: synthetic regressions, original artifact integrity, full CPU/Node checks,
+quantitative comparison and local visual review. No inference or cloud writes.
+
+## 2026-12-24 - P0 local recovery and validation batch completed
+
+CPU VERIFIED: atomic verified model-cache copies, fallback candidate search and
+repair of truncated targets; malformed Colab usage responses fail closed.
+Studio missing entities produce structured errors without changing scene/history.
+Files: src/model_cache.py, tools/run_colab_tests.py, viewer/project.mjs,
+tests/test_model_cache.py, tests/test_colab_workflow.py, tests/test_studio.mjs.
+Added tools/package_review.py and tests/test_package_review.py for local split ZIPs.
+Full system 184 passed/1 skipped (48.63 s), isolated 183/2 (54.84 s), both exit 0;
+Node 9 passed. Additional packaging regression 1 passed (0.23 s). All 231 original
+hashes match; isolated pip check clean. No dependency changes.
+Read-only origin check: checkpoint 84d4bcb, main 3515e5d. No commit/push/cloud write.
+Cached audit: four reported doors rejected in 3D, frame_014:3 rejected in 2D.
+Bedroom area 14.996559 m2, no openings, desk/counter IoU 0.953670, bed depth 0.65 m.
+Kitchen area 19.62252 m2; Cabinet_01 has no elevation field (defaults to floor).
+These are cached measurements, not physical accuracy or fresh reconstruction.
+See docs/p0_batch_20261224.md and BENCHMARK_REPORT.md.
+Exact next task: inspect the five doorway masks against their matching source
+views, trace both 2D and 3D storage decisions and calibration anchors, then
+implement evidence-aware filtering with false-door regressions and isolated CPU
+replays of both rooms. No corrected geometry or Unity/GPU verification claimed.
+
+## 2026-12-24 - P0 recovery batch progress
+
+Baseline system pytest: 164 passed, 1 skipped, exit 0 (47.13 s).
+Confirmed poisoned-cache retry using HEAD source and synthetic files; both
+attempts failed despite a valid later candidate. Verified temporary publication
+now replaces invalid targets and preserves valid targets. First focused run:
+41 passed, exit 0 (10.27 s). Expanded scope to malformed Colab balance responses
+and missing Studio entities; final system/isolated/Node checks pending.
+Opening suppression confirmed as X/Z-only in code; geometry changes remain pending.
+
+## 2026-12-24 - P0 cache recovery batch started
+
+Clean baseline: checkpoint/colab-validation-20261223 at 84d4bcb.
+Scope: reproduce and repair poisoned model-cache retries using verified atomic
+local copies; inspect the opening filter and establish fresh Windows tests.
+Pending: interruption, corruption, fallback candidate, disk-full and repeat-run
+regressions; full system/isolated CPU and Node checks. No dependency changes,
+GPU allocation, downloads or cloud writes. Reconstruction changes remain pending.
+
 ## 2026-12-23 — Completed T4 review, offline checks and Studio fixes
 
 Real Colab batch 863d53d9252b46b2b3dd7be1331c8990 at a71f713 produced

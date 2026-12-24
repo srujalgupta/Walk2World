@@ -1,5 +1,14 @@
 # Reconstruction evidence and remaining uncertainty
 
+## 24 December controlled calibration investigation
+
+The [new investigation](docs/opening_calibration_20261224.md) separates source
+image interpretation, candidate scale evidence, archived warnings and current
+assessments. An isolated bedroom variant recovers the door in frames 009/010,
+but not the entrance in 000/001 or the window. It is experimental and does not
+replace either archived bedroom. Cross-category duplicate diagnostics now flag
+the desk/counter conflict; ambiguous objects are not automatically merged.
+
 ## 23 December 2026 — Fresh T4 findings
 
 **The fresh bedroom fit is unsuitable as a replacement for the saved layout.**

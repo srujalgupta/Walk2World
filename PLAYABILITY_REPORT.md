@@ -1,5 +1,12 @@
 # Player clearance and interaction report
 
+## 24 December experimental bedroom door
+
+The calibration variant exports a door supported by frames 009/010, and its
+Studio interaction completed. This is browser verification, not verified player
+traversal or Unity collision. Kitchen Cabinet_01 clearance remains unresolved.
+Do not infer playability from zero critical export findings or from door count.
+
 ## 23 December 2026 — Fresh inference exported on Colab
 
 The bedroom has no door or window cutouts. Its initial walkable area is split

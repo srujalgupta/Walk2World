@@ -33,10 +33,7 @@ def main():
             run("wsl.exe","-d","Ubuntu","--exec","sh","-lc","~/.local/share/walk2world/colab/bin/colab version")
         python("pip","check")
     elif a.task in ("test","preflight"):
-        python("pytest","-q","-rs","--tb=short","-p","no:cacheprovider")
-        run("node","--test","tests/test_studio.mjs")
-        if all((ROOT/"outputs"/room/"scene_manifest.json").exists() for room in ("phase0","room_02")):
-            python("scripts.verify_manifest_exports","--strict-resources")
+        python("tools.test_suite")
         if a.task=="preflight":
             python("tools.run_colab_tests","--all-rooms")
     elif a.task=="studio":

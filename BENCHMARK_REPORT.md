@@ -1,5 +1,47 @@
 # Benchmark report
 
+## 2026-12-24 - Receipt-backed continuation and experimental comparison
+
+System pytest: 194 passed/1 skipped, 82.72 s; process 85.692 s, exit 0. Isolated
+CPU: 193 passed/2 skipped, 74.00 s; process 76.513 s, exit 0. Concurrent workloads
+mean these are not speed comparisons. Node 9 and six strict saved-GLB comparisons
+exit 0. Receipts: outputs/test_suite_pyozmqj0/receipt.json and
+outputs/test_suite_7ftzgu91/receipt.json. Later packaging/receipt checks: 4 passed
+in 1.54 s, exit 0. Original 231 hashes match; offline GPU recovery verified again.
+Earlier interrupted-turn logs show 192/1 and 191/2 but their exit codes were lost;
+the fresh receipt-backed runs supersede them. No Windows fatal exit reproduced.
+
+Four controlled CPU replays in outputs/calibration_experiments/matrix_br02dqva:
+bedroom evidence 14.996559 m2, 0 doors/windows, 9 props, 10 warnings; variant
+14.505960 m2, 1 door/0 windows, 8 props, 7 warnings. Both zero critical. Kitchen
+both 19.622520 m2, 1 door/1 window, 17 props, 15 warnings, zero critical.
+Version 2.1 assessments confirm these counts. This is not measured accuracy.
+
+Chromium 151.0.7922.34 completion receipts: outputs/webgl_h675wypb (evidence),
+outputs/webgl_xjczl4h5 (variants); no captured errors. Realistic/stylized/greybox
+load-to-ready seconds: bedroom evidence 2.089/2.396/1.121, variant
+2.771/2.918/1.348; kitchen evidence 2.706/3.307/1.920, variant
+2.606/3.289/1.820. Screenshots inspected; temporary Studio edits affect previews.
+No new GPU, Unity, peak-memory or frame-rate measurement.
+
+## 2026-12-24 - Local P0 verification
+
+Windows system baseline pytest: 164 passed, 1 skipped, 47.13 s, exit 0.
+After cache/balance/Studio fixes: 184 passed, 1 skipped, 48.63 s, exit 0.
+Isolated CPU with PowerShell output redirection: 183 passed, 2 skipped,
+54.84 s, exit 0. Runs overlapped; durations are not performance comparisons.
+Skips: privileged symlink creation; isolated optional torch shim. Node 9 passed
+in 193.06 ms. Packaging regression separately passed in 0.23 s. Pip check clean.
+All 231 original artifact hashes match outputs/continuation_audit/inputs.json.
+No Windows abnormal shutdown reproduced in these runs; root cause remains unknown.
+Cache corruption, interrupted writes, ENOSPC and replace failure are synthetic
+fixtures. No model weights or new GPU/Unity/browser executions were used.
+Cached numeric inspection in outputs/p0_audit_49zkbzyq/cached_audit.json confirms
+bedroom area 14.996559 m2, 0 doors/0 windows/9 props; desk/counter footprint IoU
+0.953670074; bed dimensions 1.108 x 0.551 x 0.65 m; appliance base 0.571 m and
+0.05184 m2 outside floor. Kitchen area 19.62252 m2, 1 door/1 window/17 props.
+No scene geometry changed; these figures are estimates, not physical measurements.
+
 ## 2026-12-23 — Local checks after recovery
 
 Windows Python passed 164 with one skip in 163.09 s. Isolated Python passed

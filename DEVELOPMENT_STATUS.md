@@ -1,5 +1,23 @@
 # Walk2World development status
 
+## 24 December evidence/calibration continuation
+
+Uncommitted working tree based on 84d4bcb. Latest receipt-backed results: system
+194/1, isolated CPU 193/2, Node 9, six strict GLB checks, all exit 0. Four later
+focused packaging/receipt checks passed. Original hashes: 231/231. Browser
+evidence and calibration variants complete without errors; Unity remains pending.
+Bedroom experimental variant recovers one door but lacks the original entrance
+and window. See [current report](docs/opening_calibration_20261224.md).
+Next: structural boundary/anchor evidence, not automatic adoption of this variant.
+
+## 24 December local checkpoint (uncommitted)
+
+Base 84d4bcb, branch checkpoint/colab-validation-20261223; origin matches that
+base by read-only ls-remote. Local fixes and pending scope are recorded in
+[batch report](docs/p0_batch_20261224.md). System 184/1, isolated 183/2, Node 9;
+all processes exit 0. Packaging has one additional focused pass. Last GPU and
+Unity status below remain historical. Next: evidence-aware opening/scale repair.
+
 23 December 2026. Branch `checkpoint/colab-validation-20261223` starts at
 verified origin/main `3515e5d4151c7514ef24b9457bfc3250ddcfabab`.
 The [remote checkpoint](https://github.com/srujalgupta/Walk2World/tree/checkpoint/colab-validation-20261223)

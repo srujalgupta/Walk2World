@@ -1,5 +1,19 @@
 # Studio WebGL verification
 
+## 24 December recovered evidence and calibration variants
+
+Both sets completed Chromium checks (151.0.7922.34), without captured errors,
+in outputs/webgl_h675wypb and outputs/webgl_xjczl4h5. The latter exercised the
+experimental bedroom door. Realistic screenshots were inspected for both rooms.
+Screenshots include temporary editing/calibration from the test; use untouched
+run manifests for quantitative room comparisons. Engine physics remains pending.
+
+## 24 December entity regression
+
+Node tests cover missing calibration targets and replacement templates, including
+unchanged scene, undo and redo state. These are model-layer checks; no fresh
+rendered browser verification was performed for this batch.
+
 Test both downloaded rooms with `python -m scripts.verify_studio --results
 outputs/colab/BATCH/results --headless --channel bundled`. The harness maps
 room_01 to the first Studio preset in an isolated server directory. It never
