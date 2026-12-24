@@ -1,0 +1,5 @@
+# Optional dependencies for the single-screen tester app (tools/tester_app.py).
+# On Hugging Face Spaces ZeroGPU, keep PyTorch managed by the Space runtime.
+-r requirements-inference.txt
+gradio>=4.44.0
+spaces>=0.30.0

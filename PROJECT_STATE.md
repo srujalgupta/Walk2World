@@ -54,6 +54,42 @@ Next: compare frame-balanced versus pooled point bounds for bed geometry and
 paired desk/counter masks, then investigate entrance wall support independently
 of inflated storage depth priors. Publish this tested batch under standing approval.
 
+## 2026-12-24 - Portable single-screen tester app completed (Antigravity)
+
+Added optional single-screen Gradio tester app (`tools/tester_app.py`),
+`requirements-tester.txt`, `notebooks/Walk2World_Tester.ipynb`,
+`docs/tester_app.md`, and `tests/test_tester_app.py`. Zero edits to `src/`,
+`schemas/`, or `scene_manifest.json`; no packages installed locally, no weights
+downloaded, no cloud writes, commits, or pushes. Preserves all inherited work.
+Key decisions: module-level `@spaces.GPU` wrapper when `SPACE_ID` is set;
+reads real V1 `floor.polygon_xz` area and `walls[*].openings`; keeps saved
+rooms (`outputs/phase0`, `outputs/room_02`, `outputs/colab/*/results/*`)
+read-only by writing review ZIPs/bug reports under `outputs/tester_runs/`;
+skips `torch` import during `preflight_only`; deletes raw copied video after
+each run and prunes old tester folders (`W2W_KEEP_RUNS`).
+Verification: `python -m pytest -v -p no:cacheprovider tests/test_tester_app.py`
+passed 5/5 (1 optional `gradio` skip) in 16.69 s, exit 0; `py_compile` and
+notebook JSON (4 cells) passed; read-only `collect_run_bundle` matched
+`outputs/phase0` (9.94 m2, 4 walls, 2 doors, 1 window, 5 props, 3 GLBs, 13
+gallery images) and `outputs/room_02` (19.62 m2, 6 walls, 1 door, 1 window,
+17 props). Limits: `gradio` UI render, live HF ZeroGPU run, and Colab launch
+remain untested. Next: user verifies whether ZeroGPU appears on their Hugging
+Face account, sets `HF_TOKEN` Secret and `W2W_TESTER_PASSCODE`, and runs one
+test upload (or runs `notebooks/Walk2World_Tester.ipynb` on Colab as backup).
+
+## 2026-12-24 - Portable single-screen tester app batch started (Antigravity)
+
+Preserving inherited uncommitted furniture-evidence edits untouched. Scope:
+add an optional single-screen Gradio tester app (`tools/tester_app.py`) for
+friend/manual testing without requiring Drive uploads per video, supporting
+Hugging Face Spaces ZeroGPU (free 24/7 link), Colab/Kaggle share links, and
+local CPU preflight + existing-run review. Add `requirements-tester.txt`,
+`notebooks/Walk2World_Tester.ipynb`, `docs/tester_app.md`, and unit tests
+(`tests/test_tester_app.py`). Keep `scene_manifest.json`, core `src/` pipeline
+contracts, and existing uncommitted changes untouched. No weight downloads,
+cloud writes, commits, pushes, or CUDA/PyTorch changes. Pending: CPU unit
+tests, synthetic preflight/ZIP/bug-report tests, and optional Gradio check.
+
 ## 2026-12-24 - Published checkpoint and furniture evidence batch started
 
 Origin checkpoint/colab-validation-20261223 verified at 6ae743f204a36a812352ef4e2b3c6ace205ae489;
