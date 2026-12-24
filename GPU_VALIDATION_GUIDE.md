@@ -1,5 +1,15 @@
 # Walk2World Colab validation
 
+## 24 December local cache verification
+
+Cache staging now streams hashes into unique temporary files and atomically
+publishes verified bytes. Invalid candidates are skipped; invalid local targets
+are repaired only from a verified source. Interruptions and disk-full failures
+clean this invocation's temporary files and preserve existing targets. Files left
+by a hard process kill are ignored, not automatically deleted across processes.
+Malformed balance data now blocks eligibility verification with a validation error.
+These changes have synthetic CPU coverage only; no GPU rerun was performed.
+
 ## Completed T4 batch, local review only
 
 The 23 December attended run completed both rooms on Drive. Its local CLI

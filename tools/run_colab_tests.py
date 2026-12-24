@@ -145,8 +145,16 @@ print(json.dumps([u.paid_compute_units_balance,u.consumption_rate_hourly,u.assig
                                 capture_output=True,stdin=subprocess.DEVNULL,text=True,timeout=90)
         if result.returncode:
             raise RuntimeError("Cannot verify precise Colab balance with the installed CLI environment")
-        balance,rate,count = json.loads(result.stdout.strip().splitlines()[-1])
-        if (balance!=0 or count!=assignments or not math.isfinite(rate) or rate<0
+        try:
+            values = json.loads(result.stdout.strip().splitlines()[-1])
+            if not isinstance(values, list) or len(values) != 3:
+                raise ValueError("Expected three usage values")
+            balance, rate, count = values
+            if any(type(value) not in (int, float) or not math.isfinite(value) for value in values):
+                raise ValueError("Expected finite numeric usage values")
+        except (ValueError, TypeError, IndexError, OverflowError) as exc:
+            raise ValueError("Cannot establish free-compute eligibility from the CLI response") from exc
+        if (balance!=0 or count!=assignments or rate<0
                 or (assignments==0 and rate!=0)):
             raise ValueError("Paid balance, unexpected assignments or invalid usage. Stopping.")
         return {"balance":balance,"rate_per_hour":rate,"active_assignments":count}

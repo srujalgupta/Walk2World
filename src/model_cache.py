@@ -1,9 +1,9 @@
 """Read existing Drive caches without modifying or downloading model files."""
 import hashlib
 from pathlib import Path
-import shutil
+import os
+import tempfile
 
-from src.artifact_io import file_digest
 
 # Hugging Face model revision metadata. Git blob IDs for text, SHA-256 for LFS.
 REVISIONS = {
@@ -37,37 +37,65 @@ FILES = {
 FOLDERS = {"vggt":"vggt_1b_commercial","dino":"grounding_dino_tiny","sam":"sam2_1_hiera_small"}
 
 
+def _stream_digest(reader, expected, writer=None):
+    """Hash bounded chunks, optionally copying the same bytes to a staging file."""
+    digest = hashlib.sha256() if len(expected) == 64 else hashlib.sha1(usedforsecurity=False)
+    if len(expected) != 64:
+        digest.update(f"blob {os.fstat(reader.fileno()).st_size}\0".encode())
+    while chunk := reader.read(4 * 1024**2):
+        digest.update(chunk)
+        if writer is not None:
+            writer.write(chunk)
+    return digest.hexdigest()
+
+
 def cached_files(weights, key, repo, revision, dest):
-    """Copy and verify the pinned files once on the ephemeral Colab disk."""
+    """Publish only verified local files; a failed copy cannot poison retries.
+
+    Source caches are read-only. A valid destination is reused. Invalid local
+    files are replaced only after a matching source has been fully copied.
+    Temporary files owned by this invocation are cleaned even on interruption;
+    abandoned files from a killed process are never candidates for reuse.
+    """
     base = weights / FOLDERS[key]
     if revision != REVISIONS[key] or not base.is_dir():
         return None
-    dest.mkdir(parents=True,exist_ok=True)
-    cache = base / ("models--"+repo.replace("/","--"))
-    for name,expected in FILES[key].items():
-        target = dest/name
-        if not target.exists():
-            # DriveFS may expose a symlink as a tiny pointer file. Prefer the
-            # content-addressed blob, and never interpret arbitrary pointer text.
-            sources = [base/name] if key=="vggt" else [
-                cache/"blobs"/expected,cache/"snapshots"/revision/name]
-            if len(expected)==64 and key!="vggt":
-                sources.extend((base/"blobs").glob("*/*"))
-            for source in sources:
-                if not source.is_file() or not source.resolve().is_relative_to(base.resolve()):
+    dest.mkdir(parents=True, exist_ok=True)
+    cache = base / ("models--" + repo.replace("/", "--"))
+    for name, expected in FILES[key].items():
+        target = dest / name
+        if target.is_file():
+            with target.open("rb") as reader:
+                if _stream_digest(reader, expected) == expected:
                     continue
-                if len(expected)==64 and source.stat().st_size<1024:
+        sources = [base / name] if key == "vggt" else [
+            cache / "blobs" / expected, cache / "snapshots" / revision / name]
+        if len(expected) == 64 and key != "vggt":
+            sources.extend(sorted((base / "blobs").glob("*/*")))
+        rejected = False
+        for source in sources:
+            if not source.is_file() or not source.resolve().is_relative_to(base.resolve()):
+                continue
+            temp = None
+            try:
+                with source.open("rb") as reader, tempfile.NamedTemporaryFile(
+                    mode="wb", prefix="." + name + ".", suffix=".partial",
+                    dir=dest, delete=False,
+                ) as writer:
+                    temp = Path(writer.name)
+                    digest = _stream_digest(reader, expected, writer)
+                    writer.flush()
+                    os.fsync(writer.fileno())
+                if digest != expected:
+                    rejected = True
                     continue
-                with source.open("rb") as reader, target.open("xb") as writer:
-                    shutil.copyfileobj(reader,writer,4*1024**2)
+                os.replace(temp, target)
                 break
-            else:
-                raise FileNotFoundError(f"Missing verified {key} file {name}")
-        if len(expected)==64:
-            digest=file_digest(target)
+            finally:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
         else:
-            payload=target.read_bytes()
-            digest=hashlib.sha1(f"blob {len(payload)}\0".encode()+payload,usedforsecurity=False).hexdigest()
-        if digest!=expected:
-            raise ValueError(f"Cached {key} file differs from the pinned revision: {name}")
+            if rejected or target.exists():
+                raise ValueError(f"No cached {key} file matches the pinned revision: {name}")
+            raise FileNotFoundError(f"Missing verified {key} file {name}")
     return str(dest)

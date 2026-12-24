@@ -66,8 +66,18 @@ export function transform(m, id, {x, z, elevation, size, yaw}) {
   p.yaw_deg = yaw;
 }
 
+export class StudioValidationError extends Error {
+  constructor(message, entityId) {
+    super(message);
+    this.name = "StudioValidationError";
+    this.code = "INVALID_ENTITY";
+    this.entityId = entityId;
+  }
+}
+
 export function calibrate(m, id, meters) {
   const target = references(m).find(w => w.id === id);
+  if (!target) throw new StudioValidationError("Select an existing wall or door to calibrate.", id);
   const k = meters / measure(target);
   if (!Number.isFinite(meters) || !Number.isFinite(k) || k <= 0 || k*m.ceiling_height_m <= .5 ||
       k*m.ceiling_height_m > 100 || k*k*area(m.floor.polygon_xz) <= .05 ||
@@ -122,6 +132,9 @@ export function duplicate(m, id, base = null) {
 
 export function replaceFromRoom(m, id, base, template) {
   const old = prop(m,id);
+  if (!old) throw new StudioValidationError("Select existing furniture to replace.", id);
+  if (!base?.props?.some(p => p.id === template))
+    throw new StudioValidationError("Select an existing replacement template.", template);
   const replacement = duplicate(m,template,base);
   const [x,,z] = old.center_xyz;
   transform(m,replacement,{x,z,elevation:old.elevation_m ?? 0,yaw:old.yaw_deg ?? 0,

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Project, prop, transform, calibrate, duplicate, remove, snapWall, measure,
-         area, references, openings, doorAngle } from "../viewer/project.mjs";
+         area, references, openings, doorAngle, replaceFromRoom, StudioValidationError } from "../viewer/project.mjs";
 
 const load = path => JSON.parse(readFileSync(path, "utf8"));
 const sample = load("schemas/sample_manifest.json");
@@ -113,4 +113,26 @@ test("bad edits and imports leave history and current state intact", () => {
   assert.throws(() => project.edit(m => calibrate(m,m.walls[0].id,NaN)));
   assert.deepEqual(project.scene,before);
   assert.equal(project.past.length,0);
+});
+
+
+test("missing calibration and replacement entities preserve scene and history", () => {
+  const project = new Project(sample);
+  project.edit(m => duplicate(m, m.props[0].id));
+  project.undo(); // Keep redo history present when an edit fails.
+  for (const edit of [
+    m => calibrate(m, "missing", 2),
+    m => replaceFromRoom(m, "missing", sample, sample.props[0].id),
+    m => replaceFromRoom(m, m.props[0].id, sample, "missing"),
+    m => replaceFromRoom(m, m.props[0].id, null, "missing"),
+  ]) {
+    const before = structuredClone(project);
+    assert.throws(() => project.edit(edit), e => e instanceof StudioValidationError && e.code === "INVALID_ENTITY");
+    assert.deepEqual(project.scene, before.scene);
+    assert.deepEqual(project.past, before.past);
+    assert.deepEqual(project.future, before.future);
+    const direct = structuredClone(project.scene);
+    assert.throws(() => edit(direct), StudioValidationError);
+    assert.deepEqual(direct, before.scene);
+  }
 });

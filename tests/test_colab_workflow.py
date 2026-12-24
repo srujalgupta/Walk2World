@@ -84,8 +84,8 @@ def test_legacy_model_cache(tmp_path,monkeypatch,key):
     assert stage()==str(out)
     assert (out/"model.safetensors").read_bytes()==data
     (out/"config.json").write_bytes(b"changed")
-    with pytest.raises(ValueError,match="pinned"):
-        stage()
+    assert stage() == str(out)
+    assert (out/"config.json").read_bytes() == b"{}"
 
 
 @pytest.mark.parametrize("message", ["HTTP 429", "Quota exceeded", "RESOURCE_EXHAUSTED"])
@@ -296,3 +296,18 @@ def test_offline_job_through_export_download_and_review(tmp_path,monkeypatch):
     (local/"results/example/room_scene.glb").write_bytes(b"damaged")
     with pytest.raises(ValueError,match="Corrupt result"):
         cli.review(local,config)
+
+
+@pytest.mark.parametrize("response", [
+    "", "null", "{}", "[]", "[0,null,0]", '[0,"0",0]',
+    "[false,0,0]", "[0,0,false]", "[0,NaN,0]", "[0,Infinity,0]",
+    "[0,0,0,0]", "not json", "[0,{},0]", "[0,0,-1]",
+])
+def test_ambiguous_balance_fails_safely(monkeypatch, response):
+    client = cli.Colab.__new__(cli.Colab)
+    client.prefix = ["colab", "--auth", "adc"]
+    client.wsl = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k:
+                        SimpleNamespace(returncode=0, stdout=response))
+    with pytest.raises(ValueError):
+        client.verify_balance(0)
