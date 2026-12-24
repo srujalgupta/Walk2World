@@ -138,6 +138,35 @@ def test_collect_existing_run_and_prune(tmp_path: Path):
     assert len([p for p in runs_root.iterdir() if p.is_dir()]) == 2
 
 
+def test_viewer_iframe_and_kpi_cards(tmp_path: Path):
+    export = tmp_path / "room_ui"
+    export.mkdir()
+    (export / "scene_manifest.json").write_text(json.dumps({
+        "room_id": "room_ui",
+        "floor": {"polygon_xz": [[0, 0], [4, 0], [4, 3], [0, 3]]},
+        "walls": [{"id": "w1", "openings": [{"id": "d1", "type": "door"}]}],
+        "props": [{"id": "p1"}],
+        "modes": {"realistic": "room_realistic.glb", "stylized": "room_stylized.glb", "greybox": "room_scene.glb"},
+    }), encoding="utf-8")
+    for fname in ("room_realistic.glb", "room_stylized.glb", "room_scene.glb"):
+        (export / fname).write_bytes(b"glTF")
+
+    bundle = tester_app.collect_run_bundle(export, export_dir=export, backend="cuda")
+    cards = tester_app.render_kpi_cards(bundle)
+    assert "12.00 m²" in cards
+    assert "Complete" in cards
+
+    iframe = tester_app.render_viewer_iframe(bundle, initial_mode="realistic")
+    assert "<iframe" in iframe
+    assert "allow=\"fullscreen\"" in iframe
+    assert "Smart Walls" in iframe
+    assert "room_realistic.glb" in iframe
+    assert "w2w-viewer" not in iframe  # self-contained srcdoc needs no custom server route
+
+    empty_iframe = tester_app.render_viewer_iframe(None)
+    assert "Ready for a 3D room" in empty_iframe
+
+
 def test_gradio_app_builder_optional():
     pytest.importorskip("gradio")
     demo = tester_app.build_gradio_app(tester_app.TesterConfig(allow_downloads=False))

@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+import html
+import inspect
 import json
 import os
 from pathlib import Path
@@ -507,6 +509,19 @@ def collect_run_bundle(
     warn_count = sum(1 for r in warnings_rows if r[0] == "WARNING")
     summary_lines.append(f"- **Findings:** {critical_count} critical, {warn_count} warnings")
 
+    metrics = {
+        "name": active_export.name,
+        "backend": backend or "unknown",
+        "status": "failed" if error else ("complete" if manifest else ("preflight_ok" if (preflight_report or {}).get("passed") else "preflight_failed")),
+        "area_m2": _floor_area_m2(manifest) if manifest else None,
+        "walls": len(manifest.get("walls", [])) if manifest else None,
+        "doors": sum(1 for o in _iter_openings(manifest) if o.get("type") == "door") if manifest else None,
+        "windows": sum(1 for o in _iter_openings(manifest) if o.get("type") == "window") if manifest else None,
+        "props": len(manifest.get("props", [])) if manifest else None,
+        "critical": critical_count,
+        "warnings": warn_count,
+    }
+
     log_text = "\n".join(logs or [])
     if log_text:
         (run_dir / "tester_log.txt").write_text(log_text, encoding="utf-8")
@@ -515,6 +530,7 @@ def collect_run_bundle(
         "run_dir": str(run_dir),
         "export_dir": str(active_export),
         "summary_md": "\n".join(summary_lines),
+        "metrics": metrics,
         "glbs": glb_paths,
         "gallery": gallery_paths,
         "warnings": warnings_rows,
@@ -734,87 +750,259 @@ def process_video(
     return bundle
 
 
+VIEWER_HTML_PATH = Path(__file__).resolve().with_name("tester_viewer.html")
+
+STUDIO_CSS = """
+.gradio-container {
+  background: radial-gradient(circle at 12% 0%, #192442 0%, #0b1120 48%, #070b14 100%) !important;
+  color: #e2e8f0 !important;
+  max-width: 1480px !important;
+  margin: 0 auto !important;
+  padding: 16px 20px 28px !important;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif !important;
+}
+.w2w-hero {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+  padding: 16px 20px; margin-bottom: 14px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(30, 41, 75, 0.92), rgba(15, 23, 42, 0.92));
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+}
+.w2w-brand { display: flex; align-items: center; gap: 12px; }
+.w2w-logo {
+  width: 40px; height: 40px; border-radius: 11px;
+  background: linear-gradient(135deg, #6366f1, #38bdf8);
+  display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.45);
+}
+.w2w-title { margin: 0; font-size: 20px; font-weight: 800; color: #f8fafc; letter-spacing: -0.3px; }
+.w2w-sub { margin: 2px 0 0; font-size: 12.5px; color: #94a3b8; }
+.w2w-badge {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
+  border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0;
+}
+.w2w-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+.w2w-dot.cpu { background: #f59e0b; box-shadow: 0 0 10px #f59e0b; }
+
+.w2w-panel {
+  background: rgba(17, 25, 44, 0.88) !important;
+  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-radius: 14px !important;
+  padding: 14px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.w2w-step {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase;
+  color: #a5b4fc; margin: 0 0 6px !important;
+}
+button.primary, .w2w-primary {
+  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+  border: none !important; color: #fff !important; font-weight: 700 !important;
+  border-radius: 10px !important; box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35) !important;
+}
+button.primary:hover { filter: brightness(1.08); }
+button.secondary {
+  background: rgba(30, 41, 59, 0.9) !important; border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  color: #e2e8f0 !important; border-radius: 10px !important;
+}
+.w2w-kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin-bottom: 10px;
+}
+.w2w-kpi {
+  background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 11px; padding: 10px 12px;
+}
+.w2w-kpi .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.7px; color: #94a3b8; }
+.w2w-kpi .val { font-size: 18px; font-weight: 800; color: #f8fafc; margin-top: 2px; }
+.w2w-status {
+  padding: 10px 14px; border-radius: 11px; margin-bottom: 10px; font-size: 12.5px; font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.2); background: rgba(15, 23, 42, 0.85); color: #cbd5e1;
+}
+.w2w-status.ok { border-color: rgba(34, 197, 94, 0.45); background: rgba(20, 83, 45, 0.28); color: #bbf7d0; }
+.w2w-status.fail { border-color: rgba(248, 113, 113, 0.45); background: rgba(127, 29, 29, 0.28); color: #fecaca; }
+.w2w-status.warn { border-color: rgba(251, 191, 36, 0.45); background: rgba(120, 53, 15, 0.26); color: #fde68a; }
+"""
+
+
+def render_kpi_cards(bundle: dict | None) -> str:
+    """Render sleek status banner + metric cards for the main tester stage."""
+    if not bundle:
+        return (
+            '<div class="w2w-status">Drop a walkthrough video on the left or pick a saved room '
+            'to open it in the smart-cutaway 3D viewer.</div>'
+        )
+    m = bundle.get("metrics") or {}
+    status = m.get("status", "")
+    name = html.escape(str(m.get("name") or Path(bundle.get("export_dir", "room")).name))
+    if status == "complete":
+        cls, label = "ok", f"Complete — {name} is ready in Interactive 3D"
+    elif status == "preflight_ok":
+        cls, label = "warn", f"Video preflight passed for {name} (no GPU stage run)"
+    else:
+        err = html.escape(str(bundle.get("error") or "Run failed — check Errors & Logs tab"))
+        cls, label = "fail", f"{err}"
+    area = f"{m['area_m2']:.2f} m²" if isinstance(m.get("area_m2"), (int, float)) else "—"
+    cards = [
+        ("Area", area),
+        ("Walls", str(m["walls"]) if m.get("walls") is not None else "—"),
+        ("Doors", str(m["doors"]) if m.get("doors") is not None else "—"),
+        ("Windows", str(m["windows"]) if m.get("windows") is not None else "—"),
+        ("Props", str(m["props"]) if m.get("props") is not None else "—"),
+        ("Findings", f"{m.get('critical', 0)} crit / {m.get('warnings', 0)} warn"),
+    ]
+    grid_html = "".join(
+        f'<div class="w2w-kpi"><div class="lbl">{html.escape(lbl)}</div>'
+        f'<div class="val">{html.escape(val)}</div></div>'
+        for lbl, val in cards
+    )
+    return f'<div class="w2w-status {cls}">{label}</div><div class="w2w-kpis">{grid_html}</div>'
+
+
+def render_viewer_iframe(bundle: dict | None, initial_mode: str = "realistic") -> str:
+    """Build a self-contained smart-cutaway Three.js iframe for single-port serving."""
+    template = VIEWER_HTML_PATH.read_text(encoding="utf-8")
+    glbs = (bundle or {}).get("glbs", {})
+    modes = {
+        key: Path(path).as_posix()
+        for key, path in glbs.items()
+        if path and Path(path).is_file()
+    }
+    config = {
+        "roomName": (bundle or {}).get("metrics", {}).get("name") or "Walk2World Room",
+        "initialMode": initial_mode if initial_mode in modes else (next(iter(modes), "realistic")),
+        "modes": modes,
+    }
+    safe_json = json.dumps(config).replace("</", "<\\/")
+    page = template.replace(
+        "<script type=\"module\">",
+        f"<script>window.__W2W_CONFIG__ = {safe_json};</script>\n<script type=\"module\">",
+        1,
+    )
+    escaped = html.escape(page, quote=True)
+    return (
+        '<iframe title="Walk2World 3D Room Viewer" '
+        'allow="fullscreen" sandbox="allow-scripts allow-same-origin" '
+        'style="width:100%;height:560px;border:1px solid rgba(148,163,184,0.22);'
+        'border-radius:14px;background:#0b1120;display:block;" '
+        f'srcdoc="{escaped}"></iframe>'
+    )
+
+
+def _allowed_paths(cfg: TesterConfig) -> list[str]:
+    paths = [cfg.runs_dir, ROOT / "outputs"]
+    return [str(p.resolve()) for p in paths if p.exists() or p == cfg.runs_dir]
+
+
 def build_gradio_app(cfg: TesterConfig | None = None):
-    """Build the single-screen Gradio Blocks app (requires optional gradio package)."""
+    """Build the single-screen Gradio Blocks studio (requires optional gradio package)."""
     import gradio as gr
 
     cfg = cfg or TesterConfig.from_env()
     backend = detect_backend()
+    dot_cls = "w2w-dot cpu" if backend == "cpu" else "w2w-dot"
     backend_label = {
-        "zerogpu": "Hugging Face ZeroGPU (auto-wakes GPU on Run)",
-        "cuda": "CUDA GPU online (Colab / Kaggle / local GPU)",
-        "cpu": "CPU mode (video preflight + inspect saved 3D rooms)",
+        "zerogpu": "ZeroGPU Ready",
+        "cuda": "CUDA GPU Online",
+        "cpu": "CPU Preflight & Review",
     }[backend]
-
     existing = discover_existing_runs(cfg.runs_dir)
 
-    with gr.Blocks(title="Walk2World — Easy Room Tester") as demo:
-        state_bundle = gr.State(None)
-        gr.Markdown(
-            f"# Walk2World — Single-Screen Room Tester\n"
-            f"**Backend:** `{backend_label}` | Drop a room walkthrough video, run automatically, "
-            f"and inspect the 3D map, overlays, errors, and downloads right here."
+    blocks_kwargs: dict = {"title": "Walk2World — 3D Room Studio Tester"}
+    blocks_params = inspect.signature(gr.Blocks.__init__).parameters
+    if "css" in blocks_params:
+        blocks_kwargs["css"] = STUDIO_CSS
+    if "theme" in blocks_params:
+        blocks_kwargs["theme"] = gr.themes.Soft(
+            primary_hue="indigo",
+            secondary_hue="slate",
+            neutral_hue="slate",
         )
-        with gr.Row():
-            with gr.Column(scale=1):
-                video_input = gr.Video(label="Upload Room Video (.mp4 / .mov)", sources=["upload"])
-                with gr.Row():
-                    preset_dd = gr.Dropdown(
-                        list(FRAME_PRESETS), value=cfg.default_preset, label="Frame preset",
-                        info="Use 'light' (8 views) for fast tests on ZeroGPU.",
+
+    with gr.Blocks(**blocks_kwargs) as demo:
+        state_bundle = gr.State(None)
+        gr.HTML(
+            f'<div class="w2w-hero">'
+            f'  <div class="w2w-brand">'
+            f'    <div class="w2w-logo">W2W</div>'
+            f'    <div>'
+            f'      <h1 class="w2w-title">Walk2World Room Studio</h1>'
+            f'      <p class="w2w-sub">Upload a room walkthrough video → auto-build → explore inside in interactive 3D</p>'
+            f'    </div>'
+            f'  </div>'
+            f'  <div class="w2w-badge"><span class="{dot_cls}"></span>{html.escape(backend_label)}</div>'
+            f'</div>'
+        )
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=1, min_width=310):
+                with gr.Group(elem_classes=["w2w-panel"]):
+                    gr.HTML('<p class="w2w-step">1 · Upload Walkthrough Video</p>')
+                    video_input = gr.Video(
+                        label="Room video (.mp4 / .mov)", sources=["upload"], height=250,
                     )
-                    preprocess_dd = gr.Dropdown(list(PREPROCESS_MODES), value="pad", label="Preprocess")
-                    style_dd = gr.Dropdown(list(STYLE_PRESETS), value="low_poly", label="Stylized theme")
-                passcode_box = gr.Textbox(
-                    label="Tester passcode (if enabled)", type="password", visible=bool(cfg.passcode),
-                )
-                with gr.Row():
-                    run_btn = gr.Button("Generate 3D Room", variant="primary")
-                    check_btn = gr.Button("Check Video Only (No GPU)")
-
-                gr.Markdown("### Or Inspect an Existing Room")
-                existing_dd = gr.Dropdown(
-                    choices=existing, value=existing[0][1] if existing else None,
-                    label="Saved / previous runs",
-                )
-                load_btn = gr.Button("Load Selected Room")
-
-                gr.Markdown("### Report a Problem")
-                bug_category = gr.Dropdown(list(BUG_CATEGORIES), value=BUG_CATEGORIES[0], label="Issue type")
-                bug_reporter = gr.Textbox(label="Your name (optional)", placeholder="e.g. Krish")
-                bug_note = gr.Textbox(label="What looked wrong?", lines=3, placeholder="e.g. Bedroom entrance door is missing")
-                bug_btn = gr.Button("Save Bug Report")
-                bug_status = gr.Markdown("")
-                bug_file = gr.File(label="Saved bug report JSON", visible=False)
-
-            with gr.Column(scale=2):
-                summary_md = gr.Markdown("Upload a video or click **Load Selected Room** to start.")
-                with gr.Tabs():
-                    with gr.Tab("3D Viewer"):
-                        mode_radio = gr.Radio(
-                            ["realistic", "stylized", "greybox"],
-                            value="realistic", label="Visual Mode",
+                    gr.HTML('<p class="w2w-step" style="margin-top:10px">2 · Build Settings</p>')
+                    with gr.Row():
+                        preset_dd = gr.Dropdown(
+                            list(FRAME_PRESETS), value=cfg.default_preset, label="Frames",
                         )
-                        model_view = gr.Model3D(label="Interactive 3D Room", height=480)
+                        preprocess_dd = gr.Dropdown(list(PREPROCESS_MODES), value="pad", label="Crop")
+                        style_dd = gr.Dropdown(list(STYLE_PRESETS), value="low_poly", label="Theme")
+                    passcode_box = gr.Textbox(
+                        label="Tester passcode", type="password", visible=bool(cfg.passcode),
+                    )
+                    run_btn = gr.Button("Generate 3D Room", variant="primary", size="lg")
+                    check_btn = gr.Button("Check Video Only (No GPU)", variant="secondary")
+
+                with gr.Group(elem_classes=["w2w-panel"]):
+                    gr.HTML('<p class="w2w-step">Or Open a Saved Room</p>')
+                    existing_dd = gr.Dropdown(
+                        choices=existing, value=existing[0][1] if existing else None,
+                        label="Previous / sample rooms",
+                    )
+                    load_btn = gr.Button("Load Room in 3D", variant="secondary")
+
+            with gr.Column(scale=3, min_width=520):
+                kpi_html = gr.HTML(render_kpi_cards(None))
+                with gr.Tabs():
+                    with gr.Tab("Interactive 3D"):
+                        viewer_html = gr.HTML(render_viewer_iframe(None))
                     with gr.Tab("Overlays & Keyframes"):
-                        gallery = gr.Gallery(label="Keyframes, masks, floor plan & overlays", columns=3, height=480)
-                    with gr.Tab("Errors & Warnings"):
+                        gallery = gr.Gallery(
+                            label="Floor plan, opening overlays, masks & keyframes",
+                            columns=3, height=520, object_fit="contain",
+                        )
+                    with gr.Tab("Errors & Logs"):
                         warnings_tbl = gr.Dataframe(
                             headers=["Severity", "Stage", "Message"],
                             datatype=["str", "str", "str"],
                             interactive=False,
                         )
-                        logs_box = gr.Textbox(label="Run log & trace", lines=14, interactive=False)
-                zip_file = gr.File(label="Download Results ZIP (GLBs + manifest + reports)")
+                        logs_box = gr.Textbox(label="Live run trace", lines=14, interactive=False)
+                    with gr.Tab("Report a Bug"):
+                        gr.Markdown("Spotted a missing door, wrong size, or visual glitch? Save a note — it gets attached to the run ZIP.")
+                        bug_category = gr.Dropdown(list(BUG_CATEGORIES), value=BUG_CATEGORIES[0], label="Issue type")
+                        bug_reporter = gr.Textbox(label="Your name (optional)", placeholder="e.g. Krish")
+                        bug_note = gr.Textbox(label="What looked wrong?", lines=4, placeholder="e.g. Kitchen door is missing or counter overlaps wall")
+                        bug_btn = gr.Button("Save Bug Report", variant="primary")
+                        bug_status = gr.Markdown("")
+                        bug_file = gr.File(label="Saved bug report JSON", visible=False)
+                    with gr.Tab("Raw GLB Fallback"):
+                        mode_radio = gr.Radio(
+                            ["realistic", "stylized", "greybox"],
+                            value="realistic", label="Visual Mode",
+                        )
+                        model_view = gr.Model3D(label="Raw GLB Preview", height=480)
+                zip_file = gr.File(label="Download Full Results ZIP (3 GLBs + manifest + reports)")
 
         def _render_bundle(bundle: dict | None, mode: str = "realistic"):
             if not bundle:
-                return None, "Nothing loaded yet.", None, [], [], "", None
+                return None, render_kpi_cards(None), render_viewer_iframe(None), None, [], [], "", None
             glbs = bundle.get("glbs", {})
             chosen = glbs.get(mode) or glbs.get("realistic") or glbs.get("stylized") or glbs.get("greybox")
             return (
                 bundle,
-                bundle.get("summary_md", ""),
+                render_kpi_cards(bundle),
+                render_viewer_iframe(bundle, initial_mode=mode),
                 chosen,
                 bundle.get("gallery", []),
                 bundle.get("warnings", []),
@@ -832,8 +1020,13 @@ def build_gradio_app(cfg: TesterConfig | None = None):
                 )
                 return _render_bundle(bundle, mode)
             except Exception as exc:
+                err_bundle = {
+                    "metrics": {"status": "failed", "critical": 1, "warnings": 0},
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "glbs": {},
+                }
                 return (
-                    None, f"### Error\n{type(exc).__name__}: {exc}", None, [],
+                    None, render_kpi_cards(err_bundle), render_viewer_iframe(None), None, [],
                     [["CRITICAL", "input", str(exc)]], traceback.format_exc(), None,
                 )
 
@@ -863,7 +1056,7 @@ def build_gradio_app(cfg: TesterConfig | None = None):
             except Exception as exc:
                 return f"Could not save bug report: {exc}", gr.update(visible=False, value=None)
 
-        outputs = [state_bundle, summary_md, model_view, gallery, warnings_tbl, logs_box, zip_file]
+        outputs = [state_bundle, kpi_html, viewer_html, model_view, gallery, warnings_tbl, logs_box, zip_file]
         run_btn.click(
             lambda v, p, pr, s, c, m, progress=gr.Progress(): _on_run(v, p, pr, s, c, m, False, progress),
             inputs=[video_input, preset_dd, preprocess_dd, style_dd, passcode_box, mode_radio],
@@ -889,8 +1082,18 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args(argv)
     cfg = TesterConfig.from_env()
+    cfg.runs_dir.mkdir(parents=True, exist_ok=True)
     demo = build_gradio_app(cfg)
-    demo.launch(server_name=args.host, server_port=args.port, share=args.share or _truthy(os.environ.get("W2W_SHARE")))
+    launch_kwargs: dict = {
+        "server_name": args.host,
+        "server_port": args.port,
+        "share": args.share or _truthy(os.environ.get("W2W_SHARE")),
+        "allowed_paths": _allowed_paths(cfg),
+    }
+    launch_params = inspect.signature(demo.launch).parameters
+    if "css" in launch_params:
+        launch_kwargs["css"] = STUDIO_CSS
+    demo.launch(**launch_kwargs)
 
 
 # Hugging Face Spaces entrypoint: executes when app_file = tools/tester_app.py
@@ -898,4 +1101,6 @@ if __name__ == "__main__" or os.environ.get("SPACE_ID"):
     if __name__ == "__main__":
         main()
     else:
-        build_gradio_app(TesterConfig.from_env()).launch()
+        _cfg = TesterConfig.from_env()
+        _cfg.runs_dir.mkdir(parents=True, exist_ok=True)
+        build_gradio_app(_cfg).launch(allowed_paths=_allowed_paths(_cfg))

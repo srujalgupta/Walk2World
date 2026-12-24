@@ -54,6 +54,44 @@ Next: compare frame-balanced versus pooled point bounds for bed geometry and
 paired desk/counter masks, then investigate entrance wall support independently
 of inflated storage depth priors. Publish this tested batch under standing approval.
 
+## 2026-12-24 - Tester app UI redesign and smart-cutaway 3D viewer completed (Antigravity)
+
+Added self-contained `tools/tester_viewer.html` (Three.js 0.169) embedded via
+`iframe srcdoc` in `tools/tester_app.py`: default 3/4 cutaway with hidden
+ceiling and camera-facing Smart Walls auto-hide across 360 degrees, Top Plan,
+Inside eye-level view with WASD/Arrow walking, Realistic/Stylized/Greybox
+switching preserving camera pose, door swing (button + click), object click
+inspection, labels toggle, and fullscreen. Redesigned `tools/tester_app.py`
+with a Walk2World Dark Studio theme, hero status badge, KPI metric cards,
+larger 560 px 3D stage, tabbed bug reporting, `Raw GLB Fallback` (`gr.Model3D`),
+and `allowed_paths` scoped to tester/output directories. Fixed missing
+`facebookresearch/vggt` clone in `notebooks/Walk2World_Tester.ipynb` Cell 1.
+Zero edits to `src/`, `schemas/`, `viewer/index.html`, or `scene_manifest.json`.
+Verification: `python -m pytest -v -p no:cacheprovider tests/test_tester_app.py`
+passed 6/6 (1 optional `gradio` skip) in 7.22 s; `py_compile`, notebook JSON
+(4 cells), `node --check` on extracted `tester_viewer.html` module, and
+`tools.review_changes` (8 paths, 0 flagged) all passed. Limits: live `gradio.live`
+iframe file-loading, WebGL Smart Walls rendering, and mobile layout require
+manual browser verification in Colab. Next: pull updated branch in Colab and
+retest the kitchen video in the new cutaway 3D viewer.
+
+## 2026-12-24 - Tester app UI redesign and smart-cutaway 3D viewer batch started (Antigravity)
+
+Real Colab live test (`gradio.live`) confirmed end-to-end upload, preflight,
+and GPU launch; user feedback flagged two UX issues: (1) default `gr.Model3D`
+shows the opaque exterior shell/ceiling so testers must zoom through walls to
+look inside, and (2) default Gradio styling looks plain. Also fixed missing
+`facebookresearch/vggt` clone in `notebooks/Walk2World_Tester.ipynb` Cell 1
+(verified JSON, 4 cells). Scope: add self-contained
+`tools/tester_viewer.html` (Three.js 0.169 with default 3/4 cutaway, automatic
+ceiling hide, camera-facing smart walls, Top Plan, Inside eye-level + WASD,
+Realistic/Stylized/Greybox switcher, door swing, labels, object click info,
+and fullscreen), redesign `tools/tester_app.py` with a dark studio theme,
+KPI metric cards, larger 3D stage, and bug-report tab while keeping
+`gr.Model3D` as fallback. Preserve `src/`, `schemas/`, `viewer/index.html`,
+and `scene_manifest.json`. Pending: unit tests, syntax/HTML verification,
+and pushing verified updates to `checkpoint/colab-validation-20261223`.
+
 ## 2026-12-24 - Portable single-screen tester app completed (Antigravity)
 
 Added optional single-screen Gradio tester app (`tools/tester_app.py`),

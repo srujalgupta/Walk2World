@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Walk2World — Interactive 3D Room Viewer</title>
+<style>
+  * { box-sizing: border-box; font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1120; color: #e2e8f0; }
+  #stage { position: relative; width: 100%; height: 100%; background: radial-gradient(circle at 50% 30%, #1b2847 0%, #0b1120 75%); }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+  .toolbar {
+    position: absolute; left: 12px; right: 12px; top: 12px; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none;
+  }
+  .group {
+    display: flex; align-items: center; gap: 4px; padding: 4px;
+    background: rgba(11, 17, 32, 0.78); backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); pointer-events: auto;
+  }
+  button.chip {
+    border: none; background: transparent; color: #cbd5e1;
+    padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+  }
+  button.chip:hover { background: rgba(148, 163, 184, 0.15); color: #fff; }
+  button.chip.active {
+    background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff;
+    box-shadow: 0 2px 10px rgba(99, 102, 241, 0.4);
+  }
+  button.chip:disabled { opacity: 0.35; cursor: not-allowed; }
+  .sep { width: 1px; height: 18px; background: rgba(148, 163, 184, 0.22); margin: 0 2px; }
+
+  #labelsLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+  .pill {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(15, 23, 42, 0.82); color: #f1f5f9;
+    border: 1px solid rgba(129, 140, 248, 0.38); border-radius: 999px;
+    padding: 2px 8px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4); letter-spacing: 0.1px;
+  }
+  .pill.selected { background: #4f46e5; border-color: #c7d2fe; color: #fff; }
+
+  #infoCard {
+    position: absolute; left: 12px; bottom: 12px; z-index: 10;
+    background: rgba(11, 17, 32, 0.82); backdrop-filter: blur(12px);
+    border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 10px;
+    padding: 8px 12px; font-size: 12px; line-height: 1.4; max-width: 300px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  #infoCard strong { color: #fff; display: block; font-size: 12.5px; }
+  #infoCard span { color: #94a3b8; font-size: 11px; }
+
+  #hintPill {
+    position: absolute; right: 12px; bottom: 12px; z-index: 10;
+    background: rgba(11, 17, 32, 0.72); backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 999px;
+    padding: 6px 12px; font-size: 11px; color: #cbd5e1;
+  }
+
+  #overlay {
+    position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px;
+    background: rgba(11, 17, 32, 0.72); backdrop-filter: blur(6px);
+  }
+  #overlay.hidden { display: none; }
+  .spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid rgba(99, 102, 241, 0.22); border-top-color: #818cf8;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #overlayMsg { font-size: 13px; color: #e2e8f0; max-width: 380px; }
+  #overlaySub { font-size: 11.5px; color: #94a3b8; max-width: 380px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage">
+  <div class="toolbar">
+    <div class="group" id="modeGroup">
+      <button class="chip" data-mode="realistic">Realistic</button>
+      <button class="chip" data-mode="stylized">Stylized</button>
+      <button class="chip" data-mode="greybox">Greybox</button>
+    </div>
+    <div class="group" id="viewGroup">
+      <button class="chip active" data-view="cutaway">3/4 Cutaway</button>
+      <button class="chip" data-view="top">Top Plan</button>
+      <button class="chip" data-view="inside">Inside</button>
+      <div class="sep"></div>
+      <button class="chip active" id="smartWallsBtn" title="Automatically hide walls blocking your camera">Smart Walls</button>
+      <button class="chip" id="ceilingBtn" title="Toggle ceiling visibility">Ceiling</button>
+      <button class="chip active" id="labelsBtn" title="Toggle object labels">Labels</button>
+      <button class="chip" id="doorsBtn" title="Open or close all doors">Doors</button>
+      <button class="chip" id="fsBtn" title="Toggle fullscreen">Fullscreen</button>
+    </div>
+  </div>
+  <div id="labelsLayer"></div>
+  <div id="infoCard"><strong>Click any object</strong><span>Drag to orbit • Scroll to zoom • Right-drag to pan</span></div>
+  <div id="hintPill">Cutaway active — walls facing you auto-hide</div>
+  <div id="overlay">
+    <div class="spinner" id="spinner"></div>
+    <div id="overlayMsg">Loading 3D room…</div>
+    <div id="overlaySub">Preparing cutaway view and lighting</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const CFG = window.__W2W_CONFIG__ || { modes: {}, initialMode: "realistic", roomName: "Room" };
+
+const stage = document.getElementById("stage");
+const overlay = document.getElementById("overlay");
+const overlayMsg = document.getElementById("overlayMsg");
+const overlaySub = document.getElementById("overlaySub");
+const spinner = document.getElementById("spinner");
+const labelsLayer = document.getElementById("labelsLayer");
+const infoCard = document.getElementById("infoCard");
+const hintPill = document.getElementById("hintPill");
+
+const smartWallsBtn = document.getElementById("smartWallsBtn");
+const ceilingBtn = document.getElementById("ceilingBtn");
+const labelsBtn = document.getElementById("labelsBtn");
+const doorsBtn = document.getElementById("doorsBtn");
+const fsBtn = document.getElementById("fsBtn");
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(stage.clientWidth, stage.clientHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog("#0b1120", 16, 42);
+
+const camera = new THREE.PerspectiveCamera(52, Math.max(1, stage.clientWidth) / Math.max(1, stage.clientHeight), 0.05, 120);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxDistance = 28;
+controls.minDistance = 0.35;
+
+// Bright, even studio lighting so interiors are crystal clear without harsh shadows
+const hemi = new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.35);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xffffff, 1.55);
+key.position.set(6, 10, 6);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.bias = -0.0005;
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xc7d2fe, 0.75);
+fill.position.set(-7, 6, -5);
+scene.add(fill);
+const interiorPt = new THREE.PointLight(0xfff7ed, 0.9, 14, 1.4);
+scene.add(interiorPt);
+
+const grid = new THREE.GridHelper(24, 24, 0x334155, 0x1e293b);
+grid.position.y = -0.02;
+scene.add(grid);
+
+let currentRoot = null;
+let loadSeq = 0;
+let currentMode = CFG.initialMode || "realistic";
+let currentView = "cutaway";
+let smartWalls = true;
+let showCeiling = false;
+let showLabels = true;
+let doorsOpen = false;
+let selectedObj = null;
+let filePrefix = null;
+
+let roomCenter = new THREE.Vector3(0, 1.1, 0);
+let roomSize = new THREE.Vector3(4, 2.6, 4);
+let floorBounds = new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 2.6, 2));
+
+let walls = [];      // { obj, center, dirXZ, meshes }
+let ceilings = [];
+let doors = [];      // { obj, baseRotY, center, wallDirXZ, open }
+let labelItems = []; // { obj, name, el }
+let pickables = [];
+
+const keysHeld = new Set();
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const loader = new GLTFLoader();
+
+function showLoading(msg, sub = "", isError = false) {
+  overlay.classList.remove("hidden");
+  spinner.style.display = isError ? "none" : "block";
+  overlayMsg.textContent = msg;
+  overlaySub.textContent = sub;
+  overlayMsg.style.color = isError ? "#fca5a5" : "#e2e8f0";
+}
+function hideLoading() { overlay.classList.add("hidden"); }
+
+function getBaseOrigin() {
+  if (CFG.baseUrl) return CFG.baseUrl.replace(/\/$/, "");
+  try {
+    if (window.parent && window.parent !== window && window.parent.location.origin !== "null") {
+      return window.parent.location.origin + window.parent.location.pathname.replace(/\/$/, "");
+    }
+  } catch (_) {}
+  if (window.location.origin && window.location.origin !== "null") {
+    return window.location.origin;
+  }
+  return "";
+}
+
+async function resolveFileUrl(rawUrl) {
+  if (!rawUrl) return null;
+  if (/^(https?:|data:|blob:)/i.test(rawUrl)) return rawUrl;
+  const base = getBaseOrigin();
+  const clean = rawUrl.replace(/^\/+/, "");
+  if (filePrefix !== null) {
+    return `${base}/${filePrefix}${clean}`;
+  }
+  const candidates = ["gradio_api/file=", "file="];
+  for (const prefix of candidates) {
+    const testUrl = `${base}/${prefix}${clean}`;
+    try {
+      const r = await fetch(testUrl, { method: "HEAD" });
+      if (r.ok) { filePrefix = prefix; return testUrl; }
+    } catch (_) {}
+  }
+  filePrefix = "gradio_api/file=";
+  return `${base}/${filePrefix}${clean}`;
+}
+
+function disposeTree(obj) {
+  if (!obj) return;
+  const geos = new Set();
+  const mats = new Set();
+  const texs = new Set();
+  obj.traverse((n) => {
+    if (n.geometry) geos.add(n.geometry);
+    if (n.material) {
+      const list = Array.isArray(n.material) ? n.material : [n.material];
+      for (const m of list) {
+        mats.add(m);
+        for (const v of Object.values(m)) {
+          if (v && v.isTexture) texs.add(v);
+        }
+      }
+    }
+  });
+  texs.forEach((t) => t.dispose());
+  mats.forEach((m) => m.dispose());
+  geos.forEach((g) => g.dispose());
+}
+
+function clearLabels() {
+  labelsLayer.innerHTML = "";
+  labelItems = [];
+}
+
+function categorize(name) {
+  const n = (name || "").toLowerCase();
+  if (n.includes("ceiling")) return "ceiling";
+  if (n.includes("floor")) return "floor";
+  if (n.includes("collider")) return "collider";
+  if (n.startsWith("wall")) return "wall";
+  if (n.startsWith("door")) return "door";
+  if (n.startsWith("window")) return "window";
+  return "prop";
+}
+
+function prettyName(name) {
+  return (name || "Object").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function inspectRoot(root) {
+  walls = [];
+  ceilings = [];
+  doors = [];
+  pickables = [];
+  clearLabels();
+
+  const roomBox = new THREE.Box3();
+  const topNodes = root.children.filter((c) => c.name && !c.name.toLowerCase().includes("collider"));
+
+  // Compute floor/room bounds first (ignoring stray helpers)
+  root.traverse((n) => {
+    if (n.isMesh && !n.name.toLowerCase().includes("collider")) {
+      n.castShadow = true;
+      n.receiveShadow = true;
+      const mats = Array.isArray(n.material) ? n.material : [n.material];
+      for (const m of mats) {
+        if (m && m.side === THREE.FrontSide) m.side = THREE.DoubleSide;
+      }
+      roomBox.expandByObject(n);
+    }
+  });
+  if (!roomBox.isEmpty()) {
+    floorBounds = roomBox.clone();
+    roomBox.getCenter(roomCenter);
+    roomBox.getSize(roomSize);
+  }
+  interiorPt.position.set(roomCenter.x, Math.max(1.8, roomSize.y * 0.8), roomCenter.z);
+
+  const candidates = topNodes.length ? topNodes : root.children;
+  for (const node of candidates) {
+    const nm = node.name || "";
+    const cat = categorize(nm);
+    if (cat === "collider") { node.visible = false; continue; }
+
+    const b = new THREE.Box3().setFromObject(node);
+    const c = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    if (!b.isEmpty()) { b.getCenter(c); b.getSize(s); }
+
+    const dirXZ = new THREE.Vector2(c.x - roomCenter.x, c.z - roomCenter.z);
+    if (dirXZ.lengthSq() > 1e-4) dirXZ.normalize();
+
+    if (cat === "ceiling") {
+      ceilings.push(node);
+      continue;
+    }
+    if (cat === "wall") {
+      walls.push({ obj: node, center: c.clone(), dirXZ, box: b.clone() });
+    }
+    if (cat === "door") {
+      doors.push({ obj: node, baseRotY: node.rotation.y, center: c.clone(), dirXZ, open: false });
+    }
+    if (cat !== "floor") {
+      node.userData.w2wCat = cat;
+      node.userData.w2wName = nm;
+      node.userData.w2wSize = s;
+      pickables.push(node);
+    }
+    if (cat === "door" || cat === "window" || cat === "prop") {
+      const el = document.createElement("div");
+      el.className = "pill";
+      el.textContent = prettyName(nm);
+      labelsLayer.appendChild(el);
+      labelItems.push({ obj: node, anchor: new THREE.Vector3(c.x, b.max.y + 0.1, c.z), el, name: nm });
+    }
+  }
+  doorsBtn.disabled = doors.length === 0;
+  doorsBtn.textContent = doors.length ? (doorsOpen ? "Close Doors" : "Open Doors") : "No Doors";
+  applyVisibility();
+}
+
+function applyVisibility() {
+  for (const c of ceilings) c.visible = showCeiling;
+  ceilingBtn.classList.toggle("active", showCeiling);
+  smartWallsBtn.classList.toggle("active", smartWalls);
+  labelsBtn.classList.toggle("active", showLabels);
+  labelsLayer.style.display = showLabels ? "block" : "none";
+  updateSmartWalls();
+}
+
+function updateSmartWalls() {
+  const hideBlocking = smartWalls && currentView !== "inside";
+  const camVec = new THREE.Vector2(camera.position.x - roomCenter.x, camera.position.z - roomCenter.z);
+  const hasCamDir = camVec.lengthSq() > 0.05;
+  if (hasCamDir) camVec.normalize();
+
+  for (const w of walls) {
+    if (!hideBlocking || !hasCamDir) {
+      w.obj.visible = true;
+      continue;
+    }
+    const dot = w.dirXZ.dot(camVec);
+    w.obj.visible = dot < 0.30;
+  }
+  // Keep doors tucked on a hidden wall cleanly hidden too so nothing floats in mid-air.
+  for (const d of doors) {
+    if (!hideBlocking || !hasCamDir) {
+      d.obj.visible = true;
+      continue;
+    }
+    d.obj.visible = d.dirXZ.dot(camVec) < 0.32;
+  }
+}
+
+function setView(mode) {
+  currentView = mode;
+  document.querySelectorAll("#viewGroup [data-view]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === mode);
+  });
+  const span = Math.max(roomSize.x, roomSize.z, 3.2);
+  if (mode === "cutaway") {
+    showCeiling = false;
+    controls.target.set(roomCenter.x, roomCenter.y * 0.65, roomCenter.z);
+    camera.position.set(roomCenter.x + span * 1.15, span * 0.92, roomCenter.z + span * 1.15);
+    hintPill.textContent = smartWalls ? "Cutaway active — walls facing you auto-hide" : "3/4 View — drag to orbit";
+  } else if (mode === "top") {
+    showCeiling = false;
+    controls.target.set(roomCenter.x, 0, roomCenter.z);
+    camera.position.set(roomCenter.x, span * 1.75, roomCenter.z + 0.01);
+    hintPill.textContent = "Top Plan — scroll to zoom, drag to inspect";
+  } else if (mode === "inside") {
+    showCeiling = true;
+    const eyeY = Math.min(1.55, Math.max(1.1, roomSize.y * 0.62));
+    camera.position.set(roomCenter.x - roomSize.x * 0.16, eyeY, roomCenter.z + roomSize.z * 0.16);
+    controls.target.set(roomCenter.x + 0.25, eyeY - 0.08, roomCenter.z - 0.35);
+    hintPill.textContent = "Inside — drag to look, WASD / Arrows to walk";
+  }
+  controls.update();
+  applyVisibility();
+}
+
+function setDoors(openState) {
+  doorsOpen = openState;
+  for (const d of doors) {
+    d.open = openState;
+    d.obj.rotation.y = d.baseRotY + (openState ? Math.PI * 0.48 : 0);
+  }
+  doorsBtn.classList.toggle("active", doorsOpen);
+  if (doors.length) doorsBtn.textContent = doorsOpen ? "Close Doors" : "Open Doors";
+}
+
+function updateModeButtons() {
+  document.querySelectorAll("#modeGroup [data-mode]").forEach((btn) => {
+    const m = btn.dataset.mode;
+    const avail = Boolean(CFG.modes && CFG.modes[m]);
+    btn.disabled = !avail;
+    btn.classList.toggle("active", m === currentMode);
+  });
+}
+
+async function loadMode(mode, keepCamera = false) {
+  const raw = CFG.modes && CFG.modes[mode];
+  if (!raw) {
+    showLoading("No 3D room loaded yet", "Upload a video or pick a saved room on the left.", false);
+    spinner.style.display = "none";
+    return;
+  }
+  currentMode = mode;
+  updateModeButtons();
+  const seq = ++loadSeq;
+  showLoading(`Loading ${mode} view…`, CFG.roomName || "");
+  try {
+    const url = await resolveFileUrl(raw);
+    const gltf = await loader.loadAsync(url);
+    if (seq !== loadSeq) { disposeTree(gltf.scene); return; }
+    const savedPos = camera.position.clone();
+    const savedTarget = controls.target.clone();
+    if (currentRoot) { scene.remove(currentRoot); disposeTree(currentRoot); }
+    currentRoot = gltf.scene;
+    scene.add(currentRoot);
+    inspectRoot(currentRoot);
+    if (keepCamera) {
+      camera.position.copy(savedPos);
+      controls.target.copy(savedTarget);
+      controls.update();
+    } else {
+      setView("cutaway");
+    }
+    hideLoading();
+  } catch (err) {
+    if (seq !== loadSeq) return;
+    showLoading("Could not load 3D model", String(err?.message || err), true);
+  }
+}
+
+function updateLabels() {
+  if (!showLabels) return;
+  const w = stage.clientWidth;
+  const h = stage.clientHeight;
+  const proj = new THREE.Vector3();
+  for (const item of labelItems) {
+    if (!item.obj.visible) { item.el.style.display = "none"; continue; }
+    proj.copy(item.anchor).project(camera);
+    if (proj.z < -1 || proj.z > 1) { item.el.style.display = "none"; continue; }
+    const x = (proj.x * 0.5 + 0.5) * w;
+    const y = (-proj.y * 0.5 + 0.5) * h;
+    if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { item.el.style.display = "none"; continue; }
+    item.el.style.display = "block";
+    item.el.style.left = `${x}px`;
+    item.el.style.top = `${y}px`;
+    item.el.classList.toggle("selected", item.obj === selectedObj);
+  }
+}
+
+function stepWalk(dt) {
+  if (currentView !== "inside" || keysHeld.size === 0) return;
+  const speed = 2.0 * dt;
+  const fwd = new THREE.Vector3();
+  camera.getWorldDirection(fwd);
+  fwd.y = 0;
+  if (fwd.lengthSq() < 1e-5) return;
+  fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+  const delta = new THREE.Vector3();
+  if (keysHeld.has("w") || keysHeld.has("arrowup")) delta.addScaledVector(fwd, speed);
+  if (keysHeld.has("s") || keysHeld.has("arrowdown")) delta.addScaledVector(fwd, -speed);
+  if (keysHeld.has("d") || keysHeld.has("arrowright")) delta.addScaledVector(right, speed);
+  if (keysHeld.has("a") || keysHeld.has("arrowleft")) delta.addScaledVector(right, -speed);
+  const next = camera.position.clone().add(delta);
+  const pad = 0.25;
+  next.x = Math.min(floorBounds.max.x - pad, Math.max(floorBounds.min.x + pad, next.x));
+  next.z = Math.min(floorBounds.max.z - pad, Math.max(floorBounds.min.z + pad, next.z));
+  const move = next.sub(camera.position);
+  camera.position.add(move);
+  controls.target.add(move);
+}
+
+// Click to inspect object or swing door
+let downPos = { x: 0, y: 0 };
+renderer.domElement.addEventListener("pointerdown", (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const visible = pickables.filter((o) => o.visible);
+  const hits = raycaster.intersectObjects(visible, true);
+  if (!hits.length) {
+    selectedObj = null;
+    infoCard.innerHTML = "<strong>Click any object</strong><span>Drag to orbit • Scroll to zoom • Right-drag to pan</span>";
+    return;
+  }
+  let node = hits[0].object;
+  while (node && !node.userData.w2wName && node.parent) node = node.parent;
+  if (!node || !node.userData.w2wName) return;
+  selectedObj = node;
+  const s = node.userData.w2wSize || new THREE.Vector3();
+  const cat = node.userData.w2wCat || "object";
+  infoCard.innerHTML = `<strong>${prettyName(node.userData.w2wName)}</strong><span>${cat.toUpperCase()} • ${s.x.toFixed(2)}m × ${s.y.toFixed(2)}m × ${s.z.toFixed(2)}m</span>`;
+  const door = doors.find((d) => d.obj === node);
+  if (door) {
+    door.open = !door.open;
+    door.obj.rotation.y = door.baseRotY + (door.open ? Math.PI * 0.48 : 0);
+  }
+});
+
+// UI controls
+document.querySelectorAll("#modeGroup [data-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => loadMode(btn.dataset.mode, true));
+});
+document.querySelectorAll("#viewGroup [data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => setView(btn.dataset.view));
+});
+smartWallsBtn.addEventListener("click", () => {
+  smartWalls = !smartWalls;
+  hintPill.textContent = smartWalls ? "Cutaway active — walls facing you auto-hide" : "All walls shown — zoom inside to inspect";
+  applyVisibility();
+});
+ceilingBtn.addEventListener("click", () => { showCeiling = !showCeiling; applyVisibility(); });
+labelsBtn.addEventListener("click", () => { showLabels = !showLabels; applyVisibility(); });
+doorsBtn.addEventListener("click", () => setDoors(!doorsOpen));
+fsBtn.addEventListener("click", () => {
+  if (!document.fullscreenElement) stage.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+});
+window.addEventListener("keydown", (e) => keysHeld.add(e.key.toLowerCase()));
+window.addEventListener("keyup", (e) => keysHeld.delete(e.key.toLowerCase()));
+window.addEventListener("resize", () => {
+  const w = Math.max(1, stage.clientWidth);
+  const h = Math.max(1, stage.clientHeight);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  stepWalk(dt);
+  controls.update();
+  updateSmartWalls();
+  updateLabels();
+  renderer.render(scene, camera);
+}
+animate();
+
+updateModeButtons();
+const firstAvailable = [currentMode, "realistic", "stylized", "greybox"].find((m) => CFG.modes && CFG.modes[m]);
+if (firstAvailable) loadMode(firstAvailable, false);
+else {
+  spinner.style.display = "none";
+  overlayMsg.textContent = "Ready for a 3D room";
+  overlaySub.textContent = "Upload a walkthrough video or load a saved room on the left to inspect it in interactive 3D.";
+}
+</script>
+</body>
+</html>
