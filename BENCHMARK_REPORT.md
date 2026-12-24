@@ -1,5 +1,29 @@
 # Benchmark report
 
+## 2026-12-24 - Frame-balanced furniture bounds CPU experiment
+
+Pre-isolation full suites: system 202 passed/1 skipped, 221.23 s (process 227.559 s);
+isolated CPU 201/2, 217.89 s (process 222.307 s). Node 9 passed; six archived GLB
+strict-resource comparisons passed (83.602 s). All processes exited 0. Receipts:
+outputs/test_suite_4ilwknpt and outputs/test_suite_xrbl6o5i. Later structural-isolation
+correction: focused 20 passed in 32.89 s, exit 0. Concurrent workloads make these
+unsuitable as performance comparisons. The full suites preceded the optional-branch
+correction; the focused test and real cached replays exercised that correction.
+
+Rejected broad trial outputs/balanced_bounds_ypij8ms9: bedroom area 14.50596 to
+23.453556 m2 (+8.947596), four extra walls; kitchen area -0.002376 m2. Furniture
+bounds fed structural selection, causing unacceptable changes. No promotion.
+Corrected replays outputs/balanced_isolated_ocerzs1e completed on CPU, exit 0.
+Room_01 run 20261224_202612_f7b73b37: floor/walls/scale exact match, 14.50596 m2,
+1 door/0 windows/8 props. Bed WHD [1.337,0.700,1.189] m versus prior
+[1.297,0.645,0.657]. Warnings 7 to 6; removed TV support warning is not verified
+support. Room_02 run 20261224_202700_ab95a3a8: structure exact match, 19.62252 m2,
+1 door/1 window/17 props. Warnings 15 to 16; new Appliance_02/Counter_03 overlap
+0.001252594 m3. Both zero critical. Bedroom floorplan inspected locally; no new
+browser gameplay. All 231 original input hashes match. These are inference-derived
+sizes, not surveyed dimensions. No new GPU, Unity or memory measurements.
+Previous commit 508e375 passed [CI](https://github.com/srujalgupta/Walk2World/actions/runs/51608376065).
+
 ## 2026-12-24 - Furniture evidence regression
 
 System pytest: 197 passed/1 skipped, 142.91 s, process exit 0; isolated: 196/2,

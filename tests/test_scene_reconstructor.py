@@ -254,6 +254,15 @@ def test_synthetic_tilted_room_reconstruction(tmp_path: Path) -> None:
     node_names = set(loaded.graph.nodes_geometry)
     assert {"Floor", "Wall_North", "Wall_East", "Wall_South", "Wall_West", "Door_01", "Bed_01", "Desk_01", "Chair_01"}.issubset(node_names)
 
+    # Experimental prop estimators must preserve structure and accepted openings.
+    from src.scene_reconstructor import reconstruct_scene
+    balanced = reconstruct_scene(tmp_path / "vggt_out.npz", tmp_path / "masks.npz",
+                                 tmp_path / "detections.json", prop_bounds_policy="equal_frame")
+    assert balanced["floor"] == manifest["floor"]
+    assert balanced["walls"] == manifest["walls"]
+    assert balanced["scale_meters_per_unit"] == manifest["scale_meters_per_unit"]
+    assert all(p["reconstruction_evidence"]["bounds_policy"] == "equal_frame" for p in balanced["props"])
+
     # Every floor prop rests strictly on y = 0.0
     for pid in ("Bed_01", "Desk_01", "Chair_01"):
         tf, gname = loaded.graph[pid]

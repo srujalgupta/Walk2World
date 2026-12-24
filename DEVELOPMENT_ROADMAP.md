@@ -1,5 +1,41 @@
 # Development roadmap
 
+## 2026-12-24 - Frame-balanced bounds verified as an opt-in experiment
+
+Added src/observation_bounds.py and tests/test_observation_bounds.py; wired the
+optional prop_bounds_policy into scene_reconstructor.py with a structural-identity
+regression in tests/test_scene_reconstructor.py. Pooled remains the default.
+The first trial enlarged bedroom area to 23.453556 m2 and was rejected; archived
+outputs/balanced_bounds_ypij8ms9 is preserved. The correction computes structure
+from pooled props before applying equal-frame furniture bounds.
+Both corrected cached replays in outputs/balanced_isolated_ocerzs1e preserve floor,
+walls, scale and openings exactly. Bedroom remains 14.50596 m2, 1 door/0 windows/
+8 props; bed size changes from [1.297,0.645,0.657] to [1.337,0.700,1.189] m.
+Kitchen remains 19.62252 m2, 1 door/1 window/17 props. Warnings: bedroom 7 to 6,
+kitchen 15 to 16, zero critical. The kitchen adds Appliance_02/Counter_03 overlap;
+the removed bedroom TV support warning does not prove physically correct support.
+No default promotion or measured-accuracy claim; the original entrance and window
+remain unresolved. Source artifacts: 231/231 original hashes matched again.
+Full pre-isolation default suites: system 202 passed/1 skipped, isolated 201/2;
+Node 9 and six strict saved-GLB checks passed, all exit 0. The later corrected
+optional branch passed 20 focused tests in 32.89 s and both cached replays, exit 0.
+See BENCHMARK_REPORT.md and docs/frame_balanced_bounds.md for actual evidence and
+chronology. Unity availability rechecked; no Editor found in standard locations.
+No new GPU, Unity or browser execution, dependency changes or review packages.
+Previous commit 508e375 passed GitHub CI 51608376065. Standing branch push approval
+applies. Next: investigate entrance wall support using observed storage bounds
+separately from minimum-depth priors; preserve the accepted secondary door and
+compare both rooms before any production change.
+
+## 2026-12-24 - Frame-balanced bounds experiment started
+
+Furniture evidence commit 508e3755652e757d3bd2c7206c2c6b9e5338b37e pushed and
+remote verified; CI 51608376065 in progress. Scope: opt-in equal-frame quantile
+bounds to test observed dense-mask sampling bias. Preserve pooled default and
+multi-part counter behavior. Pending density-invariance tests, both cached rooms,
+geometry/quality comparison and regression receipts before the next push.
+No new review packages, dependencies or GPU execution.
+
 ## 2026-12-24 - Furniture source evidence verified
 
 Implemented optional per-prop reconstruction_evidence and quality version 2.2:

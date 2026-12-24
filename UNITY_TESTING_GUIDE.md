@@ -1,4 +1,11 @@
 # Unity validation
+## 24 December availability check
+
+Unity was not found on PATH or under the standard Program Files Unity Hub Editor
+directory. No Editor compilation or gameplay execution was performed; a custom
+installation location remains possible. The existing separate-project procedure
+below remains the next engine validation step.
+
 
 No compatible Unity Editor or C# compiler was found. All engine results are pending.
 Use a disposable Unity 6.0 project with Unity Test Framework. Follow

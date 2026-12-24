@@ -89,3 +89,9 @@ it in quality report version 2.2. Observations refer to frame/detection IDs and
 robust point extents before final fitting and room resizing; they are not ground
 truth or current Studio dimensions. Decomposed parts may share source observations.
 See [furniture evidence](furniture_evidence_20261224.md) for the verified scope.
+
+### Opt-in frame-balanced bounds
+
+Set `prop_bounds_policy="equal_frame"` in `run_project` reconstruction_config for
+a separate [frame-balanced experiment](frame_balanced_bounds.md). The default
+remains pooled point bounds. Existing inference is reused without model execution.

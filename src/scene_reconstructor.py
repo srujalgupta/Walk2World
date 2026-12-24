@@ -1829,8 +1829,11 @@ def _extract_props(
     tree_colors: np.ndarray | None,
     ceiling_height_m: float = 2.65,
     total_keyframes: int = 0,
+    bounds_policy: str = "pooled",
 ) -> list[dict[str, Any]]:
     """Cluster, deduplicate, and package prop bounding volumes from lifted prop masks."""
+    if bounds_policy not in {"pooled", "equal_frame"}:
+        raise ValueError("Unknown prop bounds policy")
     obs: list[dict[str, Any]] = []
     for det in lifted_detections:
         if det.label not in PROP_LABELS or det.score < 0.27 or len(det.points_aligned) < 180:
@@ -1981,11 +1984,24 @@ def _extract_props(
         sample_luma = 24 if cat in {"refrigerator", "stove", "microwave", "tv"} else (38 if cat in {"cabinet", "wardrobe", "chair"} else 65)
         rgba = _sample_rgba(np.vstack(cl["raw_list"]), color_tree, tree_colors, DEFAULT_PROP_COLORS.get(cat, [150, 150, 160, 255]), min_luma=sample_luma)
 
-        for arm_pts in _decompose_hollow_prop_points(cluster_pts, cat):
+        parts = _decompose_hollow_prop_points(cluster_pts, cat)
+        for arm_pts in parts:
             lo_q = 2 if cat == "counter" else 5
             hi_q = 98 if cat == "counter" else 95
             p_min = np.percentile(arm_pts, lo_q, axis=0)
             p_max = np.percentile(arm_pts, hi_q, axis=0)
+            applied_policy = "pooled"
+            if bounds_policy == "equal_frame" and len(parts) == 1:
+                from src.observation_bounds import equal_frame_bounds
+                frame_points = {}
+                for observation, points in zip(cl["observations"], cl["pts_list"]):
+                    selected = points[points[:, 1] <= max_prop_y]
+                    if len(selected):
+                        frame_points.setdefault(observation["frame_index"], []).append(selected)
+                if frame_points:
+                    p_min, p_max = equal_frame_bounds(
+                        {frame: np.vstack(groups) for frame, groups in frame_points.items()}, (lo_q, hi_q))
+                    applied_policy = "equal_frame"
             if cat == "counter":
                 p_min[1] = float(np.percentile(arm_pts[:, 1], 5))
                 p_max[1] = float(np.percentile(arm_pts[:, 1], 95))
@@ -2023,6 +2039,8 @@ def _extract_props(
                 "color_rgba": rgba,
                 "reconstruction_evidence": {
                     "version": "1.0", "scope": "source_cluster_before_final_fit",
+                    "bounds_policy": applied_policy,
+                    "height_bounds_policy": "pooled" if cat == "counter" else applied_policy,
                     "coordinate_space": "aligned_metric_before_room_resize",
                     "observations": sorted(deepcopy(cl["observations"]), key=lambda row: (row["frame_index"], row["detection_index"])),
                     "supporting_frames": sorted(cl["frames"]),
@@ -2684,6 +2702,7 @@ def reconstruct_scene(
     min_score: float = 0.25,
     opening_trace: OpeningTrace | None = None,
     calibration_excluded_ids: list[str] | None = None,
+    prop_bounds_policy: str = "pooled",
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2864,6 +2883,7 @@ def reconstruct_scene(
         tree_colors,
         ceiling_height_m=ceiling_height_m,
         total_keyframes=len(detections),
+        bounds_policy="pooled",
     )
     effective_shape = "box" if square_fit and room_shape == "auto" else room_shape
     floor_cfg, walls_cfg = _extract_walls_floor_and_openings(
@@ -2877,6 +2897,13 @@ def reconstruct_scene(
         total_keyframes=len(detections),
         trace=trace,
     )
+    # Furniture extent experiments must not change structural wall evidence.
+    if prop_bounds_policy != "pooled":
+        props_m = _extract_props(
+            lifted, cam_centers_m, color_tree, tree_colors,
+            ceiling_height_m=ceiling_height_m, total_keyframes=len(detections),
+            bounds_policy=prop_bounds_policy,
+        )
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
 
     for p in props_final:
