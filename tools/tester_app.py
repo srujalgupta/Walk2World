@@ -766,7 +766,6 @@ html, body { overflow-x: hidden !important; }
   font-family: "Inter", "Segoe UI", system-ui, sans-serif !important;
 }
 .w2w-main-row > * { min-width: 0 !important; }
-.w2w-settings-row { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
 .w2w-settings-row > * { min-width: 0 !important; }
 .w2w-hero {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
@@ -948,12 +947,12 @@ def build_gradio_app(cfg: TesterConfig | None = None):
                         label="Room video (.mp4 / .mov)", sources=["upload"], height=230,
                     )
                     gr.HTML('<p class="w2w-step" style="margin-top:10px">2 · Build Settings</p>')
+                    preset_dd = gr.Dropdown(
+                        list(FRAME_PRESETS), value=cfg.default_preset, label="Frames",
+                    )
                     with gr.Row(elem_classes=["w2w-settings-row"]):
-                        preset_dd = gr.Dropdown(
-                            list(FRAME_PRESETS), value=cfg.default_preset, label="Frames",
-                        )
-                        preprocess_dd = gr.Dropdown(list(PREPROCESS_MODES), value="pad", label="Crop")
-                        style_dd = gr.Dropdown(list(STYLE_PRESETS), value="low_poly", label="Theme")
+                        preprocess_dd = gr.Dropdown(list(PREPROCESS_MODES), value="pad", label="Crop", min_width=100)
+                        style_dd = gr.Dropdown(list(STYLE_PRESETS), value="low_poly", label="Theme", min_width=110)
                     passcode_box = gr.Textbox(
                         label="Tester passcode", type="password", visible=bool(cfg.passcode),
                     )
