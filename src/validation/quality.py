@@ -11,6 +11,7 @@ import trimesh
 
 from src.artifact_io import atomic_json
 from src.manifest_validation import inspect_manifest
+from src.geometry_tolerances import footprint_outside_floor, WALL_GAP_NOISE_LENGTH_M
 from src.validation.playability import footprint
 
 
@@ -81,7 +82,7 @@ def check_export(m, path):
 def assess(m, root=None):
     root = Path(root) if root else None
     validation = inspect_manifest(m,base_dir=root)
-    result = {"room_id":m.get("room_id"), "physical_ground_truth":None,
+    result = {"diagnostic_version":"2.1", "room_id":m.get("room_id"), "physical_ground_truth":None,
               "internal_validation":validation.to_dict(), "warnings":[], "critical_errors":[],
               "exports":{}, "opening_evidence":None, "accessibility":None}
     def issue(code, ids, action, critical=False, **measurements):
@@ -103,7 +104,7 @@ def assess(m, root=None):
         "scale":m["scale_meters_per_unit"], "calibration_error_m":None,
         "openings":[{"wall":w["id"],"id":o["id"],"type":o["type"],"source":o.get("source","unverified")}
                     for w in m["walls"] for o in w.get("openings",[])]}
-    if uncovered or loose:
+    if uncovered > WALL_GAP_NOISE_LENGTH_M or loose:
         issue("wall_gaps",[w["id"] for w in m["walls"]],"Check wall endpoints against the floor boundary.")
     if not m.get("studio",{}).get("measurement"):
         issue("scale_unconfirmed",[],"Compare a measured length against the room.")
@@ -116,7 +117,7 @@ def assess(m, root=None):
     for p in props:
         key = p["id"]
         outside = shapes[key].difference(poly).area
-        if outside > 1e-5:
+        if footprint_outside_floor(poly, shapes[key]):
             issue("outside_floor",[key],"Inspect footprint and wall placement.",area_m2=outside)
         y = p.get("elevation_m",0)
         supports = [q["id"] for q in props if q!=p and
@@ -134,9 +135,19 @@ def assess(m, root=None):
         depth = min(y0+p["size_whd"][1],y1+q["size_whd"][1])-max(y0,y1)
         if area>.0001 and depth>.01:
             iou = area/(a.area+b.area-area)
-            duplicate = iou>.8 and p["category"]==q["category"] and abs(y0-y1)<.05
+            compatible = p["category"] == q["category"] or frozenset((p["category"], q["category"])) in {
+                frozenset(pair) for pair in [("desk", "counter"), ("refrigerator", "wardrobe"),
+                                             ("cabinet", "bookshelf"), ("tv", "monitor")]}
+            related = any(p.get(key) == q["id"] or q.get(key) == p["id"]
+                          for key in ("supported_by", "attached_to", "parent_id"))
+            vertical_fraction = depth / min(p["size_whd"][1], q["size_whd"][1])
+            volume_ratio = min(a.area*p["size_whd"][1], b.area*q["size_whd"][1]) / max(a.area*p["size_whd"][1], b.area*q["size_whd"][1])
+            duplicate = (iou>.8 and compatible and not related and abs(y0-y1)<.05
+                         and vertical_fraction>.8 and volume_ratio>.5)
             issue("possible_duplicate" if duplicate else "box_intersection",ids,
-                  "Review the source views and actual mesh clearance.",overlap_m3=area*depth, footprint_iou=iou)
+                  "Review the source views and actual mesh clearance.",overlap_m3=area*depth, footprint_iou=iou,
+                  vertical_overlap_fraction=vertical_fraction, volume_ratio=volume_ratio,
+                  duplicate_status="suspected" if duplicate else "not_established")
     result["detector_scores"] = {p["id"]:p.get("confidence") for p in props}
     tex = m.get("realistic_textures",{})
     bundles = {"Floor":tex.get("floor",{})}

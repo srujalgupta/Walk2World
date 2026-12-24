@@ -70,3 +70,9 @@ inference requirements. GPU installation and inference checks remain pending.
 Studio V1 saves visibility and manual measurement metadata in `studio`.
 The source geometry snapshot accepts the original ceiling height and metric
 scale so calibration does not change the camera projection used for extraction.
+
+Quality and schema-adjacent geometry diagnostics now share
+`src/geometry_tolerances.py`: floor containment uses a 0.02 m distance buffer,
+while reported outside area remains the raw unbuffered area in square metres.
+Wall-gap floating-point noise uses 1e-6 m of uncovered boundary length. These
+are diagnostic tolerances; they do not expand physical player clearance.

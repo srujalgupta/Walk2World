@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from src.opening_evidence import storage_conflicts
+
 import argparse
 import json
 import math
@@ -787,6 +789,8 @@ def calibrate_metric_scale(
     target_door_height_m: float = 2.05,
     target_ceiling_height_m: float = 2.65,
     manual_scale: float | None = None,
+    diagnostics: dict | None = None,
+    excluded_door_ids: set[str] | None = None,
 ) -> tuple[float, float, str]:
     """Estimate meters-per-unit scale and room ceiling height in meters.
 
@@ -823,6 +827,9 @@ def calibrate_metric_scale(
         ceil_m = max(0.55, min(4.2, raw_ceil_y * float(manual_scale)))
         return float(manual_scale), round(ceil_m, 3), "manual_scale"
 
+    if diagnostics is not None:
+        diagnostics.update(version="1.0", physically_measured=False, door_candidates=[], alternatives=[],
+                           uncertainty_m=None, status="requires_review")
     # Secondary physical height anchors for cross-checking single-door scaling
     counter_tops_raw: list[float] = []
     fridge_heights_raw: list[float] = []
@@ -859,6 +866,11 @@ def calibrate_metric_scale(
 
     for det in lifted_detections:
         if det.label != "door" or det.score < 0.30 or len(det.points_aligned) < 400:
+            continue
+        candidate_id = f"{Path(det.frame_name).stem}:{det.det_idx}"
+        if candidate_id in (excluded_door_ids or set()):
+            if diagnostics is not None:
+                diagnostics.setdefault("excluded_door_ids", []).append(candidate_id)
             continue
         pts = det.points_aligned
         y_p05 = float(np.percentile(pts[:, 1], 5))
@@ -898,10 +910,19 @@ def calibrate_metric_scale(
         h_raw = top_y if near_floor else (top_y - bot_y)
         ceil_ratio_ok = raw_ceil_y <= 0.15 or (top_y / max(raw_ceil_y, 1e-4)) >= 0.48
         if ceil_ratio_ok and h_raw > 0.30 * max(raw_ceil_y, cam_y_med):
+            if diagnostics is not None:
+                diagnostics["door_candidates"].append(dict(
+                    candidate_id=f"{Path(det.frame_name).stem}:{det.det_idx}",
+                    score=float(det.score), raw_height=float(h_raw),
+                    candidate_scale=float(target_door_height_m/h_raw),
+                    full_view=bool(box_h_frac >= .55 and box_w_frac >= .25)))
             any_door_heights_raw.append(h_raw)
             if box_h_frac >= 0.55 and box_w_frac >= 0.25:
                 full_door_heights_raw.append(h_raw)
 
+    if diagnostics is not None:
+        diagnostics["alternatives"] = [dict(scale=float(s), source=name) for s, _, name in secondary_scales]
+        diagnostics["alternatives"].append(dict(scale=float(1.55/max(.08, cam_y_med)), source="camera_eye_height_1.55m"))
     door_heights_raw = full_door_heights_raw if full_door_heights_raw else any_door_heights_raw
 
     if door_heights_raw:
@@ -1446,16 +1467,15 @@ def _extract_walls_floor_and_openings(
                 if trace:
                     trace.observe(det, stage="3d_filter", reason="narrow_image_sliver")
                 continue
-            in_storage = any(
-                p["category"] in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"}
-                and abs(med[0] - p["center_xyz"][0]) <= 0.5 * p["size_whd"][0] + 0.18
-                and abs(med[2] - p["center_xyz"][2]) <= 0.5 * p["size_whd"][2] + 0.18
-                for p in props_m
-            )
-            if in_storage:
+            conflicts = storage_conflicts(pts, det.score, props_m)
+            if conflicts:
+                reliable = any(c["decision"] == "reject" for c in conflicts)
                 if trace:
-                    trace.observe(det, stage="3d_filter", reason="inside_storage")
-                continue
+                    trace.observe(det, stage="3d_filter", storage_conflicts=conflicts,
+                                  status="rejected" if reliable else "uncertain",
+                                  reason="inside_storage" if reliable else "storage_conflict_review")
+                if reliable:
+                    continue
         elif det.label == "window":
             in_cabinet_glass = any(
                 p["category"] in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"}
@@ -1536,6 +1556,12 @@ def _extract_walls_floor_and_openings(
             projected = pts[:, 0]*best_proj[0] + pts[:, 2]*best_proj[1]
             annotate(cluster_width_m=float(np.ptp(np.percentile(projected, [8,92]))))
         if best_wall is None or best_dist > 0.65:
+            continue
+        # A geometric wall association cannot resolve a competing storage label.
+        conflicts = [c for member in cl["members"]
+                     for c in storage_conflicts(member.points_aligned, member.score, props_m)] if cl["type"] == "door" else []
+        if conflicts:
+            annotate(stage="3d_filter", reason="storage_conflict_review", status="uncertain")
             continue
 
         wx0, wz0 = best_wall["start_xz"]
@@ -1984,6 +2010,7 @@ def _extract_props(
                 "elevation_m": round(elevation_m, 3),
                 "confidence": round(float(cl["score"]), 3),
                 "color_rgba": rgba,
+                "_supporting_frames": len(cl["frames"]),
                 "_best_cam_xz": cl["best_cam_xz"],
                 "_dx": dx,
                 "_dz": dz,
@@ -2633,6 +2660,7 @@ def reconstruct_scene(
     square_fit: bool = False,
     min_score: float = 0.25,
     opening_trace: OpeningTrace | None = None,
+    calibration_excluded_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2783,6 +2811,7 @@ def reconstruct_scene(
         cam_aligned = np.array([[0.0, max(0.35, 0.55 * y_span_raw), 0.0]], dtype=np.float64)
 
     # Step 4: Metric scale auto-calibration
+    calibration_diagnostics = {}
     scale, ceiling_height_m, cal_source = calibrate_metric_scale(
         lifted,
         world_points,
@@ -2794,6 +2823,8 @@ def reconstruct_scene(
         target_door_height_m=target_door_height_m,
         target_ceiling_height_m=target_ceiling_height_m,
         manual_scale=manual_scale,
+        diagnostics=calibration_diagnostics,
+        excluded_door_ids=set(calibration_excluded_ids or []),
     )
 
     for det in lifted:
@@ -2824,6 +2855,9 @@ def reconstruct_scene(
         trace=trace,
     )
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
+
+    for p in props_final:
+        p.pop("_supporting_frames", None)
 
     manifest = {
         "schema_version": "1.0",
@@ -2858,6 +2892,13 @@ def reconstruct_scene(
         )
     if trace:
         trace.finish(manifest)
+        calibration_diagnostics.update(selected_scale=float(scale), selected_source=cal_source,
+                                       accepted_doors=sum(o["type"] == "door" for w in walls_cfg for o in w["openings"]))
+        by_id = {row["candidate_id"]: row for row in trace.rows.values()}
+        for anchor in calibration_diagnostics.get("door_candidates", []):
+            row = by_id.get(anchor["candidate_id"], {})
+            anchor.update(opening_status=row.get("status"), opening_reason=row.get("reason"))
+        trace.meta["calibration_diagnostics"] = calibration_diagnostics
     masks_data.close()
     vggt_data.close()
     return manifest

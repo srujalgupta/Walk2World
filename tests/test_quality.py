@@ -45,3 +45,38 @@ def test_door_scale_needs_review_if_all_doors_were_rejected():
     assert "door_scale_without_door" in warnings()
     m["calibration_source"]="multi_cue_scale"
     assert "door_scale_without_door" not in warnings()
+
+
+def test_cross_category_duplicates_and_support_exclusions():
+    m=sample()
+    base=m['props'][0]
+    base.update(category='desk', size_whd=[1, .7, 1], elevation_m=0)
+    other=dict(base, id='CounterDuplicate', category='counter')
+    m['props']=[base,other]
+    def duplicates():
+        return [r for r in assess(m)['warnings'] if r['code']=='possible_duplicate']
+    assert duplicates()[0]['measurements']['duplicate_status']=='suspected'
+    other['supported_by']=base['id']
+    assert not duplicates()
+    del other['supported_by']
+    other['elevation_m']=.8
+    other['center_xyz']=[base['center_xyz'][0],1.15,base['center_xyz'][2]]
+    assert not duplicates()
+    other.update(category='sink', elevation_m=0)
+    assert not duplicates()
+
+
+def test_floor_containment_tolerance_matches_manifest_validation():
+    from src.manifest_validation import inspect_manifest
+    from src.geometry_tolerances import footprint_outside_floor
+    from shapely.geometry import box
+    floor=box(0,0,2,2)
+    assert not footprint_outside_floor(floor,box(1,1,2.019,1.5))
+    assert footprint_outside_floor(floor,box(1,1,2.021,1.5))
+    m=sample();m['props']=m['props'][:1]
+    edge=max(pt[0] for pt in m['floor']['polygon_xz'])
+    for excess in (.019,.021):
+        m['props'][0].update(size_whd=[1,1,1],center_xyz=[edge-.5+excess,.5,0],yaw_deg=0,elevation_m=0)
+        a=any(w.code=='prop_outside_floor' for w in inspect_manifest(m).quality_concerns)
+        b=any(w['code']=='outside_floor' for w in assess(m)['warnings'])
+        assert a == b == (excess>.02)

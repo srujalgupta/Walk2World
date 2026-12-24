@@ -15,6 +15,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 import warnings
 
+from src.geometry_tolerances import footprint_outside_floor
+
 from jsonschema import Draft202012Validator
 import numpy as np
 from shapely import affinity
@@ -240,7 +242,7 @@ def inspect_manifest(manifest: Any, *, base_dir: str | Path | None = None,
             report.errors.append(ValidationIssue("elevation", f"{path}.elevation_m", "out-of-range elevation_m above the ceiling"))
         footprint = affinity.translate(affinity.rotate(box(-w / 2, -d / 2, w / 2, d / 2),
                                                        -prop.get("yaw_deg", 0.0), origin=(0, 0)), x, z)
-        if not polygon.buffer(0.02).covers(footprint):
+        if footprint_outside_floor(polygon, footprint):
             report.quality_concerns.append(ValidationIssue("prop_outside_floor", path, "rotated footprint extends outside floor; review overhang or intentional placement"))
         if abs(y - (floor.get("y", 0.0) + elev + h / 2)) > 0.05:
             report.quality_concerns.append(ValidationIssue("prop_center_height", f"{path}.center_xyz", "center Y disagrees with floor/elevation/size; exporter uses floor + elevation"))
