@@ -1,4 +1,10 @@
 # Reconstruction evidence and remaining uncertainty
+## 24 December furniture evidence
+
+[Per-observation provenance](docs/furniture_evidence_20261224.md) now identifies
+source masks for dimension and classification review. It preserves geometry and
+records inferred extents separately from priors. Review status stays unreviewed.
+
 
 ## 24 December controlled calibration investigation
 

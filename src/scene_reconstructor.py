@@ -1753,6 +1753,7 @@ def _merge_cluster_into(target: dict[str, Any], src: dict[str, Any]) -> None:
     target["pts_list"].extend(src["pts_list"])
     target["raw_list"].extend(src["raw_list"])
     target["frames"].update(src["frames"])
+    target.setdefault("observations", []).extend(src.get("observations", []))
     target["score"] = max(target["score"], src["score"])
     all_p = np.vstack(target["pts_list"])
     target["min"] = np.percentile(all_p, 5, axis=0)
@@ -1848,6 +1849,14 @@ def _extract_props(
             "min": p_min,
             "max": p_max,
             "cam_xz": cam_xz,
+            "observation": {
+                "id": f"{Path(det.frame_name).stem}:{det.det_idx}",
+                "frame": Path(det.frame_name).name, "frame_index": int(det.frame_idx),
+                "detection_index": int(det.det_idx), "raw_label": det.raw_label,
+                "category": det.label, "score": float(det.score),
+                "point_count": int(len(trimmed)),
+                "bounds_p05_p95_m": [p_min.tolist(), p_max.tolist()],
+            },
         })
 
     # Seed one cluster per observation, then merge transitively until convergence
@@ -1858,6 +1867,7 @@ def _extract_props(
             "group": item["group"],
             "score": item["score"],
             "frames": {item["frame_idx"]},
+            "observations": [item["observation"]],
             "pts_list": [item["pts"]],
             "raw_list": [item["raw_pts"]],
             "min": item["min"].copy(),
@@ -1910,6 +1920,7 @@ def _extract_props(
                         kept["pts_list"].extend(cl["pts_list"])
                         kept["raw_list"].extend(cl["raw_list"])
                         kept["frames"].update(cl["frames"])
+                        kept["observations"].extend(cl["observations"])
                         all_p = np.vstack(kept["pts_list"])
                         kept["min"] = np.percentile(all_p, 5, axis=0)
                         kept["max"] = np.percentile(all_p, 95, axis=0)
@@ -2010,6 +2021,18 @@ def _extract_props(
                 "elevation_m": round(elevation_m, 3),
                 "confidence": round(float(cl["score"]), 3),
                 "color_rgba": rgba,
+                "reconstruction_evidence": {
+                    "version": "1.0", "scope": "source_cluster_before_final_fit",
+                    "coordinate_space": "aligned_metric_before_room_resize",
+                    "observations": sorted(deepcopy(cl["observations"]), key=lambda row: (row["frame_index"], row["detection_index"])),
+                    "supporting_frames": sorted(cl["frames"]),
+                    "category_scores": {label: max(o["score"] for o in cl["observations"] if o["category"] == label)
+                                        for label in sorted({o["category"] for o in cl["observations"]})},
+                    "part_bounds_m": [p_min.tolist(), p_max.tolist()],
+                    "observed_extent_m": (p_max-p_min).tolist(),
+                    "provisional_size_whd_m": [dx, h_m, dz],
+                    "review_status": "unreviewed", "physically_measured": False,
+                },
                 "_supporting_frames": len(cl["frames"]),
                 "_best_cam_xz": cl["best_cam_xz"],
                 "_dx": dx,

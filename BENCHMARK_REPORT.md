@@ -1,5 +1,19 @@
 # Benchmark report
 
+## 2026-12-24 - Furniture evidence regression
+
+System pytest: 197 passed/1 skipped, 142.91 s, process exit 0; isolated: 196/2,
+136.20 s, exit 0. Six strict saved-GLB comparisons passed with exit 0. Process durations 149.616 s and 139.205 s; workloads overlapped
+and timings are not an optimization comparison. Node 9 passed, exit 0. Receipts:
+outputs/test_suite_zvc323a2 and outputs/test_suite_eu79etsd. Focused 22 tests passed
+in 19.90 s before the interruption. Original hashes: 231/231 matched.
+Both cached experimental reconstructions preserved geometry exactly while retaining
+33/94 observation records (shared counter-cluster records are repeated by part).
+Bedroom 7 warnings/0 critical; kitchen 15/0. Bed observed pooled depth 0.65698 m;
+frame_004:0 alone spans 1.7451 m. These inferred extents are not surveyed lengths.
+No fresh GPU, Unity, browser or memory measurement. Prior published 6ae743f passed
+[GitHub CI](https://github.com/srujalgupta/Walk2World/actions/runs/51584032533).
+
 ## 2026-12-24 - Receipt-backed continuation and experimental comparison
 
 System pytest: 194 passed/1 skipped, 82.72 s; process 85.692 s, exit 0. Isolated
@@ -531,3 +545,9 @@ NaN yaw, far-outside prop, unsupported schema, negative scale. Baseline tests:
 
 No physical ground truth or measured accuracy; no fresh model inference, browser
 timings, peak memory, or Unity run. Test time is not pipeline throughput.
+
+A separate deterministic sampling-sensitivity probe used 2,000 points per view
+from the same seven retained bed observations. Estimated depth changed from
+0.656976 m to 1.192136 m (width 1.297156 to 1.337638 m). No production geometry
+was changed or accuracy claimed. Local evidence: outputs/bed_sampling_wvtnz3ii/
+comparison.json. This supports testing frame-balanced bounds before adoption.

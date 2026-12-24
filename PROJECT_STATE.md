@@ -1,5 +1,36 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-24 - Furniture source evidence verified
+
+Implemented optional per-prop reconstruction_evidence and quality version 2.2:
+source IDs, categories/scores, point counts, robust bounds, cluster alternatives
+and separate observed/provisional dimensions. See docs/furniture_evidence_20261224.md.
+Both cached experimental rooms retain identical floor, walls, scale, prop geometry
+and counts in outputs/object_evidence_c65etcyi; 33 bedroom and 94 kitchen observation
+records retained (counter parts share source records). No classification/shape fix
+is claimed. Bedroom remains 1 door/0 windows/8 props, kitchen 1/1/17.
+System 197 passed/1 skipped (142.91 s), isolated 196/2 (136.20 s), Node 9; exits 0.
+All 231 original hashes match. Six strict saved-GLB comparisons also passed, exit 0.
+Receipts: test_suite_zvc323a2 and test_suite_eu79etsd.
+Previous published checkpoint 6ae743f passed GitHub CI 51584032533.
+No dependency changes, new GPU/Unity/browser run or review packages.
+Next: compare frame-balanced versus pooled point bounds for bed geometry and
+paired desk/counter masks, then investigate entrance wall support independently
+of inflated storage depth priors. Publish this tested batch under standing approval.
+
+## 2026-12-24 - Published checkpoint and furniture evidence batch started
+
+Origin checkpoint/colab-validation-20261223 verified at 6ae743f204a36a812352ef4e2b3c6ace205ae489;
+main remains 3515e5d. Published commits: 9ad55b5 cache/Studio safeguards, a3e02a6
+opening/calibration diagnostics, 6ae743f test receipts and handover. CI run
+51584032533 is in progress (not yet claimed passed).
+Next scope: preserve observation IDs, source categories/scores and measured point
+extents through furniture clustering. This supports bed dimensions and duplicate
+classification review without changing geometry or deleting unusual objects.
+Pending synthetic merge/provenance tests, CPU reconstruction and full regression;
+push tested improvements under the user's standing branch authorization.
+No new review packages, GPU use or private artifact publication.
+
 ## 2026-12-24 - Authorized GitHub synchronization started
 
 User explicitly authorized committing and pushing completed verified work to

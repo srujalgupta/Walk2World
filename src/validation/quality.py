@@ -82,7 +82,7 @@ def check_export(m, path):
 def assess(m, root=None):
     root = Path(root) if root else None
     validation = inspect_manifest(m,base_dir=root)
-    result = {"diagnostic_version":"2.1", "room_id":m.get("room_id"), "physical_ground_truth":None,
+    result = {"diagnostic_version":"2.2", "room_id":m.get("room_id"), "physical_ground_truth":None,
               "internal_validation":validation.to_dict(), "warnings":[], "critical_errors":[],
               "exports":{}, "opening_evidence":None, "accessibility":None}
     def issue(code, ids, action, critical=False, **measurements):
@@ -148,6 +148,14 @@ def assess(m, root=None):
                   "Review the source views and actual mesh clearance.",overlap_m3=area*depth, footprint_iou=iou,
                   vertical_overlap_fraction=vertical_fraction, volume_ratio=volume_ratio,
                   duplicate_status="suspected" if duplicate else "not_established")
+    result["object_evidence"] = {p["id"]: {
+        "source_cluster": p.get("reconstruction_evidence"),
+        "current_category": p["category"], "current_size_whd_m": p["size_whd"],
+        "current_center_xyz_m": p["center_xyz"], "yaw_deg": p.get("yaw_deg", 0),
+        "geometry_source": p.get("geometry_source", "unknown"),
+        "selected_asset": p.get("stylized_asset_id"),
+        "relationships": {key:p[key] for key in ("supported_by", "attached_to", "parent_id") if key in p},
+    } for p in props}
     result["detector_scores"] = {p["id"]:p.get("confidence") for p in props}
     tex = m.get("realistic_textures",{})
     bundles = {"Floor":tex.get("floor",{})}

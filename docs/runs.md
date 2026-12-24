@@ -81,3 +81,11 @@ Reconstruction can retain assignments when room, category, dimensions, orientati
 and position agree uniquely. Missing or changed identities need review. Never
 assign old meshes using filenames alone. Inspect `orphan_assets`, `stages` and
 `warnings` in run_manifest.json. See BENCHMARK_REPORT.md for historical differences.
+
+### Source-cluster furniture evidence
+
+New reconstructions retain optional `reconstruction_evidence` on props and expose
+it in quality report version 2.2. Observations refer to frame/detection IDs and
+robust point extents before final fitting and room resizing; they are not ground
+truth or current Studio dimensions. Decomposed parts may share source observations.
+See [furniture evidence](furniture_evidence_20261224.md) for the verified scope.
