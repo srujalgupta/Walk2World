@@ -753,14 +753,21 @@ def process_video(
 VIEWER_HTML_PATH = Path(__file__).resolve().with_name("tester_viewer.html")
 
 STUDIO_CSS = """
+html, body { overflow-x: hidden !important; }
 .gradio-container {
   background: radial-gradient(circle at 12% 0%, #192442 0%, #0b1120 48%, #070b14 100%) !important;
   color: #e2e8f0 !important;
-  max-width: 1480px !important;
+  max-width: 1440px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
   margin: 0 auto !important;
-  padding: 16px 20px 28px !important;
+  padding: 14px 18px 28px !important;
+  overflow-x: hidden !important;
   font-family: "Inter", "Segoe UI", system-ui, sans-serif !important;
 }
+.w2w-main-row > * { min-width: 0 !important; }
+.w2w-settings-row { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+.w2w-settings-row > * { min-width: 0 !important; }
 .w2w-hero {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
   padding: 16px 20px; margin-bottom: 14px; border-radius: 16px;
@@ -933,15 +940,15 @@ def build_gradio_app(cfg: TesterConfig | None = None):
             f'  <div class="w2w-badge"><span class="{dot_cls}"></span>{html.escape(backend_label)}</div>'
             f'</div>'
         )
-        with gr.Row(equal_height=False):
-            with gr.Column(scale=1, min_width=310):
+        with gr.Row(equal_height=False, elem_classes=["w2w-main-row"]):
+            with gr.Column(scale=1, min_width=280):
                 with gr.Group(elem_classes=["w2w-panel"]):
                     gr.HTML('<p class="w2w-step">1 · Upload Walkthrough Video</p>')
                     video_input = gr.Video(
-                        label="Room video (.mp4 / .mov)", sources=["upload"], height=250,
+                        label="Room video (.mp4 / .mov)", sources=["upload"], height=230,
                     )
                     gr.HTML('<p class="w2w-step" style="margin-top:10px">2 · Build Settings</p>')
-                    with gr.Row():
+                    with gr.Row(elem_classes=["w2w-settings-row"]):
                         preset_dd = gr.Dropdown(
                             list(FRAME_PRESETS), value=cfg.default_preset, label="Frames",
                         )
@@ -961,7 +968,7 @@ def build_gradio_app(cfg: TesterConfig | None = None):
                     )
                     load_btn = gr.Button("Load Room in 3D", variant="secondary")
 
-            with gr.Column(scale=3, min_width=520):
+            with gr.Column(scale=3, min_width=0):
                 kpi_html = gr.HTML(render_kpi_cards(None))
                 with gr.Tabs():
                     with gr.Tab("Interactive 3D"):

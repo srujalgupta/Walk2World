@@ -228,7 +228,9 @@ async function resolveFileUrl(rawUrl) {
   if (!rawUrl) return null;
   if (/^(https?:|data:|blob:)/i.test(rawUrl)) return rawUrl;
   const base = getBaseOrigin();
-  const clean = rawUrl.replace(/^\/+/, "");
+  // Preserve leading "/" for POSIX absolute paths so Gradio's allowed_paths check matches (avoids 403).
+  const isAbs = rawUrl.startsWith("/") || /^[A-Za-z]:\//.test(rawUrl);
+  const clean = encodeURI(isAbs ? rawUrl : `/${rawUrl}`);
   if (filePrefix !== null) {
     return `${base}/${filePrefix}${clean}`;
   }
