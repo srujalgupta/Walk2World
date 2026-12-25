@@ -2,6 +2,8 @@
 
 ## 2026-12-24 - Frame-balanced bounds verified as an opt-in experiment
 
+Six additional strict GLB comparisons on the corrected experimental rooms passed, exit 0; source manifests/resources unchanged. Report: outputs/validation_6z_uqdcc/report.json.
+
 Added src/observation_bounds.py and tests/test_observation_bounds.py; wired the
 optional prop_bounds_policy into scene_reconstructor.py with a structural-identity
 regression in tests/test_scene_reconstructor.py. Pooled remains the default.

@@ -2,6 +2,8 @@
 
 ## 2026-12-24 - Frame-balanced furniture bounds CPU experiment
 
+Six additional strict GLB comparisons on the corrected experimental rooms passed, exit 0; source manifests/resources unchanged. Report: outputs/validation_6z_uqdcc/report.json.
+
 Pre-isolation full suites: system 202 passed/1 skipped, 221.23 s (process 227.559 s);
 isolated CPU 201/2, 217.89 s (process 222.307 s). Node 9 passed; six archived GLB
 strict-resource comparisons passed (83.602 s). All processes exited 0. Receipts:

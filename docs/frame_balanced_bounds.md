@@ -1,4 +1,4 @@
-ï»¿# Frame-balanced furniture bounds experiment
+Ã¯Â»Â¿# Frame-balanced furniture bounds experiment
 
 This opt-in experiment tests whether unequal mask point density biases furniture
 bounds. The production default remains `pooled`.
@@ -53,3 +53,5 @@ Appliance_02/Counter_03 overlap (0.001252594 m3). Both have zero critical findin
 All opening and prop counts are unchanged. Keep this estimator experimental.
 The bedroom floorplan was inspected, not a new browser or Unity session. The
 original entrance/window and desk/counter classification still require work.
+
+Six additional strict GLB comparisons on the corrected experimental rooms passed, exit 0; source manifests/resources unchanged. Report: outputs/validation_6z_uqdcc/report.json.
