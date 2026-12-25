@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
+
+- Added `src/boundary_estimation.py` with statistical camera pose outlier
+  filtering, 2×2 multi-offset occupancy consensus, evidence-gated borderline
+  promotion, 4-connected component selection, and per-cell uncertainty diagnostics.
+- Wired opt-in `boundary_policy="legacy" | "evidence_aware"` (default `"legacy"`)
+  into `src/scene_reconstructor.py` without changing baseline behavior.
+- Added `tests/test_boundary_estimation.py` (8 tests) and
+  `docs/boundary_estimation_20261225.md`.
+- Verified: 233 passed/2 skipped (66.08 s), Node 9 passed, 6 strict saved-GLB
+  exports passed, all exit 0 (`outputs/test_suite_0h67vs1l/receipt.json`).
+
+## 2026-12-25 - P0 occupancy sensitivity, boundary & opening investigation started (Antigravity)
+
+Verified clean baseline at `fb68e3c` on `checkpoint/colab-validation-20261223`
+(CI `51726077241` success; `main` unchanged at `3515e5d`). Started controlled
+occupancy-threshold sensitivity experiments, camera-15 analysis, evidence-aware
+boundary design, and entrance/window/scale/furniture/playability investigation.
+Pending experimental outputs, regression tests, docs and branch pushes.
+
 ## 2026-12-25 - Camera/perimeter quality diagnostics verified
 
 A read-only cached CPU profile isolated the early-camera cell: occupancy

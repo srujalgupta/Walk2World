@@ -1282,6 +1282,7 @@ def _extract_walls_floor_and_openings(
     room_shape: str = "auto",
     total_keyframes: int = 0,
     trace: OpeningTrace | None = None,
+    boundary_policy: str = "legacy",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Extract clean Manhattan room floor polygon (4+ walls), perimeter walls, and door/window cutouts."""
     x_wall_coords: list[tuple[float, float, int]] = []
@@ -1388,8 +1389,21 @@ def _extract_walls_floor_and_openings(
         min_luma=175,
     )
 
+    boundary_diagnostics: dict[str, Any] | None = None
     if room_shape == "box":
         poly_ccw = [[x_west, z_south], [x_east, z_south], [x_east, z_north], [x_west, z_north]]
+    elif boundary_policy == "evidence_aware":
+        from src.boundary_estimation import select_rectilinear_polygon_evidence_aware
+        x_lines = _cluster_wall_lines(x_wall_coords, x_west, x_east, min_sep=0.70)
+        z_lines = _cluster_wall_lines(z_wall_coords, z_south, z_north, min_sep=0.70)
+        poly_ccw, boundary_diagnostics = select_rectilinear_polygon_evidence_aware(
+            lifted_detections,
+            cam_centers_m,
+            props_m,
+            x_lines,
+            z_lines,
+            _prop_half_extents_xz,
+        )
     else:
         poly_ccw = _extract_rectilinear_polygon_coords(
             lifted_detections,
@@ -1443,7 +1457,9 @@ def _extract_walls_floor_and_openings(
     if trace:
         trace.meta.update(outer_bounds=[x_west, z_south, x_east, z_north],
                           fitted_polygon=deepcopy(poly_ccw), camera_centers_m=cam_centers_m.tolist(),
-                          shape_method=room_shape)
+                          shape_method=room_shape, boundary_policy=boundary_policy)
+        if boundary_diagnostics is not None:
+            trace.meta["boundary_diagnostics"] = boundary_diagnostics
 
     # Cluster opening candidates across frames and assign to nearest perimeter wall
     opening_clusters: list[dict[str, Any]] = []
@@ -2704,6 +2720,7 @@ def reconstruct_scene(
     opening_trace: OpeningTrace | None = None,
     calibration_excluded_ids: list[str] | None = None,
     prop_bounds_policy: str = "pooled",
+    boundary_policy: str = "legacy",
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2897,6 +2914,7 @@ def reconstruct_scene(
         room_shape=effective_shape,
         total_keyframes=len(detections),
         trace=trace,
+        boundary_policy=boundary_policy,
     )
     # Furniture extent experiments must not change structural wall evidence.
     if prop_bounds_policy != "pooled":

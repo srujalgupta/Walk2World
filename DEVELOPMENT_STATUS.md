@@ -1,5 +1,18 @@
 # Walk2World development status
 
+## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
+
+Controlled occupancy-threshold (33%–37%), grid-resolution (0.10–0.40 m), and
+origin-offset (0–11 cm) sweeps on both cached rooms completed with visual
+overlays under `outputs/occupancy_sensitivity_20261225/`. Added opt-in
+`src/boundary_estimation.py` (`boundary_policy="evidence_aware"`, default
+`"legacy"`), camera-15 statistical outlier detection, and 8 regression tests.
+System tests: 233 passed/2 skipped (66.08 s), Node 9 passed, 6 strict saved-GLB
+exports passed, all exit 0 (`outputs/test_suite_0h67vs1l/receipt.json`).
+See `docs/boundary_estimation_20261225.md`. Next: flat door-vs-storage duplicate
+safeguard (`Wardrobe_02`), curtained-window review hint, scale propagation, and
+45° door-swing checks.
+
 ## 2026-12-25 - Camera/perimeter quality diagnostics verified
 
 A read-only cached CPU profile isolated the early-camera cell: occupancy

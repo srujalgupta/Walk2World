@@ -1,5 +1,56 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
+
+Controlled occupancy-threshold sensitivity (33%–37%), grid-resolution (0.10–0.40 m),
+and origin-offset (0–11 cm) sweeps on both cached rooms completed under
+`outputs/occupancy_sensitivity_20261225/` with OpenCV visual overlays.
+Key findings: (1) bedroom cell `(0,1)` at `34.82%` (cameras `0..3`) disconnected
+cell `(0,2)` (`38.10%`, entrance door `frame_000:0`/`frame_001:0`); at `34.8%`,
+entrance moves from `2.408 m` to `0.137 m` from `Wall_02`, revealing the next
+blocker (`storage_conflict_review` from flat 7.2 cm duplicate `Wardrobe_02`).
+(2) A `5.5 cm` grid-origin shift flips `(0,1)` from `34.82%` to `41.96%` and
+`(0,2)` from `38.10%` to `34.52%`, proving single-grid hard thresholds are fragile.
+(3) Camera 15 is a VGGT pose outlier (`step=3.950 m`, `nearest=2.192 m`, outside
+outer bounds) looking out through the open entrance into the dark hallway.
+(4) Kitchen (`room_02`) is invariant across all thresholds, resolutions, and offsets.
+
+Added `src/boundary_estimation.py` (multi-offset 2×2 occupancy consensus, robust
+camera pose outlier filtering, evidence-gated borderline promotion, 4-connected
+component selection, uncertainty diagnostics) wired as opt-in
+`boundary_policy="legacy" | "evidence_aware"` (default `"legacy"`) in
+`src/scene_reconstructor.py`, plus 8 tests in `tests/test_boundary_estimation.py`.
+Cached comparison (`outputs/boundary_comparison_20261225/comparison.json`):
+`room_01` calib variant: `14.5060 -> 20.5459 m2`, outside cams `[0,1,2,3,15] -> [15]`,
+path outside `3.150 -> 1.651 m`, reachable `3.668 -> 7.199 m2`, outlier `[15]`
+detected. `room_01` default: `14.9966 -> 17.1400 m2`, entrance distance
+`0.718 -> 0.137 m`. `room_02` kitchen: unchanged (`19.6225 m2`, 1/1, 17 props,
+0 outliers). Fixed non-finite pose check when `n < min_cameras`.
+Tests: focused 45 passed (4.20 s, exit 0); full system `233 passed, 2 skipped`
+(66.08 s), Node 9 passed (185 ms), six strict saved-GLB exports passed; all exit 0.
+Receipt: `outputs/test_suite_0h67vs1l/receipt.json`. See
+`docs/boundary_estimation_20261225.md`. Next (Milestone 2): trace/fix the flat
+door-vs-wardrobe duplicate (`Wardrobe_02`), add curtained-window review hint,
+add partially-open 45° door-swing checks, and evaluate scale propagation.
+
+## 2026-12-25 - P0 occupancy sensitivity, boundary & opening investigation started (Antigravity)
+
+Verified GitHub sync on `checkpoint/colab-validation-20261223` at `fb68e3c`
+(remote clean, `main` unchanged at `3515e5d`). GitHub Actions run `51726077241`
+completed with `success`. Scope: (1) controlled occupancy-threshold sensitivity
+experiments (33%, 34%, 34.5%, 34.8%, 34.9%, 35%, 35.5%, 36%, 37%) on both
+cached rooms (`room_01` and `room_02`), keeping all other parameters fixed;
+(2) grid resolution and grid-origin offset sensitivity; (3) independent camera-15
+investigation; (4) evidence-aware boundary estimation experiments without
+bedroom-specific hardcoding; (5) full entrance and window candidate pipeline
+trace; (6) scale, furniture classification/duplicate, playability/door-swing,
+and Studio/Unity availability checks. Preserving all archived outputs, 231
+original artifacts, and the experimental bedroom's supported secondary door.
+Unity Editor confirmed absent from PATH and standard Program Files paths.
+No GPU allocation, weight downloads, CUDA/PyTorch edits, or cloud writes.
+Pending: sensitivity measurements, visual overlays, focused/full regression
+tests, documentation updates, and logical commits/pushes to this branch.
+
 ## 2026-12-25 - Camera/perimeter quality diagnostics verified
 
 A read-only cached CPU profile isolated the early-camera cell: occupancy

@@ -1,5 +1,33 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
+
+Completed controlled occupancy-threshold (33%–37%), grid resolution (0.10–0.40 m),
+and origin-offset (0–11 cm) experiments plus camera-15 analysis on both cached
+rooms (`outputs/occupancy_sensitivity_20261225/`). Added
+`src/boundary_estimation.py`, opt-in `boundary_policy` in
+`src/scene_reconstructor.py` (default `"legacy"`), 8 regression tests in
+`tests/test_boundary_estimation.py`, and `docs/boundary_estimation_20261225.md`.
+`room_01` calib variant moves outside cameras `[0,1,2,3,15] -> [15]`, path outside
+`3.150 -> 1.651 m`, reachable `3.668 -> 7.199 m2`. `room_01` default moves entrance
+distance `0.718 -> 0.137 m`. `room_02` kitchen is unchanged (`19.6225 m2`, 1/1,
+0 outliers). Full system: 233 passed/2 skipped (66.08 s), Node 9 passed, 6 strict
+saved-GLB exports passed, all exit 0 (`outputs/test_suite_0h67vs1l/receipt.json`).
+Next: Milestone 2 — flat door-vs-storage duplicate safeguard (`Wardrobe_02`),
+curtained-window review hint, scale propagation tests, and 45° door-swing check.
+
+## 2026-12-25 - P0 occupancy sensitivity, boundary & opening investigation started (Antigravity)
+
+Verified GitHub sync on `checkpoint/colab-validation-20261223` at `fb68e3c`
+(remote clean, `main` unchanged at `3515e5d`). GitHub Actions run `51726077241`
+completed with `success`. Scope: controlled occupancy-threshold sensitivity
+(33%..37%), grid resolution/offset sensitivity, camera-15 analysis, general
+evidence-aware boundary estimation, full entrance and window candidate tracing,
+scale/furniture/playability/door-swing and Studio checks using recovered T4
+predictions on CPU. Preserving all archived outputs and original artifacts.
+Unity Editor absent from PATH and standard Program Files directories. Pending:
+experiments, regressions, overlays, docs, logical commits and pushes.
+
 ## 2026-12-25 - Camera/perimeter quality diagnostics verified
 
 A read-only cached CPU profile isolated the early-camera cell: occupancy

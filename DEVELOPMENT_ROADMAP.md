@@ -1,5 +1,24 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
+
+Completed P0 controlled occupancy sensitivity (33%–37%), grid resolution/offset
+sweeps, camera-15 outlier diagnosis, and opt-in `src/boundary_estimation.py`
+(`boundary_policy="evidence_aware"`, default `"legacy"`). Verified 233/2 system,
+Node 9, 6 strict saved-GLB exports, all exit 0 (`outputs/test_suite_0h67vs1l`).
+See `docs/boundary_estimation_20261225.md`. Next: Milestone 2 — flat door vs
+wardrobe duplicate safeguard, curtained-window review hint, scale propagation,
+and 45° mid-swing door clearance tests.
+
+## 2026-12-25 - P0 occupancy sensitivity, boundary & opening investigation started (Antigravity)
+
+Verified GitHub sync on `checkpoint/colab-validation-20261223` at `fb68e3c`
+(remote clean, `main` unchanged at `3515e5d`, CI `51726077241` success).
+Starting P0 controlled occupancy-threshold sensitivity (33%..37%), grid
+resolution/offset analysis, camera-15 investigation, evidence-aware boundary
+estimation, entrance/window tracing, and P0/P1 scale, furniture, playability,
+and Studio/regression checks. No GPU inference, weight downloads, or cloud writes.
+
 ## 2026-12-25 - Camera/perimeter quality diagnostics verified
 
 A read-only cached CPU profile isolated the early-camera cell: occupancy

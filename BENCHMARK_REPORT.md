@@ -1,5 +1,34 @@
 # Benchmark report
 
+## 2026-12-25 - Controlled occupancy sensitivity & evidence-aware boundary (Milestone 1)
+
+Controlled sweeps (33%–37%, res 0.10–0.40 m, offset 0–11 cm) ran read-only on
+recovered Tesla T4 CPU inputs (`outputs/occupancy_sensitivity_20261225/`).
+Baseline `room_01` cell `(0,1)` (`34.82%`, cameras `0..3`) disconnected `(0,2)`
+(`38.10%`, entrance rays); a `5.5 cm` origin shift flipped `(0,1)` to `41.96%`
+and `(0,2)` to `34.52%`. Camera 15 had `step=3.950 m` and `nearest=2.192 m`
+(outlier). Kitchen (`room_02`) was invariant across all settings.
+
+Opt-in `boundary_policy="evidence_aware"` comparison
+(`outputs/boundary_comparison_20261225/comparison.json`):
+
+- `room_01` calib variant: `14.5060 -> 20.5459 m2`, walls `4 -> 6`, outside cams
+  `[0,1,2,3,15] -> [15]`, path outside `3.150 -> 1.651 m`, reachable
+  `3.668 -> 7.199 m2`, outliers `[15]`. Entrance distance `2.408 -> 0.840 m`
+  (`cell (0,2)` dipped to `34.29% ± 3.07%` after dropping outlier rays).
+- `room_01` default (no exclusions): `14.9966 -> 17.1400 m2`, walls `6 -> 8`,
+  reachable `3.983 -> 5.516 m2`, entrance distance `0.718 -> 0.137 m`
+  (now blocked by `storage_conflict_review` from flat 7.2 cm `Wardrobe_02`).
+- `room_02` kitchen: exact invariance (`19.6225 m2`, 6 walls, 1 door/1 window,
+  17 props, 0 outside cams, `0.000 m` path outside, `7.349 m2` reachable,
+  0 camera outliers).
+
+Verification: focused 45 passed (4.20 s, exit 0); full system `233 passed, 2 skipped`
+(66.08 s, process 70.039 s), Node 9 passed (185 ms, process 0.301 s), six strict
+saved-GLB exports passed (30.084 s); all exit 0. Receipt:
+`outputs/test_suite_0h67vs1l/receipt.json`. Same optional Gradio/OS-symlink skips.
+No GPU/Unity/browser claim or physical survey accuracy claim.
+
 ## 2026-12-25 - Camera/perimeter quality version 2.3
 
 A read-only cached CPU profile isolated the early-camera cell: occupancy
