@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
+
+- Added multi-view architectural opening-ray borderline cell promotion to
+  `src/boundary_estimation.py`.
+- Added `is_flat_door_duplicate_storage` and read-only `curtained_window_hints`
+  to `src/opening_evidence.py`, wired via opt-in `entrance_policy="evidence_aware"`
+  (default `"legacy"`) in `src/scene_reconstructor.py`.
+- Added 3 regression tests and `docs/entrance_window_trace_20261225.md`.
+- Verified: 236 passed/2 skipped (44.94 s), Node 9 passed, 6 strict exports
+  passed, all exit 0 (`outputs/test_suite_huaimsqd/receipt.json`).
+
+## 2026-12-25 - Milestone 2: Entrance recovery safeguard & curtained-window hints started (Antigravity)
+
+Started Milestone 2 on top of `7a96e25`: multi-view opening-ray borderline cell
+support, flat door-vs-storage dominance safeguard, and read-only curtained-window
+review hints.
+
 ## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
 
 - Added `src/boundary_estimation.py` with statistical camera pose outlier

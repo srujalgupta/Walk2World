@@ -1283,6 +1283,7 @@ def _extract_walls_floor_and_openings(
     total_keyframes: int = 0,
     trace: OpeningTrace | None = None,
     boundary_policy: str = "legacy",
+    entrance_policy: str = "legacy",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Extract clean Manhattan room floor polygon (4+ walls), perimeter walls, and door/window cutouts."""
     x_wall_coords: list[tuple[float, float, int]] = []
@@ -1483,15 +1484,20 @@ def _extract_walls_floor_and_openings(
                 if trace:
                     trace.observe(det, stage="3d_filter", reason="narrow_image_sliver")
                 continue
-            conflicts = storage_conflicts(pts, det.score, props_m, use_observed_bounds=True)
-            if conflicts:
-                reliable = any(c["decision"] == "reject" for c in conflicts)
+            allow_dup = entrance_policy == "evidence_aware"
+            conflicts = storage_conflicts(pts, det.score, props_m, use_observed_bounds=True,
+                                          allow_flat_door_duplicate=allow_dup)
+            blocking = [c for c in conflicts if c["decision"] != "door_dominant_duplicate"]
+            if blocking:
+                reliable = any(c["decision"] == "reject" for c in blocking)
                 if trace:
                     trace.observe(det, stage="3d_filter", storage_conflicts=conflicts,
                                   status="rejected" if reliable else "uncertain",
                                   reason="inside_storage" if reliable else "storage_conflict_review")
                 if reliable:
                     continue
+            elif conflicts and trace:
+                trace.observe(det, storage_conflicts=conflicts)
         elif det.label == "window":
             in_cabinet_glass = any(
                 p["category"] in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"}
@@ -1574,9 +1580,12 @@ def _extract_walls_floor_and_openings(
         if best_wall is None or best_dist > 0.65:
             continue
         # A geometric wall association cannot resolve a competing storage label.
+        allow_dup = entrance_policy == "evidence_aware"
         conflicts = [c for member in cl["members"]
                      for c in storage_conflicts(member.points_aligned, member.score, props_m,
-                                                use_observed_bounds=True)] if cl["type"] == "door" else []
+                                                use_observed_bounds=True,
+                                                allow_flat_door_duplicate=allow_dup)
+                     if c["decision"] != "door_dominant_duplicate"] if cl["type"] == "door" else []
         if conflicts:
             annotate(stage="3d_filter", reason="storage_conflict_review", status="uncertain")
             continue
@@ -1852,6 +1861,11 @@ def _extract_props(
     if bounds_policy not in {"pooled", "equal_frame"}:
         raise ValueError("Unknown prop bounds policy")
     obs: list[dict[str, Any]] = []
+    # Index same-frame door detections so storage observations can record exact overlap dominance.
+    doors_by_frame: dict[int, list[tuple[float, tuple[float, float, float, float]]]] = {}
+    for det in lifted_detections:
+        if det.label == "door" and det.score >= 0.28 and len(det.points_aligned) >= 350:
+            doors_by_frame.setdefault(det.frame_idx, []).append((float(det.score), tuple(float(v) for v in det.box_xyxy)))
     for det in lifted_detections:
         if det.label not in PROP_LABELS or det.score < 0.27 or len(det.points_aligned) < 180:
             continue
@@ -1859,6 +1873,11 @@ def _extract_props(
         p_min = np.percentile(trimmed, 5, axis=0)
         p_max = np.percentile(trimmed, 95, axis=0)
         cam_xz = cam_centers_m[det.frame_idx, [0, 2]] if det.frame_idx < len(cam_centers_m) else np.zeros(2)
+        det_box = tuple(float(v) for v in det.box_xyxy)
+        dominant_door = any(
+            d_score >= float(det.score) + 0.04 and _box_iou_and_containment(det_box, d_box)[0] >= 0.85
+            for d_score, d_box in doors_by_frame.get(det.frame_idx, ())
+        )
         obs.append({
             "category": det.label,
             "group": COMPATIBLE_MERGE_GROUPS.get(det.label, det.label),
@@ -1876,6 +1895,7 @@ def _extract_props(
                 "category": det.label, "score": float(det.score),
                 "point_count": int(len(trimmed)),
                 "bounds_p05_p95_m": [p_min.tolist(), p_max.tolist()],
+                "dominant_door_overlap": bool(dominant_door),
             },
         })
 
@@ -2721,6 +2741,7 @@ def reconstruct_scene(
     calibration_excluded_ids: list[str] | None = None,
     prop_bounds_policy: str = "pooled",
     boundary_policy: str = "legacy",
+    entrance_policy: str = "legacy",
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2749,6 +2770,7 @@ def reconstruct_scene(
 
     # Step 1 & 2: Filter 2D detections & lift masks to raw VGGT 3D points
     lifted: list[LiftedDetection] = []
+    window_coverings_raw: list[LiftedDetection] = []
     floor_clusters_raw: list[np.ndarray] = []
 
     trace = opening_trace
@@ -2777,6 +2799,21 @@ def reconstruct_scene(
                 trace.update(frame_name, index, stage="2d_filter", reason=reason)
 
         filtered_items = filter_frame_detections(items, (h_img, w_img), min_score=min_score, reject=rejected)
+
+        if trace:
+            for det_idx, it in enumerate(items):
+                c_lbl = normalize_label(it.get("label", ""))
+                c_score = float(it.get("score", 0.0))
+                if c_lbl in {"curtain", "blinds"} and c_score >= 0.35 and det_idx < len(frame_masks):
+                    c_mask = map_mask_to_vggt(np.asarray(frame_masks[det_idx], dtype=bool), (h_vggt, w_vggt), mode=resolved_mode)
+                    c_px = c_mask & valid_grid[s_idx]
+                    if int(c_px.sum()) >= 200:
+                        window_coverings_raw.append(LiftedDetection(
+                            frame_name=frame_name, frame_idx=s_idx, det_idx=det_idx,
+                            raw_label=str(it.get("label", "")), label=c_lbl, score=c_score,
+                            box_xyxy=tuple(float(v) for v in it["box_xyxy"]),
+                            image_hw=(h_img, w_img), points_raw=world_points[s_idx][c_px],
+                        ))
 
         for det_idx, canon_label, it in filtered_items:
             if det_idx >= len(frame_masks):
@@ -2891,6 +2928,11 @@ def reconstruct_scene(
         det.points_aligned = det.points_aligned * scale
     cam_centers_m = cam_aligned * scale
 
+    for det in window_coverings_raw:
+        pts_m = det.points_raw.astype(np.float64) @ R_total.T
+        pts_m[:, 1] -= floor_y_raw
+        det.points_aligned = pts_m * scale
+
     color_tree, tree_colors = _load_color_tree(pointcloud_ply)
 
     # Step 5: Extract props, walls, floor polygon, and openings
@@ -2915,6 +2957,7 @@ def reconstruct_scene(
         total_keyframes=len(detections),
         trace=trace,
         boundary_policy=boundary_policy,
+        entrance_policy=entrance_policy,
     )
     # Furniture extent experiments must not change structural wall evidence.
     if prop_bounds_policy != "pooled":
@@ -2968,6 +3011,9 @@ def reconstruct_scene(
             row = by_id.get(anchor["candidate_id"], {})
             anchor.update(opening_status=row.get("status"), opening_reason=row.get("reason"))
         trace.meta["calibration_diagnostics"] = calibration_diagnostics
+        from src.opening_evidence import curtained_window_hints
+        trace.meta["curtained_window_hints"] = curtained_window_hints(window_coverings_raw + lifted, walls_cfg)
+        trace.meta["entrance_policy"] = entrance_policy
     masks_data.close()
     vggt_data.close()
     return manifest

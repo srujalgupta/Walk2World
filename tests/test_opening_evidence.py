@@ -101,3 +101,92 @@ def test_calibration_exclusion_records_anchor_and_preserves_manual_override():
     scale,_,source=calibrate_metric_scale([d],world,None,cam,np.eye(3),0,'pad',manual_scale=2,
                                         excluded_door_ids={'frame_000:0'})
     assert (scale,source)==(2,'manual_scale')
+
+
+def test_flat_door_duplicate_guard_requires_thin_depth_and_unanimous_frames():
+    from src.opening_evidence import is_flat_door_duplicate_storage, storage_conflicts
+    points = np.array([[0.0, 1.0, 0.0], [0.2, 1.5, 0.02], [-0.2, 0.8, -0.02]])
+    flat_dup = {
+        'id': 'Wardrobe_Flat', 'category': 'wardrobe', 'center_xyz': [0, 1, 0],
+        'size_whd': [0.85, 2.0, 0.45], 'yaw_deg': 0, 'elevation_m': 0,
+        'confidence': 0.42, '_supporting_frames': 2,
+        'reconstruction_evidence': {
+            'coordinate_space': 'aligned_metric_before_room_resize',
+            'scope': 'source_cluster_before_final_fit',
+            'part_bounds_m': [[-0.4, 0.2, -0.035], [0.45, 2.0, 0.035]],  # 7 cm flat
+            'observations': [
+                {'frame_index': 0, 'dominant_door_overlap': True},
+                {'frame_index': 1, 'dominant_door_overlap': True},
+            ],
+        },
+    }
+    assert is_flat_door_duplicate_storage(flat_dup)
+    legacy_c = storage_conflicts(points, 0.46, [flat_dup], use_observed_bounds=True)
+    assert legacy_c[0]['decision'] == 'review'
+    guarded_c = storage_conflicts(points, 0.46, [flat_dup], use_observed_bounds=True,
+                                  allow_flat_door_duplicate=True)
+    assert guarded_c[0]['decision'] == 'door_dominant_duplicate'
+    assert guarded_c[0]['decision_basis'] == 'flat_door_duplicate_review'
+
+    deep_ward = dict(flat_dup, reconstruction_evidence=dict(
+        flat_dup['reconstruction_evidence'],
+        part_bounds_m=[[-0.4, 0.2, -0.20], [0.45, 2.0, 0.20]],
+    ))
+    assert not is_flat_door_duplicate_storage(deep_ward)
+    assert storage_conflicts(points, 0.46, [deep_ward], use_observed_bounds=True,
+                             allow_flat_door_duplicate=True)[0]['decision'] == 'review'
+
+    mixed = dict(flat_dup, reconstruction_evidence=dict(
+        flat_dup['reconstruction_evidence'],
+        observations=[
+            {'frame_index': 0, 'dominant_door_overlap': True},
+            {'frame_index': 1, 'dominant_door_overlap': False},
+        ],
+    ))
+    assert not is_flat_door_duplicate_storage(mixed)
+
+    single = dict(flat_dup, reconstruction_evidence=dict(
+        flat_dup['reconstruction_evidence'],
+        observations=[{'frame_index': 0, 'dominant_door_overlap': True}],
+    ))
+    assert not is_flat_door_duplicate_storage(single)
+
+
+def test_curtained_window_hints_surface_multiview_wall_curtains_only():
+    from dataclasses import dataclass
+    from src.opening_evidence import curtained_window_hints
+
+    @dataclass
+    class _Det:
+        frame_name: str
+        frame_idx: int
+        det_idx: int
+        raw_label: str
+        label: str
+        score: float
+        points_aligned: np.ndarray
+
+    pts = np.column_stack([
+        np.full(250, 1.48),
+        np.linspace(0.9, 1.9, 250),
+        np.linspace(-3.5, -2.8, 250),
+    ])
+    low_sheet = np.column_stack([
+        np.full(250, 0.2),
+        np.linspace(0.2, 0.8, 250),
+        np.linspace(-3.5, -2.8, 250),
+    ])
+    walls = [{'id': 'Wall_East', 'start_xz': [1.5, -5.0], 'end_xz': [1.5, 0.0]}]
+    dets = [
+        _Det('frame_009.jpg', 9, 0, 'curtain', 'curtain', 0.57, pts),
+        _Det('frame_010.jpg', 10, 1, 'curtain', 'curtain', 0.54, pts),
+        _Det('frame_010.jpg', 10, 15, 'window', 'window', 0.31, pts[:150]),
+        _Det('frame_007.jpg', 7, 11, 'curtain', 'curtain', 0.45, low_sheet),
+        _Det('frame_008.jpg', 8, 10, 'curtain', 'curtain', 0.45, low_sheet),
+    ]
+    hints = curtained_window_hints(dets, walls)
+    assert len(hints) == 1
+    assert hints[0]['wall_id'] == 'Wall_East'
+    assert hints[0]['status'] == 'manual_review_only'
+    assert hints[0]['nearby_window_candidates'] == ['frame_010:15']
+    assert hints[0]['supporting_frames'] == [9, 10]

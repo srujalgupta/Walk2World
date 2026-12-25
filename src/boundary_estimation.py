@@ -312,6 +312,22 @@ def select_rectilinear_polygon_evidence_aware(
             core_accepted.add(ij)
             c["status"] = "core_accepted"
 
+    # Count distinct inlier frames with architectural opening (door/window) evidence in each cell
+    opening_frames_by_ij: dict[tuple[int, int], set[int]] = {ij: set() for ij in cells_by_ij}
+    for det in lifted_detections:
+        if det.label not in {"door", "window"} or len(det.points_aligned) < 200:
+            continue
+        if det.frame_idx >= len(inlier_mask) or not bool(inlier_mask[det.frame_idx]):
+            continue
+        med_xz = np.median(det.points_aligned[:, [0, 2]], axis=0)
+        mx, mz = float(med_xz[0]), float(med_xz[1])
+        for ij, c in cells_by_ij.items():
+            xa, za, xb, zb = c["bounds_xz"]
+            if xa <= mx <= xb and za <= mz <= zb:
+                opening_frames_by_ij[ij].add(int(det.frame_idx))
+    for ij, c in cells_by_ij.items():
+        c["opening_inlier_frames"] = sorted(opening_frames_by_ij[ij])
+
     # Phase 2: Controlled promotion of borderline cells with camera or bridge evidence
     borderline_accepted: set[tuple[int, int]] = set()
     for ij, c in cells_by_ij.items():
@@ -340,6 +356,24 @@ def select_rectilinear_polygon_evidence_aware(
             c["status"] = "borderline_bridge_accepted"
         else:
             c["status"] = "rejected_borderline_insufficient_evidence"
+
+    # Phase 2b: Multi-view architectural opening-ray support for cells adjacent to a camera-occupied cell
+    # (e.g. a closed entrance door viewed from immediately outside/inside without camera centers past the wall)
+    accepted_with_cams = {
+        ij for ij in (core_accepted | borderline_accepted)
+        if len(cells_by_ij[ij]["inlier_camera_indices"]) >= 1
+    }
+    for ij, c in cells_by_ij.items():
+        if ij in core_accepted or ij in borderline_accepted:
+            continue
+        if c["occ_mean"] < max(borderline_threshold, 0.30) or c["occ_max"] < accept_threshold:
+            continue
+        if len(c["opening_inlier_frames"]) < 2 or c["ray2_frac"] < 0.20 or c["floor_frac"] < 0.05:
+            continue
+        ci, cj = ij
+        if any(nb in accepted_with_cams for nb in ((ci - 1, cj), (ci + 1, cj), (ci, cj - 1), (ci, cj + 1))):
+            borderline_accepted.add(ij)
+            c["status"] = "borderline_opening_ray_accepted"
 
     # Phase 3: Retain the single 4-connected component maximizing camera + area support
     candidates = core_accepted | borderline_accepted

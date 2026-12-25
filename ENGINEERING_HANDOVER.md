@@ -1,5 +1,29 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
+
+Implemented multi-view opening-ray borderline cell promotion (`src/boundary_estimation.py`),
+flat door-vs-storage dominance safeguard and read-only `curtained_window_hints`
+(`src/opening_evidence.py`), and opt-in `entrance_policy="evidence_aware"`
+(`src/scene_reconstructor.py`, default `"legacy"`).
+- `room_01` calib variant + `evidence_aware`: **2 doors** (`Door_01` entrance +
+  `Door_02` east), `23.4183 m2`, reachable `9.545 m2`, outside cams `[15]`, 0 critical.
+- `room_01` default + `evidence_aware`: **1 door** (`Door_01` entrance), `17.1400 m2`.
+- `room_02` kitchen: unchanged (`19.6225 m2`, 1 door / 1 window, 17 props, 0 outliers).
+- `curtained_window_hints`: flags occluded `Wall_08` window (`frame_009:0/7`,
+  `frame_010:1/5`, sliver `frame_010:15`) as `manual_review_only`.
+Full tests: `236 passed, 2 skipped` (44.94 s), Node 9 passed, 6 strict exports
+passed, all exit 0 (`outputs/test_suite_huaimsqd/receipt.json`).
+See `docs/entrance_window_trace_20261225.md`. Next: Milestone 3 — scale
+propagation checks, phantom `Wardrobe_02` deduplication, 45° door-swing checks.
+
+## 2026-12-25 - Milestone 2: Entrance recovery safeguard & curtained-window hints started (Antigravity)
+
+Milestone 1 pushed at `7a96e25`. Scope: multi-view opening-ray borderline cell
+support, flat door-vs-storage dominance safeguard (`Wardrobe_02` root cause),
+opt-in `entrance_policy="evidence_aware"`, and read-only curtained-window review
+hints. Pending: focused & full regressions, cached comparisons, commit and push.
+
 ## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
 
 Completed controlled occupancy-threshold (33%–37%), grid resolution (0.10–0.40 m),

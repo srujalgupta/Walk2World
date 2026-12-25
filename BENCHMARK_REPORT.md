@@ -1,5 +1,28 @@
 # Benchmark report
 
+## 2026-12-25 - Entrance recovery & curtained-window hints (Milestone 2)
+
+Opt-in `boundary_policy="evidence_aware"` + `entrance_policy="evidence_aware"`
+(`outputs/entrance_recovery_20261225/comparison.json`, full exports
+`outputs/evidence_aware_experiment_20261225/`):
+
+- `room_01` calib variant: `14.5060 -> 23.4183 m2`, walls `4 -> 8`, doors
+  `1 -> 2` (`Door_01` entrance `0.865×2.15 m` at `0.137 m` from `Wall_02`,
+  `Door_02` east `0.75×1.95 m`), outside cams `[0,1,2,3,15] -> [15]`, reachable
+  `3.668 -> 9.545 m2`, 0 critical / 8 warnings.
+- `room_01` default (fresh GPU): `14.9966 -> 17.1400 m2`, doors `0 -> 1`
+  (`Door_01` entrance `0.75×2.048 m`), reachable `3.983 -> 5.714 m2`.
+- `room_02` kitchen: exact invariance (`19.6225 m2`, 6 walls, 1 door / 1 window,
+  17 props, 0 outside cams, 0 outliers, `7.349 m2` reachable, 0 critical / 15 warnings).
+- `curtained_window_hints`: `room_01` `Wall_08` (`frame_009:0/7`, `frame_010:1/5`,
+  sliver `frame_010:15`, sill `0.939 m`, top `1.929 m`, `manual_review_only`).
+
+Verification: focused 33 passed (4.06 s, exit 0); full system `236 passed, 2 skipped`
+(44.94 s, process 46.825 s), Node 9 passed (255 ms, process 0.826 s), 6 strict
+saved-GLB exports passed (22.335 s); all exit 0. Receipt:
+`outputs/test_suite_huaimsqd/receipt.json`. Same optional Gradio/OS-symlink skips.
+No GPU/Unity/physical-survey claim.
+
 ## 2026-12-25 - Controlled occupancy sensitivity & evidence-aware boundary (Milestone 1)
 
 Controlled sweeps (33%–37%, res 0.10–0.40 m, offset 0–11 cm) ran read-only on

@@ -1,5 +1,51 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
+
+Added multi-view architectural opening-ray borderline cell promotion in
+`src/boundary_estimation.py`, flat door-vs-storage dominance safeguard
+(`is_flat_door_duplicate_storage`, `allow_flat_door_duplicate`) and read-only
+`curtained_window_hints` in `src/opening_evidence.py`, wired as opt-in
+`entrance_policy="legacy" | "evidence_aware"` (default `"legacy"`) in
+`src/scene_reconstructor.py`. Added 3 new regression tests across
+`tests/test_boundary_estimation.py` and `tests/test_opening_evidence.py`.
+
+Cached results (`outputs/entrance_recovery_20261225/comparison.json` and full
+exports `outputs/evidence_aware_experiment_20261225/`):
+- `room_01` calib variant + `evidence_aware`: **2 doors recovered** — entrance
+  `Door_01` (`Wall_02`, `0.865×2.15 m`, directly reachable from spawn) AND
+  secondary `Door_02` (`Wall_07`, `0.75×1.95 m`); `23.4183 m2`, outside cams
+  `[15]`, reachable `3.668 -> 9.545 m2`, 0 critical / 8 warnings.
+- `room_01` default (fresh GPU) + `evidence_aware`: `0 -> 1` door (`Door_01`
+  entrance `0.75×2.048 m`), `14.9966 -> 17.1400 m2`, reachable `3.983 -> 5.714 m2`.
+- `room_02` kitchen: 100% invariant (`19.6225 m2`, 6 walls, 1 door / 1 window,
+  17 props, 0 outside cams, 0 outliers, 0 critical / 15 warnings).
+- `curtained_window_hints` (read-only `manual_review_only`): accurately flags
+  `room_01` `Wall_08` (`frame_009:0/7`, `frame_010:1/5`, sliver `frame_010:15`,
+  sill `0.939 m`, top `1.929 m`) without inventing a wall cutout.
+- Visual inspection of exported `floorplan_diagram.png` and `walkability_debug.png`
+  confirmed straight reachable path from spawn to `Door_01` entrance and revealed
+  phantom `Wardrobe_02` still remaining beside `Door_01`.
+
+Verification: focused 33 passed (4.06 s, exit 0); full system `236 passed, 2 skipped`
+(44.94 s), Node 9 passed (255 ms), six strict saved-GLB exports passed; all exit 0.
+Receipt: `outputs/test_suite_huaimsqd/receipt.json`. Privacy scan: 9 paths, 0 flagged.
+Milestone 1 commit `7a96e25` pushed; CI `51728688818` running/verified next.
+See `docs/entrance_window_trace_20261225.md`. Next (Milestone 3): P0/P1 scale
+propagation & diagnostics, phantom `Wardrobe_02` cleanup, and 45° partially-open
+door-swing collision checks.
+
+## 2026-12-25 - Milestone 2: Entrance recovery safeguard & curtained-window hints started (Antigravity)
+
+Milestone 1 committed and pushed as `7a96e25` on
+`checkpoint/colab-validation-20261223`. Scope: (1) multi-view architectural
+opening-ray support for borderline cells in `src/boundary_estimation.py`;
+(2) general flat door-vs-storage dominance safeguard in `src/opening_evidence.py`
+and opt-in `entrance_policy="evidence_aware"` in `src/scene_reconstructor.py`
+(default `"legacy"`); (3) read-only curtained-window review hints (never
+auto-cutting walls); (4) regression tests and before/after comparisons on both
+cached rooms. Pending: tests, full regression, docs, commit and push.
+
 ## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
 
 Controlled occupancy-threshold sensitivity (33%–37%), grid-resolution (0.10–0.40 m),

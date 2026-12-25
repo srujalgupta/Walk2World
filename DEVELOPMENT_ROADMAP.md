@@ -1,5 +1,20 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
+
+Recovered both real bedroom doors opt-in (`entrance_policy="evidence_aware"`,
+`boundary_policy="evidence_aware"`) while keeping kitchen 100% invariant and
+preserving mirrored-wardrobe rejection. Added read-only `curtained_window_hints`.
+Full tests: 236/2 system, Node 9, 6 strict exports, all exit 0
+(`outputs/test_suite_huaimsqd`). Next: Milestone 3 — scale propagation tests,
+phantom `Wardrobe_02` removal, and 45° mid-swing door clearance validation.
+
+## 2026-12-25 - Milestone 2: Entrance recovery safeguard & curtained-window hints started (Antigravity)
+
+Milestone 1 pushed at `7a96e25`. Implementing P0 entrance recovery (multi-view
+opening-ray boundary support + flat door-vs-storage dominance safeguard) and
+read-only curtained-window review hints. Default legacy path remains unchanged.
+
 ## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
 
 Completed P0 controlled occupancy sensitivity (33%–37%), grid resolution/offset

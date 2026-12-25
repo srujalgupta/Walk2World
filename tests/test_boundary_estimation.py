@@ -175,3 +175,32 @@ def test_evidence_aware_does_not_expand_for_pose_outlier_camera():
     assert by_ij[(1, 0)]["inlier_camera_indices"] == []
     assert by_ij[(1, 0)]["outlier_camera_indices"] == [5]
     assert by_ij[(1, 0)]["status"].startswith("rejected")
+
+
+def test_evidence_aware_promotes_adjacent_multiview_opening_ray_cell():
+    """A zero-camera borderline cell (0.30..0.35) adjacent to a camera cell with 2+ opening frames."""
+    x_lines = [0.0, 2.0]
+    z_lines = [0.0, 2.0, 3.6, 5.2]
+    # (0,0): dense core with cameras; (0,1): camera corridor;
+    # (0,2): zero cameras standing inside, but ~32% occ + >=2 door frames looking in
+    dets = [
+        _Det(0, "floor", _make_dense_floor(0.1, 1.9, 0.1, 1.9, 25)),
+        _Det(1, "floor", _make_dense_floor(0.1, 1.9, 2.1, 3.5, 22)),
+        _Det(2, "floor", _make_dense_floor(0.6, 1.35, 3.65, 4.10, 14)),
+        _Det(0, "door", _make_dense_floor(0.5, 1.5, 4.35, 4.55, 16)),
+        _Det(1, "door", _make_dense_floor(0.5, 1.5, 4.35, 4.55, 16)),
+        _Det(2, "wall", _make_dense_floor(0.4, 1.6, 4.35, 4.55, 16)),
+    ]
+    cams = np.array([
+        [1.0, 1.7, 2.4],
+        [1.0, 1.7, 2.9],
+        [1.0, 1.7, 1.0],
+        [0.9, 1.7, 1.2],
+        [1.1, 1.7, 1.1],
+    ])
+    _, diag = select_rectilinear_polygon_evidence_aware(
+        dets, cams, [], x_lines, z_lines, _prop_half_extents,
+    )
+    by_ij = {(c["i"], c["j"]): c for c in diag["cells"]}
+    assert by_ij[(0, 2)]["opening_inlier_frames"] == [0, 1]
+    assert by_ij[(0, 2)]["status"] in ("core_accepted", "borderline_opening_ray_accepted")

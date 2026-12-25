@@ -1,5 +1,17 @@
 # Walk2World development status
 
+## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
+
+Opt-in `boundary_policy="evidence_aware"` + `entrance_policy="evidence_aware"`
+recovers **both** real bedroom doors (`Door_01` entrance + `Door_02` east) in
+the calibration variant (`23.4183 m2`, reachable `9.545 m2`, outside cams `[15]`),
+recovers the entrance (`0 -> 1` door) in the fresh GPU default, and keeps the
+kitchen 100% invariant (`19.6225 m2`, 1 door / 1 window, 17 props, 0 outliers).
+Read-only `curtained_window_hints` flags the occluded east window (`Wall_08`).
+Tests: 236 passed/2 skipped (44.94 s), Node 9 passed, 6 strict saved-GLB exports
+passed, all exit 0 (`outputs/test_suite_huaimsqd/receipt.json`).
+See `docs/entrance_window_trace_20261225.md`.
+
 ## 2026-12-25 - Milestone 1: Evidence-aware boundary estimation verified (Antigravity)
 
 Controlled occupancy-threshold (33%–37%), grid-resolution (0.10–0.40 m), and
