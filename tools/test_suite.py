@@ -18,7 +18,7 @@ def run_suite(root=ROOT, python_only=False):
     folder = Path(tempfile.mkdtemp(prefix='test_suite_', dir=out))
     commands = [('python', [sys.executable, '-m', 'pytest', '-q', '-rs', '--tb=short', '-p', 'no:cacheprovider'])]
     if not python_only:
-        commands.append(('javascript', ['node', '--test', 'tests/test_studio.mjs']))
+        commands.append(('javascript', ['node', '--test', 'tests/test_studio.mjs', 'tests/test_studio_editor.mjs']))
         if all((root/'outputs'/room/'scene_manifest.json').exists() for room in ('phase0','room_02')):
             commands.append(('saved_exports', [sys.executable, '-m', 'scripts.verify_manifest_exports', '--strict-resources']))
     report = {'started_utc':datetime.now(timezone.utc).isoformat(), 'status':'running', 'checks':[]}

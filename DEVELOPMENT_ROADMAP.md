@@ -1,5 +1,16 @@
 # Development roadmap
 
+## 2026-12-25 - Milestones E–K verified (Antigravity)
+
+Completed modular Studio editor, multi-ref calibration (`m`/`cm`/`mm`) + 2-point
+3D measure, live 3D wall cutouts, nested parent-child rotation/scale, semantic
+reclassification, duplicate merge, hinge/swing flips, collision-aware
+walkthrough, v2 envelope autosave/backups, shortcuts, compare-original toggle,
+and full Playwright Chromium E2E (`outputs/e2e_studio_20261225/`). Verified
+`265/2` pytest, `16/16` Node, 6 strict exports (`outputs/test_suite_xpqugu6b`),
+`231/231` hashes, exit `0`. Next: backend GLB re-export of Studio v2 edits,
+physical room measurements, and Unity 6 Editor runtime testing.
+
 ## 2026-12-25 - Milestone D verified (Antigravity)
 
 Completed 10-gate Python/JS parity, sibling `opening_diagnostics.json` +

@@ -1,5 +1,46 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestones E–K verified: Live cutouts, editor, walkthrough, v2 recovery & E2E (Antigravity)
+
+Previous `ebd0087` passed GitHub CI `51736796850`. Implemented and wired
+Milestones E–K across `viewer/editor.mjs`, `viewer/project.mjs`,
+`viewer/index.html`, `tests/test_studio_editor.mjs`, and `tools/test_suite.py`:
+- **Milestone E**: `m`/`cm`/`mm` unit conversion, drift-free multi-reference
+  calibration queue with weighted-median preview & conflict/residual readout,
+  Reset Scale to Base, and interactive 2-point 3D raycast measurement line.
+- **Milestone F**: live 3D wall cutouts (`THREE.Shape` + `holes` +
+  `ExtrudeGeometry` + window glazing) preserving untouched baked PBR walls,
+  plus Edit/Remove controls for existing openings.
+- **Milestone G**: nested parent-child rotation/scale propagation
+  (`transformWithChildren`), semantic category override preserving
+  `original_ai_classification`, and lossless duplicate merge UI (cleans
+  orphaned `realistic_textures` entries).
+- **Milestone H**: Flip Hinge / Flip Swing controls clearing stale
+  `signed_angle_deg`, full-range orientation audit (`room_01` `Door_02`
+  merged: `left/inward 23°` -> `right/inward 51°` -> `outward 90° clear
+  0.299 m`; `room_02` `Door_01`: `left/inward 0.011 m` -> `outward 0.0621 m`),
+  and collision-aware first-person Walkthrough (`WASD`, mouse look, `Q`/arrows,
+  `E` toggles nearby door, `Esc` exits).
+- **Milestone I**: v2 project envelope autosave, backward-compatible v1
+  migration, 5-slot backup snapshot ring, duplicate export, Reset Original, and
+  hardened `Project.restore` (fixed `Window_Manual_01` regex, opening overlap
+  rejection, circular `parent_id` rejection).
+- **Milestone J**: keyboard shortcuts (`Ctrl+Z`/`Ctrl+Y`/`W`/`E`/`R`/`Esc`) and
+  in-place `Compare Original` / `Show Edited` toggle with HUD badge.
+- **Milestone K Verification**:
+  - Full suite (`outputs/test_suite_xpqugu6b/receipt.json`, exit `0`): Python
+    **`265 passed, 2 skipped`** (`41.92 s`), Node **`16 passed`** (`140 ms`),
+    6 strict saved-GLB exports passed (`21.438 s`).
+  - Original artifacts: **`231/231` SHA-256 hashes matched, `0` mismatched**.
+  - Playwright Chromium `151.0.7922.34` E2E (`outputs/e2e_studio_20261225/e2e_report_v2.json`,
+    exit `0`): `console_errors: []`, `failed_requests: []`, full reload
+    restored v2 edits (`Tv_01 · laptop`, `Window_Manual_01` cutout, merged
+    `Counter_01` removed, `Door_02` flip `23° -> 90°`), kitchen reset stale
+    diagnostics, 5 screenshots inspected (`1440×900` & `1280×720`).
+- See `docs/studio_e2e_milestones_20261225.md`. Next: backend GLB re-export of
+  Studio v2 `manual_created` cutouts & semantic overrides, physical room tape
+  measurements, and Unity 6 Editor runtime verification when installed.
+
 ## 2026-12-25 - Milestone D verified: 10-gate Python/JS parity & sibling diagnostics (Antigravity)
 
 Previous `b405905` passed GitHub CI `51733783946`. Aligned both Python

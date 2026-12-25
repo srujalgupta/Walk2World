@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-25 - Milestones E–K verified (Antigravity)
+
+- Added `viewer/editor.mjs` and `tests/test_studio_editor.mjs` (unit conversion,
+  drift-free multi-ref calibration, opening editing/cutout spec, hinge/swing
+  toggles clearing stale `signed_angle_deg`, semantic override, duplicate merge
+  cleaning orphaned textures, nested parent-child rotation/scale, walkthrough
+  collision, v2 envelopes + 5-slot backup ring).
+- Upgraded `viewer/project.mjs` `Project.restore` for v2 envelopes,
+  `calibration_references`, `parent_id` chains (cycle guard),
+  `original_ai_classification`, `alternative_semantic_labels`, zero-padded
+  manual openings (`Window_Manual_01`), and overlap rejection.
+- Wired Milestones E–J into `viewer/index.html` and gated sibling diagnostic
+  fetches on current pipeline metadata to eliminate legacy 404 console errors.
+- Updated `tools/test_suite.py` to include `tests/test_studio_editor.mjs`.
+- Added `docs/studio_e2e_milestones_20261225.md`.
+- Verified: `265 passed, 2 skipped`, Node `16 passed`, 6 strict exports,
+  `231/231` hashes, Playwright Chromium E2E `0` errors (all exit `0`).
+
 ## 2026-12-25 - Milestone D verified (Antigravity)
 
 - Aligned `src/validation/quality_gates.py` and `viewer/diagnostics.mjs` to 10

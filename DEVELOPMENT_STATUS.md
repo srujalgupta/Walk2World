@@ -1,5 +1,19 @@
 # Walk2World development status
 
+## 2026-12-25 - Milestones E–K verified: Live cutouts, editor, walkthrough & v2 persistence (Antigravity)
+
+- Wired `viewer/editor.mjs` into `viewer/index.html` and upgraded
+  `viewer/project.mjs` (`Project.restore`) with backward-compatible v1/v2
+  persistence, drift-free multi-ref calibration (`m`/`cm`/`mm`), 2-pt 3D measure,
+  live 3D wall cutouts, nested parent-child rotation/scale, semantic override,
+  duplicate merge, hinge/swing flips, collision-aware walkthrough, 5-slot backup
+  snapshots, keyboard shortcuts, and compare-original toggle.
+- Full suite (`outputs/test_suite_xpqugu6b/receipt.json`, exit `0`): **`265 passed,
+  2 skipped`**, Node **`16 passed`**, 6 strict exports passed. `231/231`
+  original hashes matched. Playwright Chromium E2E (`outputs/e2e_studio_20261225/e2e_report_v2.json`,
+  exit `0`): `console_errors: []`, `failed_requests: []`.
+- See `docs/studio_e2e_milestones_20261225.md`.
+
 ## 2026-12-25 - Milestone C: Reflection diagnostics & live Studio integration verified (Antigravity)
 
 - `src/reflection_diagnostics.py`: flags `room_01 (1,1)` (`1.43 m2`, `63.6%`

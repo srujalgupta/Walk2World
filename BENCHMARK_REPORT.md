@@ -1,5 +1,22 @@
 # Benchmark report
 
+## 2026-12-25 - Milestones E–K: Studio editor, live cutouts, door flips & E2E verification
+
+- Full suite (`outputs/test_suite_xpqugu6b/receipt.json`, exit `0`): Python
+  **`265 passed, 2 skipped`** (`41.92 s`, process `43.465 s`), Node **`16 passed`**
+  (`140.27 ms`, process `0.204 s`), 6 strict saved-GLB exports passed (`21.438 s`).
+- Original artifacts: **`231/231` SHA-256 hashes matched, `0` mismatched**.
+- Door orientation sweep (`src/validation/door_sweep.py`):
+  - `room_01` `Door_02` (merged `Desk_01`): `left/inward` `23.0°` (`24.0°` hit),
+    `right/inward` `51.0°` (`52.0°` hit), `outward` **`90.0°` clear (`0.299 m`)**.
+  - `room_02` `Door_01` (kitchen): `left/inward` `0.011 m` buffer,
+    `right/inward` `0.0373 m` buffer, `outward` **`90.0°` clear (`0.0621 m`)**.
+- Playwright Chromium `151.0.7922.34` E2E (`outputs/e2e_studio_20261225/e2e_report_v2.json`,
+  exit `0`): `console_errors: []`, `failed_requests: []`, full v2 reload
+  persistence verified, `5` backup snapshots, kitchen stale-diagnostic reset
+  verified.
+- CI: `ebd0087` (`51736796850`) **completed / success**.
+
 ## 2026-12-25 - Milestone C: Reflection audit, Studio integration & browser benchmarks
 
 - Full suite (`outputs/test_suite_56t8xvwe/receipt.json`, exit `0`): Python

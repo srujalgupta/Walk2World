@@ -206,7 +206,43 @@ export class Project {
         !Array.isArray(data.props) || data.props.length > 256 ||
         !Array.isArray(data.studio.hidden)) bad();
     const ref = data.studio.measurement;
-    if (ref) calibrate(m, ref.id, ref.meters);
+    const calRefs = data.studio.calibration_references;
+    if (Array.isArray(calRefs) && calRefs.length) {
+      const pairs = calRefs.map(r => {
+        if (!r || !(r.measured_m > 0) || !(r.base_m > 0) || !Number.isFinite(r.measured_m) || !Number.isFinite(r.base_m)) bad();
+        return { v: r.measured_m / r.base_m, w: r.weight > 0 && Number.isFinite(r.weight) ? r.weight : 1 };
+      }).sort((a, b) => a.v - b.v);
+      const total = pairs.reduce((s, x) => s + x.w, 0);
+      let cum = 0, factor = pairs[pairs.length - 1].v;
+      for (let i = 0; i < pairs.length; i++) {
+        cum += pairs[i].w / total;
+        if (Math.abs(cum - 0.5) <= 1e-12 && i + 1 < pairs.length) { factor = 0.5 * (pairs[i].v + pairs[i + 1].v); break; }
+        if (cum >= 0.5) { factor = pairs[i].v; break; }
+      }
+      const k = (this.base.scale_meters_per_unit * factor) / m.scale_meters_per_unit;
+      if (!Number.isFinite(k) || k <= 0 || k*m.ceiling_height_m <= .5 || k*m.ceiling_height_m > 100) bad();
+      const scale = mul(k);
+      for (const field of ["ceiling_height_m", "scale_meters_per_unit"]) if (field in m) m[field] *= k;
+      m.floor.polygon_xz = m.floor.polygon_xz.map(pt => pt.map(scale));
+      for (const field of ["y", "thickness_m"]) if (field in m.floor) m.floor[field] *= k;
+      if (m.ceiling && "thickness_m" in m.ceiling) m.ceiling.thickness_m *= k;
+      for (const w of m.walls) {
+        w.start_xz = w.start_xz.map(scale);
+        w.end_xz = w.end_xz.map(scale);
+        for (const field of ["thickness_m", "height_m"]) if (field in w) w[field] *= k;
+        for (const o of w.openings ?? []) for (const field of ["offset_m","sill_m","width_m","height_m"]) if (field in o) o[field] *= k;
+      }
+      for (const p of m.props) {
+        p.center_xyz = p.center_xyz.map(scale);
+        p.size_whd = p.size_whd.map(scale);
+        if ("elevation_m" in p) p.elevation_m *= k;
+      }
+      m.calibration_source = calRefs.length === 1 ? "manual_reference" : "manual_multi_reference";
+      m.studio.calibration_references = copy(calRefs);
+      if (ref) m.studio.measurement = copy(ref);
+    } else if (ref) {
+      calibrate(m, ref.id, ref.meters);
+    }
     const ids = new Set();
     const textures = m.realistic_textures?.props;
     const props = data.props.map(item => {
@@ -231,13 +267,93 @@ export class Project {
       if (Number.isFinite(y) && Math.abs(y)<10000) p.center_xyz[1] = y;
       if (!("yaw_deg" in item)) delete p.yaw_deg;
       if (!("elevation_m" in item)) delete p.elevation_m;
+      if (item.original_ai_classification && typeof item.original_ai_classification === "object") {
+        if (typeof item.category !== "string" || !/^[a-z0-9_]+$/.test(item.category)) bad();
+        p.original_ai_classification = copy(item.original_ai_classification);
+        p.category = item.category;
+        if (item.semantic_review_status === "manual_override") p.semantic_review_status = "manual_override";
+      }
+      if (Array.isArray(item.alternative_semantic_labels)) {
+        p.alternative_semantic_labels = copy(item.alternative_semantic_labels);
+      }
+      if (item.parent_id !== undefined) {
+        if (typeof item.parent_id !== "string" || item.parent_id === id) bad();
+        p.parent_id = item.parent_id;
+      } else {
+        delete p.parent_id;
+      }
+      if (item.supported_by !== undefined && typeof item.supported_by === "string") {
+        p.supported_by = item.supported_by;
+      }
       return p;
     });
+    for (const p of props) {
+      if (p.parent_id) {
+        if (!ids.has(p.parent_id)) bad();
+        const seen = new Set([p.id]);
+        let cur = p;
+        while (cur?.parent_id) {
+          if (seen.has(cur.parent_id)) bad();
+          seen.add(cur.parent_id);
+          cur = props.find(x => x.id === cur.parent_id);
+        }
+      }
+    }
+    for (const p of m.props) {
+      if (p.parent_id && !ids.has(p.parent_id)) delete p.parent_id;
+      if (p.supported_by && !ids.has(p.supported_by)) delete p.supported_by;
+      if (p.attached_to && !ids.has(p.attached_to)) delete p.attached_to;
+    }
     for (const p of [...m.props]) if (!ids.has(p.id)) remove(m,p.id);
     m.props = props;
-    for (const o of openings(m).filter(o => o.type === "door")) {
-      const input = openings(data).find(x => x.id === o.id);
-      if (["closed","open"].includes(input?.initial_state)) o.initial_state = input.initial_state;
+    // Replay manual openings, edits, hinge/swing changes, and removals safely.
+    const usedOpeningIds = new Set();
+    for (const w of m.walls) {
+      const srcWall = data.walls?.find(x => x.id === w.id);
+      if (!srcWall) bad();
+      const wlen = length(w), ceil = m.ceiling_height_m ?? 2.65;
+      const nextOpenings = [];
+      for (const input of srcWall.openings ?? []) {
+        const baseOp = (w.openings ?? []).find(o => o.id === input.id);
+        const isManualNew = !baseOp && /^(Door|Window)_Manual_0*[1-9]\d*$/.test(input.id) &&
+          ["manual_created", "manual_confirmed"].includes(input.source);
+        if (!baseOp && !isManualNew) bad();
+        if (usedOpeningIds.has(input.id)) bad();
+        usedOpeningIds.add(input.id);
+        const op = baseOp ? copy(baseOp) : copy(input);
+        if (baseOp && (input.source === "manual_confirmed" || input.source === "manual_created")) {
+          const off = Number(input.offset_m), ow = Number(input.width_m), oh = Number(input.height_m), os = Number(input.sill_m ?? 0);
+          if (![off, ow, oh, os].every(Number.isFinite) || ow < 0.30 || oh < 0.30 || off < 0.05 || os < 0 ||
+              off + ow > wlen - 0.05 || os + oh > ceil - 0.05) bad();
+          op.offset_m = off; op.width_m = ow; op.height_m = oh; op.sill_m = os;
+          op.source = input.source;
+          if (["left", "right"].includes(input.hinge_side)) { op.hinge_side = input.hinge_side; delete op.signed_angle_deg; }
+          if (["inward", "outward"].includes(input.swing_direction)) { op.swing_direction = input.swing_direction; delete op.signed_angle_deg; }
+          if (["hinged", "sliding"].includes(input.mechanism)) { op.mechanism = input.mechanism; delete op.signed_angle_deg; }
+        }
+        if (isManualNew) {
+          const off = Number(input.offset_m), ow = Number(input.width_m), oh = Number(input.height_m), os = Number(input.sill_m ?? 0);
+          if (!["door", "window"].includes(input.type) ||
+              ![off, ow, oh, os].every(Number.isFinite) || ow < 0.30 || oh < 0.30 || off < 0.05 || os < 0 ||
+              off + ow > wlen - 0.05 || os + oh > ceil - 0.05) bad();
+        }
+        if (op.type === "door" && ["closed","open"].includes(input?.initial_state)) op.initial_state = input.initial_state;
+        nextOpenings.push(op);
+      }
+      w.openings = nextOpenings;
+    }
+    // Validate no overlapping openings on each wall
+    for (const w of m.walls) {
+      const ops = w.openings ?? [];
+      for (let i = 0; i < ops.length; i++) {
+        for (let j = i + 1; j < ops.length; j++) {
+          const a = ops[i], b = ops[j];
+          const as = a.sill_m ?? 0, bs = b.sill_m ?? 0;
+          const hOv = Math.min(a.offset_m + a.width_m, b.offset_m + b.width_m) - Math.max(a.offset_m, b.offset_m) > 1e-4;
+          const vOv = Math.min(as + a.height_m, bs + b.height_m) - Math.max(as, bs) > 1e-4;
+          if (hOv && vOv) bad();
+        }
+      }
     }
     const allowed = new Set(["Floor","Ceiling",...ids,...m.walls.map(w=>w.id),...openings(m).map(o=>o.id)]);
     if (new Set(data.studio.hidden).size !== data.studio.hidden.length ||

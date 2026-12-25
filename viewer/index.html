@@ -141,9 +141,15 @@
       <div id="status" class="hint" role="status"></div>
       <div id="projectTools" hidden>
         <div class="btn-row">
-          <button id="undo">Undo</button><button id="redo">Redo</button>
+          <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
           <button id="download">Save project</button>
           <label class="btn">Load project<input id="restore" type="file" accept=".json"></label>
+          <button class="secondary" id="duplicateProjBtn">Duplicate copy</button>
+          <button class="secondary" id="resetProjectBtn">Reset original</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px">
+          <select class="dim-input" id="snapshotSelect" aria-label="Backup snapshot"></select>
+          <button class="secondary" id="restoreSnapBtn">Restore backup</button>
         </div>
       </div>
     </div>
@@ -156,11 +162,20 @@
         <button class="secondary" id="viewTopBtn">Top Plan</button>
         <button class="secondary" id="viewInsideBtn">Inside</button>
       </div>
+      <div class="btn-row">
+        <button class="secondary" id="viewWalkBtn">Walkthrough</button>
+        <button class="secondary" id="compareOrigBtn" disabled>Compare Original</button>
+      </div>
       <div class="btn-row-3">
         <button class="secondary active-toggle" id="toggleLabelsBtn">Labels: ON</button>
         <button class="secondary active-toggle" id="toggleEdgesBtn">Edges: ON</button>
         <button class="secondary" id="viewDiagramBtn">2D Diagram</button>
       </div>
+      <div class="btn-row">
+        <button class="secondary" id="measureBtn">2-Point Measure</button>
+        <button class="secondary" id="clearMeasureBtn" hidden>Clear Measure</button>
+      </div>
+      <div id="measureReadout" class="hint" hidden></div>
     </div>
 
     <div class="card">
@@ -189,6 +204,11 @@
           <select class="dim-input" id="parentTarget" aria-label="Attach parent"></select>
           <button class="secondary" id="attachParentBtn">Attach / Detach</button>
         </div>
+        <div class="btn-row" style="margin-top:6px">
+          <input class="dim-input" id="catInput" placeholder="category (e.g. laptop)" aria-label="Semantic category" />
+          <button class="secondary" id="reclassifyBtn">Reclassify</button>
+        </div>
+        <button class="secondary" id="mergeDupBtn" hidden style="margin-top:6px;width:100%">Merge Suspected Duplicate</button>
         <div id="supportInfo" class="hint"></div>
         <div id="evidence" class="hint"></div>
       </div>
@@ -207,7 +227,22 @@
       <svg id="plan" aria-label="Drag furniture on the plan"></svg>
       <div class="hint">Drag furniture to move it. Select a known wall length or door height to calibrate the whole scene.</div>
       <select class="dim-input" id="reference"></select>
-      <div class="btn-row"><input class="dim-input" id="meters" aria-label="Actual metres" type="number" step="0.01" min="0.01"><button id="calibrate">Calibrate (m)</button></div>
+      <div class="btn-row-3">
+        <input class="dim-input" id="meters" aria-label="Actual length" type="number" step="0.01" min="0.01" style="grid-column:span 2">
+        <select class="dim-input" id="calUnit" aria-label="Unit">
+          <option value="m">m</option><option value="cm">cm</option><option value="mm">mm</option>
+        </select>
+      </div>
+      <div class="btn-row">
+        <button id="calibrate">Calibrate</button>
+        <button class="secondary" id="addRefBtn">Queue Ref</button>
+      </div>
+      <div id="multiRefList" style="display:flex;flex-direction:column;gap:4px;"></div>
+      <div id="multiRefControls" class="btn-row" hidden>
+        <button id="applyMultiRefBtn">Apply Multi-Ref</button>
+        <button class="secondary" id="clearRefsBtn">Clear Queue</button>
+      </div>
+      <button class="secondary" id="resetCalBtn" style="width:100%">Reset Scale to Base</button>
       <div class="hint" id="calibration"></div>
     </div>
     <div class="card">
@@ -237,12 +272,16 @@
       <label class="dim-label">Test angle: <span id="doorAngleReadout">0°</span>
         <input id="doorAngleSlider" type="range" min="0" max="90" step="1" value="0" />
       </label>
+      <div class="btn-row">
+        <button class="secondary" id="flipHingeBtn">Flip Hinge</button>
+        <button class="secondary" id="flipSwingBtn">Flip Swing</button>
+      </div>
       <div id="doorSweepInfo" class="hint"></div>
     </div>
 
     <div class="card" id="openingEditorCard" hidden>
       <h2>Manual Opening Editor</h2>
-      <div class="hint">Confirmed openings keep explicit manual provenance and can be undone.</div>
+      <div class="hint">Added/edited openings cut real 3D holes in the wall and keep manual provenance.</div>
       <div class="btn-row">
         <select class="dim-input" id="opWall" aria-label="Wall"></select>
         <select class="dim-input" id="opType" aria-label="Opening type">
@@ -258,8 +297,12 @@
         <label class="dim-label">Height (m)<input class="dim-input" id="opHeight" type="number" step="0.05" min="0.30" value="1.0" /></label>
         <label class="dim-label">Sill (m)<input class="dim-input" id="opSill" type="number" step="0.05" min="0" value="0.9" /></label>
       </div>
-      <button id="addOpeningBtn">Add Reviewed Opening</button>
+      <div class="btn-row">
+        <button id="addOpeningBtn">Add Opening</button>
+        <button class="secondary" id="saveOpeningEditBtn" hidden>Update Selected</button>
+      </div>
       <div id="openingEditorStatus" class="hint"></div>
+      <div id="existingOpeningsList" style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;"></div>
     </div>
 
     <div class="card" style="flex:1;">
@@ -303,7 +346,13 @@
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     import { TransformControls } from "three/addons/controls/TransformControls.js";
     import { Project, prop, openings, transform, doorAngle, calibrate, measure, references, duplicate, remove, snapWall, area, replaceFromRoom } from "./project.mjs";
-    import { evaluateQualityGates, analyseDoorSweeps, doorLeafSegment, addManualOpening, attachParent, moveWithChildren } from "./diagnostics.mjs";
+    import { evaluateQualityGates, analyseDoorSweeps, doorLeafSegment, addManualOpening, attachParent, calibrateMultiReference } from "./diagnostics.mjs";
+    import {
+      parseToMeters, formatLength, applyMultiReferenceCalibration, resetCalibrationToBase,
+      updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
+      reclassifyProp, mergeDuplicateProps, transformWithChildren, isWalkPositionClear,
+      createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
+    } from "./editor.mjs";
 
     const ROOM_PRESETS = {
       sample: {
@@ -834,6 +883,14 @@
     const key = room => "walk2world:v1:" + room;
     let project = null, originals = new Map(), stretch = [1,1], sequence = 0;
     let copies = [], tool = null;
+    let liveCutoutWalls = [];
+    let queuedRefs = [];
+    let editingOpeningId = null;
+    let compareOriginal = false;
+    let measureActive = false, measurePts = [], measureLine = null;
+    let walkActive = false;
+    const keysDown = new Set();
+    let walkYaw = 0, walkPitch = 0, walkDragging = false, walkLastX = 0, walkLastY = 0;
     const gizmo = new TransformControls(camera, renderer.domElement);
     scene.add(gizmo.getHelper());
     gizmo.setSize(.65);
@@ -885,7 +942,18 @@
       }
       $("evidence").textContent = "Detection score " + (p.confidence ?? "unknown") +
         " · Geometry " + (p.geometry_source ?? "unknown") + " · Texture " +
-        (p.texture_source ?? "unknown") + (p.requires_review ? " · Review needed" : "");
+        (p.texture_source ?? "unknown") + (p.requires_review ? " · Review needed" : "") +
+        (p.original_ai_classification ? ` · AI orig: ${p.original_ai_classification.category} (${p.original_ai_classification.confidence ?? "?"})` : "") +
+        (p.alternative_semantic_labels?.length ? ` · Merged: ${p.alternative_semantic_labels.map(x => `${x.merged_from_id}(${x.category})`).join(", ")}` : "");
+      $("catInput").value = p.category ?? "";
+      const qDups = project ? evaluateQualityGates(project.scene).duplicates : [];
+      const dupMatch = qDups.find(d => d.a === p.id || d.b === p.id);
+      $("mergeDupBtn").hidden = !dupMatch;
+      if (dupMatch) {
+        const other = dupMatch.a === p.id ? dupMatch.b : dupMatch.a;
+        $("mergeDupBtn").textContent = `Merge duplicate ${other}`;
+        $("mergeDupBtn").dataset.other = other;
+      }
       if (tool && selectedNode.visible && stretch.every(x => x === 1)) {
         gizmo.setMode(tool);
         gizmo.showX = gizmo.showZ = tool !== "rotate";
@@ -944,11 +1012,17 @@
       ref.replaceChildren(...references(m).map(x => new Option(x.id + (x.type==="door"?" height":" length") +
         " · " + measure(x).toFixed(3) + " m", x.id)));
       if (references(m).some(x => x.id === old)) ref.value = old;
-      ref.onchange = () => { $("meters").value = measure(references(m).find(x => x.id === ref.value)).toFixed(4); };
+      ref.onchange = () => {
+        const unit = $("calUnit").value;
+        const mVal = measure(references(m).find(x => x.id === ref.value));
+        $("meters").value = (mVal / (unit === "mm" ? 0.001 : unit === "cm" ? 0.01 : 1)).toFixed(unit === "mm" ? 0 : unit === "cm" ? 1 : 4);
+      };
       if (ref.value) ref.onchange();
       const measured = m.studio.measurement;
-      $("calibration").textContent = (measured ? measured.id + " · " + measured.meters + " m" :
-        m.calibration_source ?? "Estimated") + " · Uncertainty unknown";
+      $("calibration").textContent = (measured ? `${measured.id} · ${formatLength(measured.meters, $("calUnit").value)}` +
+        (measured.conflict ? ` · CONFLICT ±${formatLength(measured.uncertainty_m ?? 0, $("calUnit").value)}` : "") :
+        m.calibration_source ?? "Estimated");
+      renderMultiRefList();
     }
 
     let qualityIssuesOnly = false;
@@ -1013,31 +1087,187 @@
         $("doorAngleSlider").max = String(info.target_angle_deg ?? 90);
         $("doorSweepInfo").textContent =
           `${info.classification.replaceAll("_", " ")} · Max: ${info.max_achievable_angle_deg ?? "slide"}° · ` +
-          `Min clearance: ${info.min_clearance_m ?? "—"} m` +
+          `First hit: ${info.first_collision_deg ?? "—"}° · Min clearance: ${info.min_clearance_m ?? "—"} m` +
           (info.physical_blocking_entities.length ? ` · Blocks: ${info.physical_blocking_entities.join(", ")}` : "") +
-          (info.buffer_only_entities.length ? ` · Buffer: ${info.buffer_only_entities.join(", ")}` : "");
+          (info.buffer_only_entities.length ? ` · Buffer: ${info.buffer_only_entities.join(", ")}` : "") +
+          (() => {
+            const dOp = openings(m).find(o => o.id === sel.value);
+            return dOp ? ` · ${dOp.hinge_side ?? "left"} / ${dOp.swing_direction ?? "inward"}` : "";
+          })();
       }
 
-      // Opening editor wall list
+      // Opening editor wall list & existing openings list
       const wSel = $("opWall"), prevW = wSel.value;
       wSel.replaceChildren(...m.walls.map(w => new Option(`${w.id} (${measure(w).toFixed(2)} m)`, w.id)));
       if (m.walls.some(w => w.id === prevW)) wSel.value = prevW;
+      const opList = $("existingOpeningsList");
+      opList.replaceChildren(...m.walls.flatMap(w => (w.openings ?? []).map(o => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10.5px;background:#162238;padding:3px 6px;border-radius:4px;";
+        const lbl = document.createElement("span");
+        lbl.textContent = `${o.id} (${w.id}, ${o.source ?? "auto"})`;
+        lbl.style.overflow = "hidden"; lbl.style.textOverflow = "ellipsis"; lbl.style.whiteSpace = "nowrap";
+        const btns = document.createElement("span");
+        btns.style.cssText = "display:flex;gap:3px;flex-shrink:0;";
+        const eb = document.createElement("button");
+        eb.className = "secondary"; eb.textContent = "Edit"; eb.style.cssText = "padding:2px 5px;font-size:10px;";
+        eb.onclick = () => {
+          editingOpeningId = o.id;
+          $("opWall").value = w.id; $("opType").value = o.type;
+          $("opOffset").value = o.offset_m; $("opWidth").value = o.width_m;
+          $("opHeight").value = o.height_m; $("opSill").value = o.sill_m ?? 0;
+          $("saveOpeningEditBtn").hidden = false;
+          $("openingEditorStatus").textContent = `Editing ${o.id} on ${w.id}`;
+        };
+        const rb = document.createElement("button");
+        rb.className = "secondary"; rb.textContent = "×"; rb.style.cssText = "padding:2px 5px;font-size:10px;";
+        rb.onclick = () => {
+          edit(next => removeOpeningById(next, o.id));
+          if (editingOpeningId === o.id) { editingOpeningId = null; $("saveOpeningEditBtn").hidden = true; }
+          $("openingEditorStatus").textContent = `Removed ${o.id}.`;
+        };
+        btns.append(eb, rb);
+        row.append(lbl, btns);
+        return row;
+      })));
+
+      // Backup snapshot dropdown
+      const snaps = listBackupSnapshots(localStorage, key(activeRoomKey));
+      $("snapshotSelect").replaceChildren(...(snaps.length
+        ? snaps.map((s, i) => new Option(`#${i + 1} · ${s.saved_at?.slice(11, 19) ?? "snap"}`, String(i)))
+        : [new Option("No backups yet", "")]));
+      $("restoreSnapBtn").disabled = snaps.length === 0;
+      $("compareOrigBtn").disabled = !project;
 
       // Bottom status bar
       $("bottomLeft").textContent = `${m.room_id} · ${area(m.floor.polygon_xz).toFixed(2)} m² · scale ${m.scale_meters_per_unit.toFixed(4)} m/u · ${q.overall_status.replaceAll("_", " ")}`;
       $("bottomRight").textContent = `${openings(m).filter(o => o.type === "door").length}D / ${openings(m).filter(o => o.type === "window").length}W · ${m.props.length} props`;
     }
 
+    function clearLiveCutoutWalls() {
+      for (const grp of liveCutoutWalls) {
+        currentRoot?.remove(grp);
+        disposeNodeTree(grp);
+      }
+      liveCutoutWalls = [];
+    }
+
+    function wallOpeningsChanged(w, baseW) {
+      if (!baseW) return false;
+      const norm = arr => (arr ?? []).map(o => [o.id, o.type, Number(o.offset_m.toFixed(3)), Number(o.width_m.toFixed(3)), Number(o.height_m.toFixed(3)), Number((o.sill_m ?? 0).toFixed(3))]);
+      return JSON.stringify(norm(w.openings)) !== JSON.stringify(norm(baseW.openings));
+    }
+
+    function buildLiveCutoutWallGroup(wall, baseWallNode, k, ceilM, floorY) {
+      const spec = buildWallCutoutSpec(wall, ceilM);
+      const len = spec.length_m / k;
+      const h = spec.height_m / k;
+      const thick = spec.thickness_m / k;
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.lineTo(len, 0);
+      shape.lineTo(len, h);
+      shape.lineTo(0, h);
+      shape.closePath();
+      for (const hole of spec.holes) {
+        const path = new THREE.Path();
+        const x0 = Math.max(0.01, hole.x0 / k);
+        const x1 = Math.min(len - 0.01, hole.x1 / k);
+        const y0 = Math.max(0, hole.y0 / k);
+        const y1 = Math.min(h - 0.01, hole.y1 / k);
+        if (x1 <= x0 || y1 <= y0) continue;
+        path.moveTo(x0, y0);
+        path.lineTo(x1, y0);
+        path.lineTo(x1, y1);
+        path.lineTo(x0, y1);
+        path.closePath();
+        shape.holes.push(path);
+      }
+      const geom = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+      geom.translate(0, 0, -thick / 2);
+      // Clone material from original GLB wall node to preserve tint/finish without mutating cached resource
+      let srcMat = null;
+      baseWallNode?.traverse(c => { if (!srcMat && c.isMesh && c.material) srcMat = c.material; });
+      const mat = srcMat && !Array.isArray(srcMat)
+        ? new THREE.MeshStandardMaterial({ color: srcMat.color?.clone() ?? new THREE.Color(0xcbd5e1), roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.25 }));
+      edges.raycast = () => {}; edges.userData.__isEdgeHelper = true; edges.visible = showEdges;
+      mesh.add(edges);
+      const grp = new THREE.Group();
+      grp.name = wall.id;
+      grp.userData.__isLiveCutout = true;
+      grp.add(mesh);
+      // Add subtle translucent glazing for window cutouts
+      for (const hole of spec.holes) {
+        if (hole.type !== "window") continue;
+        const gw = (hole.x1 - hole.x0) / k, gh = (hole.y1 - hole.y0) / k;
+        const glass = new THREE.Mesh(
+          new THREE.BoxGeometry(gw, gh, thick * 0.14),
+          new THREE.MeshStandardMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide })
+        );
+        glass.name = hole.id + "_glass";
+        glass.position.set((hole.x0 + hole.x1) / (2 * k), (hole.y0 + hole.y1) / (2 * k), 0);
+        grp.add(glass);
+      }
+      const [ax, az] = wall.start_xz, [bx, bz] = wall.end_xz;
+      const ux = (bx - ax) / spec.length_m, uz = (bz - az) / spec.length_m;
+      grp.position.set(ax / k, floorY / k, az / k);
+      grp.rotation.set(0, Math.atan2(-uz, ux), 0);
+      return grp;
+    }
+
+    function renderMultiRefList() {
+      const box = $("multiRefList");
+      box.replaceChildren(...queuedRefs.map((r, i) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;font-size:10.5px;background:#162238;padding:3px 6px;border-radius:4px;";
+        const txt = document.createElement("span");
+        txt.textContent = `${r.id}: ${formatLength(r.measured_m, $("calUnit").value)} (base ${r.base_m.toFixed(2)} m)`;
+        const rm = document.createElement("button");
+        rm.className = "secondary"; rm.textContent = "×"; rm.style.cssText = "padding:1px 5px;font-size:10px;";
+        rm.onclick = () => { queuedRefs.splice(i, 1); renderMultiRefList(); };
+        row.append(txt, rm);
+        return row;
+      }));
+      $("multiRefControls").hidden = queuedRefs.length === 0;
+      if (queuedRefs.length) {
+        try {
+          const preview = calibrateMultiReference(queuedRefs);
+          $("calibration").textContent =
+            `Preview: ×${preview.factor.toFixed(4)} (${queuedRefs.length} refs)` +
+            (preview.conflict ? ` · CONFLICT spread ${(preview.spread * 100).toFixed(1)}%` : " · consistent");
+        } catch (e) { $("calibration").textContent = e.message; }
+      }
+    }
+
     function renderProject(select = selectedNode?.name) {
-      const k = project?.factor ?? 1, m = project?.scene;
+      const activeScene = compareOriginal && project ? project.base : project?.scene;
+      const k = compareOriginal ? 1 : (project?.factor ?? 1), m = activeScene;
       currentRoot.scale.set(k*stretch[0],k,k*stretch[1]);
       for (const node of copies) currentRoot.remove(node);
       copies = [];
+      clearLiveCutoutWalls();
       selectableNodes = [];
       for (const [id,{node,rotation}] of originals) {
         if (m && prop(project.base,id)) { node.visible=false; continue; }
         if (m) {
-          node.visible = !m.studio.hidden.includes(id);
+          const hiddenList = m.studio?.hidden ?? [];
+          const bw = project.base.walls?.find(x => x.id === id);
+          const cw = m.walls?.find(x => x.id === id);
+          if (cw && bw && !compareOriginal && wallOpeningsChanged(cw, bw)) {
+            node.visible = false;
+            if (!hiddenList.includes(id)) {
+              const liveWall = buildLiveCutoutWallGroup(cw, node, k, m.ceiling_height_m ?? 2.65, m.floor.y ?? 0);
+              currentRoot.add(liveWall);
+              liveCutoutWalls.push(liveWall);
+              selectableNodes.push(liveWall);
+            }
+            continue;
+          }
+          node.visible = !hiddenList.includes(id);
           node.quaternion.copy(rotation);
           node.rotateY(THREE.MathUtils.degToRad(doorAngle(m,id)));
         }
@@ -1054,7 +1284,7 @@
           copies.push(node);
           currentRoot.add(node);
         }
-        node.visible = !m.studio.hidden.includes(p.id);
+        node.visible = !(m.studio?.hidden ?? []).includes(p.id);
         const [x,,z] = p.center_xyz;
         node.position.set(x/k, ((m.floor.y??0)+(p.elevation_m??0))/k, z/k);
         node.rotation.set(0,THREE.MathUtils.degToRad(p.yaw_deg??0),0);
@@ -1077,16 +1307,21 @@
       currentRoot.updateMatrixWorld(true);
       rebuildLabels();
       selectNode(selectableNodes.find(n => n.name === select) ?? selectableNodes[0] ?? null);
-      if (m) renderPlan(m);
+      if (m) renderPlan({ ...m, studio: m.studio ?? { version: 1, hidden: [] } });
       renderDiagnosticsUI();
+      if (compareOriginal) $("modeBadge").textContent = "COMPARING: ORIGINAL";
+      else syncModeUI();
       if ($("nodeSearch").value.trim()) $("nodeSearch").oninput();
     }
 
     function save(select) {
       renderProject(select);
       try {
-        localStorage.setItem(key(activeRoomKey), JSON.stringify(project.scene));
-        status("Saved in this browser. Download a copy for export.");
+        const env = createProjectEnvelope(project.scene, { label: "autosave" });
+        localStorage.setItem(key(activeRoomKey), JSON.stringify(env));
+        pushBackupSnapshot(localStorage, key(activeRoomKey), project.scene, { maxSlots: 5 });
+        renderDiagnosticsUI();
+        status("Saved v2 project + backup snapshot in browser.");
       } catch { status("Browser storage unavailable. Save a project file to keep edits."); }
     }
     function edit(action, select) {
@@ -1121,23 +1356,51 @@
       edit(m => {
         const cur = prop(m, id);
         const oldX = cur.center_xyz[0], oldZ = cur.center_xyz[2], oldE = cur.elevation_m ?? 0;
+        const oldYaw = cur.yaw_deg ?? 0, oldH = cur.size_whd[1];
         const nx = snapped(x), nz = snapped(z);
         transform(m,id,{x:nx,z:nz,size:[w,h,d],elevation,yaw});
         if (wall) {
           const p = prop(m,id), [a,b] = snapWall(m,p);
           p.center_xyz[0]=a; p.center_xyz[2]=b;
         }
-        // Propagate parent translation delta to attached child props (avoid double transform on self)
+        // Propagate translation, rotation & uniform height scale ratio to attached nested children
         const fin = prop(m, id);
         const dx = fin.center_xyz[0] - oldX, dz = fin.center_xyz[2] - oldZ, dy = (fin.elevation_m ?? 0) - oldE;
-        if (Math.abs(dx) > 1e-6 || Math.abs(dz) > 1e-6 || Math.abs(dy) > 1e-6) {
-          moveWithChildren(m, id, dx, dz, dy);
-          // Undo double-apply on root since transform() already moved root
-          fin.center_xyz[0] -= dx; fin.center_xyz[2] -= dz; fin.center_xyz[1] -= dy;
-          if ("elevation_m" in fin) fin.elevation_m -= dy;
+        const dYaw = (fin.yaw_deg ?? 0) - oldYaw;
+        const sf = oldH > 1e-4 ? h / oldH : 1.0;
+        if (Math.abs(dx) > 1e-6 || Math.abs(dz) > 1e-6 || Math.abs(dy) > 1e-6 || Math.abs(dYaw) > 1e-6 || Math.abs(sf - 1) > 1e-6) {
+          const saved = { c: [...fin.center_xyz], e: fin.elevation_m, s: [...fin.size_whd], y: fin.yaw_deg };
+          // Temporarily rewind root so transformWithChildren orbits descendants around the old pivot cleanly
+          fin.center_xyz = [oldX, (m.floor.y ?? 0) + oldE + oldH / 2, oldZ];
+          if ("elevation_m" in fin) fin.elevation_m = oldE;
+          fin.yaw_deg = oldYaw;
+          fin.size_whd = [fin.size_whd[0] / sf, oldH, fin.size_whd[2] / sf];
+          transformWithChildren(m, id, { dx, dz, dy, dYawDeg: dYaw, scaleFactor: sf });
+          fin.center_xyz = saved.c; if (saved.e !== undefined) fin.elevation_m = saved.e;
+          fin.size_whd = saved.s; fin.yaw_deg = saved.y;
         }
       });
     }
+    $("reclassifyBtn").onclick = () => {
+      if (!selectedProp()) return;
+      edit(m => reclassifyProp(m, selectedNode.name, $("catInput").value), selectedNode.name);
+    };
+    $("mergeDupBtn").onclick = () => {
+      const other = $("mergeDupBtn").dataset.other;
+      if (!selectedProp() || !other) return;
+      edit(m => mergeDuplicateProps(m, selectedNode.name, other), selectedNode.name);
+      status(`Merged duplicate ${other} into ${selectedNode.name}.`);
+    };
+    $("flipHingeBtn").onclick = () => {
+      const id = $("doorSweepSelect").value;
+      if (!id || !project) return;
+      edit(m => toggleDoorHinge(m, id), id);
+    };
+    $("flipSwingBtn").onclick = () => {
+      const id = $("doorSweepSelect").value;
+      if (!id || !project) return;
+      edit(m => toggleDoorSwing(m, id), id);
+    };
     $("attachParentBtn").onclick = () => {
       if (!selectedProp()) return;
       edit(m => attachParent(m, selectedNode.name, $("parentTarget").value || null));
@@ -1174,7 +1437,24 @@
           sill_m: $("opSill").valueAsNumber,
           provenance: "manual_created",
         }));
-        $("openingEditorStatus").textContent = `Added ${op.id} (${op.source}). Use Export / Save project to persist.`;
+        $("openingEditorStatus").textContent = `Added ${op.id} (${op.source}) with live 3D cutout.`;
+        save();
+      } catch (e) {
+        $("openingEditorStatus").textContent = e.message;
+      }
+    };
+    $("saveOpeningEditBtn").onclick = () => {
+      if (!project || !editingOpeningId) return;
+      try {
+        const op = project.edit(m => updateOpening(m, editingOpeningId, {
+          offset_m: $("opOffset").valueAsNumber,
+          width_m: $("opWidth").valueAsNumber,
+          height_m: $("opHeight").valueAsNumber,
+          sill_m: $("opSill").valueAsNumber,
+        }));
+        $("openingEditorStatus").textContent = `Updated ${op.id} (${op.source}) with live 3D cutout.`;
+        editingOpeningId = null;
+        $("saveOpeningEditBtn").hidden = true;
         save();
       } catch (e) {
         $("openingEditorStatus").textContent = e.message;
@@ -1195,15 +1475,70 @@
       prop(m,selectedNode.name).center_xyz[i] = prop(m,$("alignTarget").value).center_xyz[i];
     });
     $("remove").onclick = () => edit(m => remove(m,selectedNode.name));
-    $("calibrate").onclick = () => edit(m => calibrate(m,$("reference").value,$("meters").valueAsNumber));
+    $("calUnit").onchange = () => { if (project) renderPlan(project.scene); };
+    $("calibrate").onclick = () => {
+      try {
+        const mVal = parseToMeters($("meters").valueAsNumber, $("calUnit").value);
+        edit(m => calibrate(m,$("reference").value,mVal));
+      } catch (e) { status(e.message); }
+    };
+    $("addRefBtn").onclick = () => {
+      if (!project) return;
+      try {
+        const id = $("reference").value;
+        const baseTarget = references(project.base).find(x => x.id === id);
+        if (!baseTarget) throw Error("Select a baseline wall or door.");
+        const mVal = parseToMeters($("meters").valueAsNumber, $("calUnit").value);
+        const existing = queuedRefs.findIndex(r => r.id === id);
+        const entry = { id, base_m: measure(baseTarget), measured_m: mVal, weight: 1 };
+        if (existing >= 0) queuedRefs[existing] = entry; else queuedRefs.push(entry);
+        renderMultiRefList();
+      } catch (e) { status(e.message); }
+    };
+    $("applyMultiRefBtn").onclick = () => {
+      if (!project || !queuedRefs.length) return;
+      try {
+        const res = project.edit(m => applyMultiReferenceCalibration(m, project.base, queuedRefs));
+        save();
+        status(`Multi-ref applied (×${res.factor.toFixed(4)})${res.conflict ? " — conflict warning!" : "."}`);
+      } catch (e) { status(e.message); }
+    };
+    $("clearRefsBtn").onclick = () => { queuedRefs = []; renderMultiRefList(); if (project) renderPlan(project.scene); };
+    $("resetCalBtn").onclick = () => {
+      if (!project) return;
+      queuedRefs = [];
+      edit(m => resetCalibrationToBase(m, project.base));
+    };
     $("undo").onclick = () => { project.undo(); save(); };
     $("redo").onclick = () => { project.redo(); save(); };
-    $("download").onclick = () => {
+    const downloadEnvelope = suffix => {
+      const env = createProjectEnvelope(project.scene, { label: suffix });
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(project.scene,null,2)], {type:"application/json"}));
-      a.download = project.scene.room_id + ".studio.json";
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(env,null,2)], {type:"application/json"}));
+      a.download = project.scene.room_id + (suffix === "copy" ? ".copy.studio.json" : ".studio.json");
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href),1000);
+    };
+    $("download").onclick = () => downloadEnvelope("manual_save");
+    $("duplicateProjBtn").onclick = () => { if (project) downloadEnvelope("copy"); };
+    $("resetProjectBtn").onclick = () => {
+      if (!project) return;
+      compareOriginal = false; queuedRefs = [];
+      project = new Project(project.base);
+      save();
+      status("Reset project back to original reconstruction.");
+    };
+    $("restoreSnapBtn").onclick = () => {
+      if (!project) return;
+      const snaps = listBackupSnapshots(localStorage, key(activeRoomKey));
+      const idx = Number($("snapshotSelect").value);
+      if (!Number.isInteger(idx) || !snaps[idx]) return;
+      try {
+        const parsed = parseProjectEnvelope(snaps[idx], project.base.room_id);
+        project.restore(parsed.scene);
+        renderProject();
+        status(`Restored backup snapshot #${idx + 1}.`);
+      } catch (e) { status(e.message); }
     };
     $("restore").onchange = async e => {
       const file = e.target.files[0], target = project;
@@ -1211,10 +1546,11 @@
       if (!file) return;
       try {
         if (file.size > 2000000) throw Error("Project exceeds 2 MB.");
-        const data = JSON.parse(await file.text());
+        const env = parseProjectEnvelope(await file.text(), target.base.room_id);
         if (project !== target) return;
-        target.restore(data);
+        target.restore(env.scene);
         save();
+        status(`Loaded v${env.version} project file.`);
       } catch (err) { status(err.message); }
     };
     for (const id of ["translate","rotate","scale"]) $(id).onclick = () => {
@@ -1248,7 +1584,12 @@
         }
         if (request !== sequence) return;
         let nextOpeningDiag = null, nextQualityRep = null;
-        if (roomKey !== "sample") {
+        const mayHaveDiagnostics = Boolean(
+          next.base.reconstruction_meta?.alignment ||
+          next.base.reconstruction_meta?.opening_diagnostics ||
+          preset.hasDiagnostics
+        );
+        if (roomKey !== "sample" && mayHaveDiagnostics) {
           const baseFolder = "../outputs/" + roomKey + "/";
           try {
             const dr = await fetch(baseFolder + "opening_diagnostics.json", {cache:"no-store"});
@@ -1270,10 +1611,19 @@
         if (next !== project) {
           try {
             const stored = localStorage.getItem(key(roomKey));
-            if (stored) { next.restore(JSON.parse(stored)); message = "Restored browser project."; }
+            if (stored) {
+              const env = parseProjectEnvelope(stored, next.base.room_id);
+              next.restore(env.scene);
+              message = `Restored browser project (v${env.version}).`;
+            }
           } catch { message = "Saved edits unavailable or incompatible. Showing original room."; }
         }
         project = next;
+        queuedRefs = [];
+        editingOpeningId = null;
+        compareOriginal = false;
+        $("saveOpeningEditBtn").hidden = true;
+        $("compareOrigBtn").classList.remove("active-toggle");
         activeOpeningDiagnostics = nextOpeningDiag;
         activeQualityReport = nextQualityRep;
         $("template").replaceChildren(...next.base.props.map(p => new Option(p.id,p.id)));
@@ -1339,9 +1689,60 @@
     document.getElementById("loadPhase0Btn").onclick = () => loadRoomPreset("phase0", activeMode, false);
     document.getElementById("loadRoom2Btn").onclick = () => loadRoomPreset("room_02", activeMode, false);
 
-    document.getElementById("view34Btn").onclick = () => setCameraView("34");
-    document.getElementById("viewTopBtn").onclick = () => setCameraView("top");
-    document.getElementById("viewInsideBtn").onclick = () => setCameraView("inside");
+    function exitWalkthrough() {
+      if (!walkActive) return;
+      walkActive = false;
+      controls.enabled = true;
+      keysDown.clear();
+      $("viewWalkBtn").classList.remove("active-toggle");
+      $("hud").textContent = "Left-drag: Orbit • Right-drag: Pan • Scroll: Zoom • Click mesh to select";
+    }
+    function enterWalkthrough() {
+      if (!project || !currentRoot) return;
+      exitWalkthrough();
+      walkActive = true;
+      ceilingCutaway = false;
+      const ceil = originals.get("Ceiling")?.node;
+      if (ceil) ceil.visible = !project.scene.studio.hidden.includes("Ceiling");
+      controls.enabled = false;
+      const k = project.factor;
+      const sp = project.scene.spawn_xyz ?? [
+        project.scene.floor.polygon_xz.reduce((s, p) => s + p[0], 0) / project.scene.floor.polygon_xz.length,
+        project.scene.floor.y ?? 0,
+        project.scene.floor.polygon_xz.reduce((s, p) => s + p[1], 0) / project.scene.floor.polygon_xz.length,
+      ];
+      camera.fov = 62; camera.updateProjectionMatrix();
+      camera.position.set(sp[0] / k, ((project.scene.floor.y ?? 0) + 1.60) / k, sp[2] / k);
+      walkYaw = 0; walkPitch = 0;
+      camera.rotation.order = "YXZ";
+      camera.rotation.set(walkPitch, walkYaw, 0);
+      $("viewWalkBtn").classList.add("active-toggle");
+      $("hud").textContent = "Walkthrough: WASD move • Drag look • Q/E turn • E near door opens • Esc exit";
+    }
+    $("view34Btn").onclick = () => { exitWalkthrough(); setCameraView("34"); };
+    $("viewTopBtn").onclick = () => { exitWalkthrough(); setCameraView("top"); };
+    $("viewInsideBtn").onclick = () => { exitWalkthrough(); setCameraView("inside"); };
+    $("viewWalkBtn").onclick = () => { if (walkActive) exitWalkthrough(); else enterWalkthrough(); };
+    $("compareOrigBtn").onclick = () => {
+      if (!project) return;
+      compareOriginal = !compareOriginal;
+      $("compareOrigBtn").classList.toggle("active-toggle", compareOriginal);
+      $("compareOrigBtn").textContent = compareOriginal ? "Show Edited" : "Compare Original";
+      renderProject();
+    };
+    $("measureBtn").onclick = () => {
+      measureActive = !measureActive;
+      measurePts = [];
+      $("measureBtn").classList.toggle("active-toggle", measureActive);
+      $("clearMeasureBtn").hidden = !measureLine && !measureActive;
+      $("measureReadout").hidden = !measureActive && !measureLine;
+      if (measureActive) $("measureReadout").textContent = "Click two points in the 3D scene to measure.";
+    };
+    $("clearMeasureBtn").onclick = () => {
+      measurePts = [];
+      if (measureLine) { scene.remove(measureLine); measureLine.geometry.dispose(); measureLine.material.dispose(); measureLine = null; }
+      $("measureReadout").hidden = true; $("clearMeasureBtn").hidden = true;
+    };
 
     document.getElementById("toggleLabelsBtn").onclick = (e) => {
       showLabels = !showLabels;
@@ -1382,10 +1783,7 @@
         renderer.shadowMap.needsUpdate = true;
         selectNode(selectedNode);
       } else if (selectedProp()) {
-        edit(m => {
-          const p = prop(m,selectedNode.name);
-          p.yaw_deg = (p.yaw_deg ?? 0) + degrees;
-        });
+        edit(m => transformWithChildren(m, selectedNode.name, { dYawDeg: degrees }));
       }
     }
     $("rotLeftBtn").onclick = () => rotate(-15);
@@ -1422,6 +1820,7 @@
     };
 
     renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (walkActive) { walkDragging = true; walkLastX = e.clientX; walkLastY = e.clientY; return; }
       if (gizmo.dragging || e.button !== 0) return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -1429,6 +1828,25 @@
       raycaster.setFromCamera(pointer, camera);
       if (!currentRoot) return;
       const hits = raycaster.intersectObjects(selectableNodes.filter(n => n.visible),true);
+      if (measureActive && hits.length > 0) {
+        measurePts.push(hits[0].point.clone());
+        if (measurePts.length === 2) {
+          if (measureLine) { scene.remove(measureLine); measureLine.geometry.dispose(); measureLine.material.dispose(); }
+          const geom = new THREE.BufferGeometry().setFromPoints(measurePts);
+          measureLine = new THREE.Line(geom, new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false }));
+          measureLine.renderOrder = 99;
+          scene.add(measureLine);
+          const distM = measurePts[0].distanceTo(measurePts[1]);
+          $("measureReadout").hidden = false;
+          $("measureReadout").textContent = `Measured: ${formatLength(distM, $("calUnit").value)} (${distM.toFixed(3)} m)`;
+          $("clearMeasureBtn").hidden = false;
+          measurePts = []; measureActive = false;
+          $("measureBtn").classList.remove("active-toggle");
+        } else {
+          $("measureReadout").textContent = "Click second point…";
+        }
+        return;
+      }
       if (hits.length > 0) {
         let obj = hits[0].object;
         while (obj.parent && !selectableNodes.includes(obj)) obj = obj.parent;
@@ -1436,6 +1854,53 @@
         if (project) renderPlan(project.scene);
       }
     });
+    window.addEventListener("pointermove", e => {
+      if (!walkActive || !walkDragging) return;
+      walkYaw -= (e.clientX - walkLastX) * 0.004;
+      walkPitch = Math.max(-1.1, Math.min(1.1, walkPitch - (e.clientY - walkLastY) * 0.004));
+      walkLastX = e.clientX; walkLastY = e.clientY;
+      camera.rotation.order = "YXZ";
+      camera.rotation.set(walkPitch, walkYaw, 0);
+    });
+    window.addEventListener("pointerup", () => { walkDragging = false; });
+
+    window.addEventListener("keydown", e => {
+      const tag = (e.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "select" || tag === "textarea") return;
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === "z" && !e.shiftKey && project) { e.preventDefault(); project.undo(); save(); return; }
+      if ((e.ctrlKey || e.metaKey) && (k === "y" || (k === "z" && e.shiftKey)) && project) { e.preventDefault(); project.redo(); save(); return; }
+      if (k === "escape") {
+        exitWalkthrough();
+        $("diagramOverlay").classList.remove("open");
+        if (measureActive) $("measureBtn").click();
+        tool = null; updateInspector();
+        return;
+      }
+      if (walkActive) {
+        keysDown.add(k);
+        if (k === "e" && project) {
+          // Toggle nearest door within 2.5 m
+          const sf = project.factor;
+          const cx = camera.position.x * sf, cz = camera.position.z * sf;
+          let best = null, bestD = 2.5;
+          for (const w of project.scene.walls) for (const o of w.openings ?? []) {
+            if (o.type !== "door") continue;
+            const wl = measure(w), ux = (w.end_xz[0] - w.start_xz[0]) / wl, uz = (w.end_xz[1] - w.start_xz[1]) / wl;
+            const dx = w.start_xz[0] + ux * (o.offset_m + o.width_m / 2) - cx;
+            const dz = w.start_xz[1] + uz * (o.offset_m + o.width_m / 2) - cz;
+            const d = Math.hypot(dx, dz);
+            if (d < bestD) { bestD = d; best = o; }
+          }
+          if (best) edit(m => { const target = openings(m).find(x => x.id === best.id); target.initial_state = target.initial_state === "open" ? "closed" : "open"; }, best.id);
+        }
+        return;
+      }
+      if (k === "w" && selectedProp()) { tool = "translate"; updateInspector(); }
+      else if (k === "e" && selectedProp()) { tool = "rotate"; updateInspector(); }
+      else if (k === "r" && selectedProp()) { tool = "scale"; updateInspector(); }
+    });
+    window.addEventListener("keyup", e => { keysDown.delete(e.key.toLowerCase()); });
 
     window.addEventListener("resize", () => {
       camera.aspect = viewport.clientWidth / viewport.clientHeight;
@@ -1443,9 +1908,39 @@
       renderer.setSize(viewport.clientWidth, viewport.clientHeight);
     });
 
-    function animate() {
+    let lastFrameTs = performance.now();
+    function animate(now = performance.now()) {
       requestAnimationFrame(animate);
-      controls.update();
+      const dt = Math.min(0.05, (now - lastFrameTs) / 1000);
+      lastFrameTs = now;
+      if (walkActive && project) {
+        if (keysDown.has("q") || keysDown.has("arrowleft")) walkYaw += 1.6 * dt;
+        if (keysDown.has("arrowright")) walkYaw -= 1.6 * dt;
+        camera.rotation.order = "YXZ";
+        camera.rotation.set(walkPitch, walkYaw, 0);
+        const fwd = (keysDown.has("w") || keysDown.has("arrowup") ? 1 : 0) - (keysDown.has("s") || keysDown.has("arrowdown") ? 1 : 0);
+        const strafe = (keysDown.has("d") ? 1 : 0) - (keysDown.has("a") ? 1 : 0);
+        if (fwd || strafe) {
+          const speed = 2.0 * dt;
+          const sin = Math.sin(walkYaw), cos = Math.cos(walkYaw);
+          const sf = project.factor;
+          const dxM = (-sin * fwd + cos * strafe) * speed;
+          const dzM = (-cos * fwd - sin * strafe) * speed;
+          const nx = camera.position.x * sf + dxM;
+          const nz = camera.position.z * sf + dzM;
+          const chk = isWalkPositionClear(project.scene, nx, nz, 0.28);
+          if (chk.clear) {
+            camera.position.x = nx / sf;
+            camera.position.z = nz / sf;
+            camera.position.y = ((project.scene.floor.y ?? 0) + 1.60) / sf;
+            $("bottomRight").textContent = `Walk (${nx.toFixed(2)}, ${nz.toFixed(2)})`;
+          } else {
+            $("bottomRight").textContent = `Blocked: ${chk.reason}${chk.entity_id ? " (" + chk.entity_id + ")" : ""}`;
+          }
+        }
+      } else {
+        controls.update();
+      }
       if (selectionBoxHelper) selectionBoxHelper.update();
       updateLabels();
       renderer.render(scene, camera);

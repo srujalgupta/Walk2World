@@ -1,5 +1,22 @@
 # Studio WebGL verification
 
+## 25 December 2026 — Milestones E–K Full E2E (`viewer/editor.mjs`, live cutouts, walkthrough, v2 recovery)
+
+Playwright Chromium `151.0.7922.34` (`outputs/e2e_studio_20261225/e2e_report_v2.json`,
+exit `0`) verified zero console errors and zero failed requests across both
+experimental `room_01` and kitchen `room_02`:
+- 10 canonical quality gates auto-loaded (`Wall_08` curtained window hint +
+  `boundary_uncertainty` warning on `room_01`; reset cleanly on `room_02`).
+- Multi-ref calibration (`m`/`cm`/`mm`, weighted-median preview, conflict
+  warning, reset), live 3D `Window_Manual_01` wall cutout & resize, `Tv_01 ->
+  Bed_01` attach + `laptop` override preserving `AI orig: tv (0.861)`,
+  `Counter_01` duplicate merge into `Desk_01`, `Door_02` swing flip (`23° -> 90°`
+  clear `0.299 m`), collision-aware walkthrough (`Blocked: prop (Appliance_01)`),
+  `Compare Original` toggle, and full reload persistence of v2 envelope + 5-slot
+  backup snapshot ring.
+- Node unit tests now cover both `tests/test_studio.mjs` and
+  `tests/test_studio_editor.mjs` (`16/16` passed).
+
 ## 25 December 2026 — Live Quality Gates, Door Sweep Physics, Opening Editor & Parent-Child
 
 Modular `viewer/diagnostics.mjs` is now integrated into `viewer/index.html` and

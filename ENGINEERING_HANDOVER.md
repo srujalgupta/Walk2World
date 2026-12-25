@@ -1,5 +1,25 @@
 # Engineering handover
 
+## 2026-12-25 - Milestones E–K verified (Antigravity)
+
+CI `51736796850` (`ebd0087`) passed. Completed `viewer/editor.mjs`,
+`viewer/project.mjs` (v2 envelope + manual openings/calibration/semantics/
+parent-child replay + overlap & cycle guards), `viewer/index.html` (live 3D wall
+cutouts, multi-ref calibration UI, 2-pt measure, reclassify, duplicate merge,
+hinge/swing flips, collision-aware walkthrough, backup snapshots, shortcuts,
+compare-original toggle, zero-404 sibling diagnostics gating),
+`tests/test_studio_editor.mjs`, `tools/test_suite.py`, and
+`docs/studio_e2e_milestones_20261225.md`.
+Caught & fixed 4 real defects during live E2E: `Window_Manual_01` regex, stale
+`signed_angle_deg`, orphaned `realistic_textures` on duplicate merge, and 404
+console noise on legacy `phase0`/`room_02`.
+Verified: full suite `265 passed, 2 skipped`, Node `16 passed`, 6 strict exports
+passed (`outputs/test_suite_xpqugu6b/receipt.json`, exit `0`); `231/231`
+original hashes matched; Playwright E2E (`outputs/e2e_studio_20261225/e2e_report_v2.json`,
+exit `0`, `console_errors: []`, `failed_requests: []`).
+Next: backend GLB re-export of Studio v2 envelopes (`manual_created` cutouts &
+semantic overrides), physical room measurements, Unity 6 Editor runtime tests.
+
 ## 2026-12-25 - Milestone D verified: 10-gate Python/JS parity & sibling diagnostics (Antigravity)
 
 Aligned `src/validation/quality_gates.py` and `viewer/diagnostics.mjs` to 10

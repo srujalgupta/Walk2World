@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  parseToMeters, formatLength,
+  applyMultiReferenceCalibration, resetCalibrationToBase,
+  updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
+  reclassifyProp, mergeDuplicateProps, transformWithChildren,
+  isWalkPositionClear,
+  createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
+} from "../viewer/editor.mjs";
+import { Project, doorAngle } from "../viewer/project.mjs";
+import { attachParent, addManualOpening } from "../viewer/diagnostics.mjs";
+
+const sample = JSON.parse(readFileSync("schemas/sample_manifest.json", "utf8"));
+
+test("unit conversion and drift-free multi-reference calibration", () => {
+  assert.equal(parseToMeters(205, "cm"), 2.05);
+  assert.equal(parseToMeters(2050, "mm"), 2.05);
+  assert.equal(formatLength(2.05, "cm"), "205.0 cm");
+
+  const base = structuredClone(sample);
+  const m = structuredClone(sample);
+  const r1 = applyMultiReferenceCalibration(m, base, [
+    { id: "wall_0", base_m: 4.2, measured_m: 4.62, weight: 1 },
+    { id: "door_h", base_m: 2.0, measured_m: 2.20, weight: 1 },
+  ]);
+  assert.ok(Math.abs(r1.factor - 1.1) < 1e-6);
+  // Repeat calibration with identical refs must NOT drift cumulatively
+  applyMultiReferenceCalibration(m, base, [
+    { id: "wall_0", base_m: 4.2, measured_m: 4.62, weight: 1 },
+    { id: "door_h", base_m: 2.0, measured_m: 2.20, weight: 1 },
+  ]);
+  assert.ok(Math.abs(m.scale_meters_per_unit / base.scale_meters_per_unit - 1.1) < 1e-9);
+  resetCalibrationToBase(m, base);
+  assert.ok(Math.abs(m.scale_meters_per_unit - base.scale_meters_per_unit) < 1e-9);
+});
+
+test("opening move, resize, hinge/swing toggle, cutout spec and remove", () => {
+  const m = structuredClone(sample);
+  const doorId = m.walls[0].openings[0].id;
+  updateOpening(m, doorId, { offset_m: 0.6, width_m: 0.95 });
+  assert.equal(m.walls[0].openings[0].offset_m, 0.6);
+  assert.equal(toggleDoorHinge(m, doorId), "right");
+  assert.equal(toggleDoorSwing(m, doorId), "outward");
+  const spec = buildWallCutoutSpec(m.walls[0], m.ceiling_height_m);
+  assert.equal(spec.holes.length, 1);
+  assert.equal(spec.holes[0].x0, 0.6);
+  assert.throws(() => updateOpening(m, doorId, { offset_m: 3.9, width_m: 0.95 }));
+  removeOpeningById(m, doorId);
+  assert.equal(m.walls[0].openings.length, 0);
+});
+
+test("semantic reclassify, duplicate merge, and nested parent-child rotation/scale", () => {
+  const m = structuredClone(sample);
+  const [a, b, c] = m.props;
+  // Reclassify keeps original AI label
+  const origCat = a.category;
+  reclassifyProp(m, a.id, "laptop");
+  assert.equal(a.category, "laptop");
+  assert.equal(a.original_ai_classification.category, origCat);
+  reclassifyProp(m, a.id, "notebook_pc");
+  assert.equal(a.original_ai_classification.category, origCat);
+
+  // Nested chain a -> b -> c
+  attachParent(m, b.id, a.id);
+  attachParent(m, c.id, b.id);
+  const b0 = [...b.center_xyz];
+  const moved = transformWithChildren(m, a.id, { dx: 1.0, dz: 0.0, dYawDeg: 90, scaleFactor: 1.0 });
+  assert.equal(moved.length, 3);
+  assert.notEqual(b.center_xyz[0], b0[0]);
+
+  // Duplicate merge reparents children safely and cleans up orphaned texture entries
+  const dup = structuredClone(b);
+  dup.id = "Dup_Temp";
+  m.props.push(dup);
+  m.realistic_textures = { props: { [dup.id]: { albedo: "x.png" } }, triposr_crops: { [dup.id]: "c.png" } };
+  mergeDuplicateProps(m, b.id, dup.id);
+  assert.equal(m.props.some(p => p.id === dup.id), false);
+  assert.equal(m.realistic_textures.props[dup.id], undefined);
+  assert.equal(m.realistic_textures.triposr_crops[dup.id], undefined);
+  assert.ok(b.alternative_semantic_labels.some(x => x.merged_from_id === dup.id));
+});
+
+test("walkthrough collision blocks walls and outside floor, allows clear center", () => {
+  const m = structuredClone(sample);
+  m.props = [];
+  assert.equal(isWalkPositionClear(m, 0, 0).clear, true);
+  assert.equal(isWalkPositionClear(m, 50, 50).reason, "outside_floor");
+  assert.equal(isWalkPositionClear(m, 0, m.walls[0].start_xz[1]).reason, "wall");
+});
+
+test("versioned project envelope, v1 migration, and backup ring recovery", () => {
+  const env = createProjectEnvelope(sample, { label: "test_save" });
+  const loadedV2 = parseProjectEnvelope(JSON.stringify(env), sample.room_id);
+  assert.equal(loadedV2.version, 2);
+  const loadedV1 = parseProjectEnvelope(JSON.stringify(sample), sample.room_id);
+  assert.equal(loadedV1.version, 1);
+  assert.throws(() => parseProjectEnvelope("not-json", sample.room_id));
+  assert.throws(() => parseProjectEnvelope(JSON.stringify(env), "other_room"));
+
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  for (let i = 0; i < 7; i++) pushBackupSnapshot(storage, "w2w:test", sample, { maxSlots: 5 });
+  assert.equal(listBackupSnapshots(storage, "w2w:test").length, 5);
+});
+
+test("Project.restore round-trips multi-ref calibration, manual cutouts, hinge flip, reclassify, merge and nested parent_id", () => {
+  const p = new Project(sample);
+  const [a, b, c] = sample.props;
+  const doorId = sample.walls[0].openings[0].id;
+  // Reclassify, attach nested parent, merge duplicate
+  p.edit(m => reclassifyProp(m, a.id, "laptop"));
+  p.edit(m => attachParent(m, b.id, a.id));
+  p.edit(m => {
+    const dup = structuredClone(b);
+    dup.id = "Dup_Temp";
+    m.props.push(dup);
+    mergeDuplicateProps(m, b.id, dup.id);
+  });
+  // Add manual window cutout on Wall_01
+  p.edit(m => addManualOpening(m, {
+    wall_id: m.walls[0].id, type: "window", offset_m: 2.2, width_m: 0.7, height_m: 0.9, sill_m: 0.9,
+  }));
+  // Flip door hinge & swing and ensure stale signed_angle_deg cannot freeze doorAngle
+  p.edit(m => {
+    const op = m.walls[0].openings[0];
+    op.signed_angle_deg = 90;
+    op.initial_state = "open";
+    toggleDoorHinge(m, doorId);
+    toggleDoorSwing(m, doorId);
+  });
+  // Multi-ref calibration
+  p.edit(m => applyMultiReferenceCalibration(m, p.base, [
+    { id: m.walls[0].id, base_m: 4.2, measured_m: 4.41, weight: 1 },
+    { id: doorId, base_m: 2.0, measured_m: 2.10, weight: 1 },
+  ]));
+  const env = createProjectEnvelope(p.scene, { label: "e2e" });
+  const reloaded = new Project(sample);
+  const parsed = parseProjectEnvelope(JSON.stringify(env), sample.room_id);
+  reloaded.restore(parsed.scene);
+  assert.equal(reloaded.scene.props.find(x => x.id === a.id).category, "laptop");
+  assert.equal(reloaded.scene.props.find(x => x.id === a.id).original_ai_classification.category, a.category);
+  assert.equal(reloaded.scene.props.find(x => x.id === b.id).parent_id, a.id);
+  assert.ok(reloaded.scene.walls[0].openings.some(o => o.source === "manual_created"));
+  assert.equal(reloaded.scene.walls[0].openings[0].signed_angle_deg, undefined);
+  assert.equal(Math.abs(doorAngle(reloaded.scene, doorId)), 90);
+  assert.ok(Math.abs(reloaded.factor - 1.05) < 1e-6);
+
+  // Overlapping opening in corrupted import must be rejected
+  const badOverlap = structuredClone(reloaded.scene);
+  badOverlap.walls[0].openings.push({
+    id: "Window_Manual_99", type: "window", source: "manual_created",
+    offset_m: 2.3, width_m: 0.7, height_m: 0.9, sill_m: 0.9,
+  });
+  assert.throws(() => new Project(sample).restore(badOverlap));
+  // Circular parent_id must be rejected
+  const badCycle = structuredClone(reloaded.scene);
+  badCycle.props.find(x => x.id === a.id).parent_id = b.id;
+  assert.throws(() => new Project(sample).restore(badCycle));
+  // Stale Prop ID sanity (keep c unused check clean)
+  assert.ok(reloaded.scene.props.some(x => x.id === c.id));
+});
