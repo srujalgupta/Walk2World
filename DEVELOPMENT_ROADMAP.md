@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2.5 verified (Antigravity)
+
+Implemented bimodal structural decomposition (`Counter_04` → counter + air gap + shelf, `0` problematic overlaps in both rooms), occlusion-aware furniture completion with per-axis edge clamping (`Bed_01` recovered horizontal bounds), colour-independent texture-first `k=2` fabric clustering (removed blue hue bias), CI `existsSync` fix for `ac60256`, and verified dual review packages. Next: kitchen walkthrough initial framing toward counters, remaining `Appliance_02` / `Appliance_01` edge polish, authorized metric depth / public dataset evaluation, real continuous multi-room video, Unity 6 Editor testing.
+
 ## 2026-12-25 - Engine V2.4 verified (Antigravity)
 
 Fixed concave L-shaped walkthrough spawn (`selectWalkthroughSpawn`), recovered

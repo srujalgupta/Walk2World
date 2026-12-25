@@ -1,5 +1,26 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2.5 structural decomposition, furniture completion & colour-independent fabric
+
+- **Final frozen-tree suite (`outputs/test_suite_96fcxru3/receipt.json`, exit `0`)**:
+  Python **`323 passed, 2 skipped`** (`57.655 s`), Node **`19/19`** (`196.1 ms`),
+  `6/6` strict GLB exports (`21.035 s`), offline Chromium (`outputs/webgl_avs8fcm9`, exit `0`),
+  **`231/231`** original SHA-256 hashes matched, `review_changes` **`14 changed, 0 flagged`**.
+- **Engine V2.5 metrics (Mode A, cached real T4 inputs, public-safe)**:
+  - `room_01` Bedroom (`14.8516 m²`, `6W/2D/0W/6P`, `18.73 s`, `429.2 MB`):
+    `Bed_01` `1.292×0.613×1.313 m → 1.535×0.613×1.620 m` (`Wall_02` gap `0.032 m`);
+    `overlaps: 0 prob / 2 grazing`; `unique_matched = 32/88` (`36.36%`), `mean IoU = 0.5496`,
+    `p90 cErr = 12.03%`, `unmatched=[]`; `Bed_01_bedcover_albedo.png` (`material_cluster_fabric`,
+    `frame_006.jpg`, zero hue bias).
+  - `room_02` Kitchen (`22.9862 m²`, `6W/1D/1W/15P`, `27.01 s`, `397.7 MB`):
+    `Counter_04` decomposed (`0.947 m` lower + `0.40 m` gap + `Counter_04_Shelf_01` `1.413 m`,
+    `conf=0.902`); `overlaps: 0 prob / 1 review` (`invalid_appliance_interpenetration: 2 → 0`,
+    `embedded_sink_in_counter=1`, `resting_on_counter=1`); `unique_matched = 65/162` (`40.12%`,
+    `79` proj), `mean IoU = 0.4354`, `unmatched=[]`.
+- **Visual audit (`capture_v25_audit.py`)**: **`11/11` passed**, `0` console errors, `0` failed requests;
+  walkthrough clear sightlines: Bedroom `2.76 m → 2.52 m`, Kitchen `4.20 m → 3.96 m`.
+- **Packages**: Package A `11.93 MB` (`40` unique entries, `0` duplicates, `0` broken links) & Package B (`44` checksummed files, `0` broken links).
+
 ## 2026-12-25 - Engine V2.4 visual/physical audit fixes & 70/30 held-out PnP validation
 
 - **Final frozen-tree suite (`outputs/test_suite_l5i9jics/receipt.json`, exit `0`)**:

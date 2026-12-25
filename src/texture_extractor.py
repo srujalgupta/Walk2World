@@ -653,6 +653,96 @@ def _extract_rgba_crop_for_triposr(
     return Image.fromarray(canvas, mode="RGBA").resize((out_size, out_size), Image.Resampling.LANCZOS)
 
 
+def _score_bed_fabric_region(img_bgr: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, float, str]:
+    """Colour-independent material-aware bedsheet vs wooden-frame separator (Phase 7).
+
+    Distinguishes fabric/bedding from structural wooden headboard/footboard frames
+    without favouring any specific hue (works for white, beige, red, brown, black,
+    blue, or patterned sheets alike, AND handles full-width sheets that touch the
+    left/right mask borders above a large flat footboard):
+      1. Builds LAB + local texture energy features inside the eroded mask.
+      2. Scores both border-contrast interior AND unsupervised 3-cluster material
+         segments (via median interior texture energy — immune to single-seam spikes
+         and completely hue-agnostic).
+    """
+    rgb = img_bgr[:, :, [2, 1, 0]].astype(np.float32)
+    lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    er = cv2.erode(mask.astype(np.uint8), np.ones((11, 11), dtype=np.uint8), iterations=1) > 0
+    border = mask & (~er)
+    if int(np.count_nonzero(er)) < 120:
+        er = mask
+    lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F, ksize=3))
+    tex_smooth = cv2.GaussianBlur(lap, (0, 0), sigmaX=5.0, sigmaY=5.0)
+    # Local high-frequency woven/pattern energy: median resists mixed-edge spikes
+    local_var = float(np.std(gray[er])) if er.any() else 0.0
+    mean_tex = float(np.mean(tex_smooth[er])) if er.any() else 0.0
+
+    best_mask = er
+    best_score = float(np.count_nonzero(er)) * (0.35 + 0.04 * mean_tex + 0.015 * local_var)
+    best_basis = "interior_texture_energy"
+
+    # Candidate A: Border-contrast interior (great when wooden frame surrounds the sheet)
+    if int(np.count_nonzero(border)) >= 80:
+        border_med = np.median(rgb[border], axis=0)
+        dist_from_border = np.linalg.norm(rgb - border_med.reshape(1, 1, 3), axis=2)
+        contrast_mask = er & (dist_from_border >= 26.0)
+        if int(np.count_nonzero(contrast_mask)) >= 300:
+            cand = (cv2.morphologyEx(contrast_mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), dtype=np.uint8)) > 0) & mask
+            c_tex_med = float(np.median(tex_smooth[cand])) if cand.any() else 0.0
+            c_var = float(np.std(gray[cand])) if cand.any() else 0.0
+            # Penalize candidates sitting predominantly at the extreme bottom (footboard)
+            ys_c, _ = np.where(cand)
+            ys_e, _ = np.where(er)
+            rel_y = (float(np.median(ys_c)) - float(ys_e.min())) / max(1.0, float(ys_e.max() - ys_e.min()))
+            pos_w = 0.45 if rel_y > 0.72 else 1.0
+            sc = pos_w * (float(np.count_nonzero(cand)) ** 0.5) * (1.0 + 0.25 * c_tex_med + 0.04 * c_var)
+            if sc >= best_score or best_basis == "interior_texture_energy":
+                best_mask, best_score, best_basis = cand, sc, "material_contrast_interior"
+
+    # Candidate B: Unsupervised LAB + texture k-means clustering (handles full-width sheets
+    # where the fabric touches left/right mask borders above a flat wooden footboard).
+    ys_k, xs_k = np.where(er)
+    if len(ys_k) >= 600:
+        y_span = max(1.0, float(ys_k.max() - ys_k.min()))
+        step = max(1, len(ys_k) // 1800)
+        feats_full = np.column_stack([
+            lab[ys_k, xs_k, 0] * 0.25,
+            lab[ys_k, xs_k, 1] * 0.55,
+            lab[ys_k, xs_k, 2] * 0.55,
+            np.clip(tex_smooth[ys_k, xs_k], 0.0, 45.0) * 4.5,
+        ]).astype(np.float32)
+        feats_sub = feats_full[::step]
+        k = 2
+        if len(feats_sub) >= k * 15:
+            criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 12, 1.0)
+            _, _, centers = cv2.kmeans(feats_sub, k, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
+            dists = np.linalg.norm(feats_full[:, None, :] - centers[None, :, :], axis=2)
+            labels = np.argmin(dists, axis=1)
+            for ci_idx in range(k):
+                sel_idx = labels == ci_idx
+                if int(np.count_nonzero(sel_idx)) < 600:
+                    continue
+                cm = np.zeros_like(mask)
+                cm[ys_k[sel_idx], xs_k[sel_idx]] = True
+                cm = (cv2.morphologyEx(cm.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((21, 21), dtype=np.uint8)) > 0) & mask
+                cm = (cv2.morphologyEx(cm.astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), dtype=np.uint8)) > 0) & mask
+                if int(np.count_nonzero(cm)) < 600:
+                    continue
+                ys_cm, _ = np.where(cm)
+                rel_y = (float(np.median(ys_cm)) - float(ys_k.min())) / y_span
+                if rel_y > 0.78 or rel_y < 0.14:
+                    continue  # footboard / headboard band
+                # Measure clean interior texture via MEDIAN Laplacian (flat wood -> low; woven/patterned fabric -> high!)
+                c_tex_med = float(np.median(tex_smooth[cm]))
+                c_var = float(np.std(gray[cm]))
+                sc = (float(np.count_nonzero(cm)) ** 0.5) * (0.4 + 0.35 * c_tex_med + 0.04 * c_var)
+                if sc > best_score:
+                    best_mask, best_score, best_basis = cm, sc, "material_cluster_fabric"
+
+    return best_mask, best_score, best_basis
+
+
 def extract_realistic_textures(
     phase0_dir: str | Path,
     manifest: dict[str, Any],
@@ -1200,14 +1290,15 @@ def extract_realistic_textures(
                                 break
 
             elif pcat == "bed":
-                # Search across all bed frames so split detections (wood frame + patterned bedspread) both contribute.
-                # Strictly prioritize non-wood fabric regions over warm-wood fallback so a close-up wooden footboard
-                # can never overwrite a genuine patterned bedsheet from another view.
+                # Colour-independent material-aware selection across all bed views (Engine V2.5 Phase 7).
+                # Ranks candidate crops by texture energy MEASURED INSIDE the extracted rectangular crop
+                # itself (never a border edge!) so a uniform wooden footboard with a sliver of sheet at
+                # its edge can never beat an actual full patterned/woven mattress sheet — regardless of hue.
                 best_wood_rgba: list[int] | None = None
-                best_cov_tier = -1  # 2 = cool/blue fabric, 1 = non-warm-wood fabric, 0 = fallback chroma
-                best_cov_area = -1
+                best_score = -1.0
                 best_cov_patch: np.ndarray | None = None
                 best_cov_rgba: list[int] | None = None
+                best_basis = "none"
 
                 for fd_idx, f_img in loaded_frames.items():
                     if (fd_idx, "bed") not in frame_cat_masks:
@@ -1217,40 +1308,58 @@ def extract_realistic_textures(
                         if (fd_idx, oc_cat) in frame_cat_masks:
                             f_bed = f_bed & (~frame_cat_masks[(fd_idx, oc_cat)])
                     ys_b, _ = np.where(f_bed)
-                    if len(ys_b) < 60:
+                    if len(ys_b) < 250:
                         continue
 
-                    sat_px = f_img[:, :, [2, 1, 0]].astype(np.float32)  # RGB
-                    sat_chr = sat_px.max(axis=2) - sat_px.min(axis=2)
-                    b_dom_mask = f_bed & ((sat_px[:, :, 2] - sat_px[:, :, 0]) >= 18.0)
-                    nonwood_mask = f_bed & (sat_chr >= 24.0) & ((sat_px[:, :, 0] - sat_px[:, :, 2]) < 16.0)
-                    sat_mask = f_bed & (sat_chr >= 28.0)
-
-                    if int(np.count_nonzero(b_dom_mask)) >= 300:
-                        raw_cov, tier = b_dom_mask, 2
-                    elif int(np.count_nonzero(nonwood_mask)) >= 300:
-                        raw_cov, tier = nonwood_mask, 1
-                    else:
-                        raw_cov, tier = sat_mask, 0
-
-                    target_cov_mask = (cv2.morphologyEx(raw_cov.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), dtype=np.uint8)) > 0) & f_bed
-                    cov_cnt = int(np.count_nonzero(target_cov_mask))
-                    if (tier, cov_cnt) > (best_cov_tier, best_cov_area) and cov_cnt >= 250:
-                        cov_crop = _largest_clean_mask_crop(f_img, target_cov_mask, min_side=18)
-                        cov_rgb_vals = f_img[target_cov_mask][:, [2, 1, 0]].astype(np.float32)
-                        cov_med = np.median(cov_rgb_vals, axis=0)
-                        best_cov_tier = tier
-                        best_cov_area = cov_cnt
-                        best_cov_rgba = [int(np.clip(round(float(v)), 28, 235)) for v in cov_med] + [255]
-                        if cov_crop is not None:
+                    target_cov_mask, _raw_score, basis = _score_bed_fabric_region(f_img, f_bed)
+                    # Evaluate ONLY the coherent region returned by _score_bed_fabric_region
+                    # (plus its complement only when border contrast didn't already cluster fabric),
+                    # scoring with interior MEDIAN Laplacian so a mixed wood+floral strip cannot win!
+                    ys_fb, _ = np.where(f_bed)
+                    fb_ymin, fb_yspan = float(ys_fb.min()), max(1.0, float(ys_fb.max() - ys_fb.min()))
+                    candidates = [(target_cov_mask, basis)]
+                    if basis != "material_cluster_fabric":
+                        candidates.append((f_bed & (~target_cov_mask), "complement_texture_energy"))
+                    for cand_mask, cand_basis in candidates:
+                        if int(np.count_nonzero(cand_mask)) < 400:
+                            continue
+                        cov_crop = _largest_clean_mask_crop(f_img, cand_mask, min_side=56)
+                        if cov_crop is None or cov_crop.size == 0:
+                            cov_crop = _largest_clean_mask_crop(f_img, cand_mask, min_side=28)
+                        if cov_crop is None or cov_crop.size == 0:
+                            continue
+                        # Check vertical centroid of candidate inside bed mask to skip extreme footboard bands
+                        ys_cm, _ = np.where(cand_mask)
+                        rel_y = (float(np.median(ys_cm)) - fb_ymin) / fb_yspan
+                        if rel_y > 0.78:
+                            continue
+                        cg = cv2.cvtColor(cov_crop, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                        ch, cw = cg.shape[:2]
+                        ci = cg[ch // 5 : max(ch // 5 + 2, 4 * ch // 5), cw // 5 : max(cw // 5 + 2, 4 * cw // 5)]
+                        c_lap_med = float(np.median(np.abs(cv2.Laplacian(ci, cv2.CV_32F, ksize=3))))
+                        c_int_std = float(np.std(ci))
+                        # Homogeneity guard: penalize crops that mix a flat footboard half with a patterned top strip
+                        top_std = float(np.std(ci[: max(2, ci.shape[0] // 2), :]))
+                        bot_std = float(np.std(ci[ci.shape[0] // 2 :, :]))
+                        mix_ratio = min(top_std, bot_std) / max(1.0, max(top_std, bot_std))
+                        homog_w = 0.5 + 0.5 * mix_ratio
+                        crop_area = float(cov_crop.shape[0] * cov_crop.shape[1])
+                        crop_score = homog_w * (crop_area ** 0.5) * (0.25 + 0.28 * c_lap_med + 0.08 * c_int_std)
+                        if crop_score > best_score:
+                            # Use the central 60% for dominant color so border bleed never skews albedo
+                            crgb = cov_crop[ch // 5 : max(ch // 5 + 2, 4 * ch // 5), cw // 5 : max(cw // 5 + 2, 4 * cw // 5), [2, 1, 0]].reshape(-1, 3).astype(np.float32)
+                            cov_med = np.median(crgb, axis=0)
+                            best_score = crop_score
+                            best_basis = cand_basis
+                            best_cov_rgba = [int(np.clip(round(float(v)), 28, 235)) for v in cov_med] + [255]
                             best_cov_patch = make_tileable_patch(delight_patch_bgr(cov_crop, strength=0.65, min_target_l=72.0), out_size=tile_size)
 
-                    # Sample wooden footboard/headboard region cleanly (warm tan/brown excluding fabric)
-                    warm_wood_mask = f_bed & (~target_cov_mask) & ((sat_px[:, :, 0] - sat_px[:, :, 2]) >= 14.0)
-                    if int(np.count_nonzero(warm_wood_mask)) >= 120:
-                        w_crop = _largest_clean_mask_crop(f_img, warm_wood_mask, min_side=14)
-                        if w_crop is not None:
-                            best_wood_rgba = _clean_median_rgba(delight_patch_bgr(w_crop, min_target_l=90.0), min_l=68)
+                            frame_mask = f_bed & (~cand_mask)
+                            if int(np.count_nonzero(frame_mask)) >= 120:
+                                w_crop = _largest_clean_mask_crop(f_img, frame_mask, min_side=14)
+                                if w_crop is not None:
+                                    best_wood_rgba = _clean_median_rgba(delight_patch_bgr(w_crop, min_target_l=90.0), min_l=68)
+                extra_prop["bedcover_selection_basis"] = best_basis
 
                 if best_wood_rgba is not None:
                     sec_rgba = best_wood_rgba

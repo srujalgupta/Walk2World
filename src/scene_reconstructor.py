@@ -3366,6 +3366,8 @@ def reconstruct_scene(
     merged_dup_audit: list[dict[str, Any]] = []
     counter_merges_audit: list[dict[str, Any]] = []
     semantic_audit: list[dict[str, Any]] = []
+    decomposition_audit: list[dict[str, Any]] = []
+    completion_audit: list[dict[str, Any]] = []
     overlap_audit: dict[str, Any] | None = None
     if relation_policy == "v2_2_clean":
         from src.object_relations import classify_scene_overlaps, merge_confirmed_duplicates
@@ -3376,7 +3378,7 @@ def reconstruct_scene(
         # Re-seat countertop fixtures onto any unified slab cleanly
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         overlap_audit = classify_scene_overlaps(props_final)
-    elif relation_policy == "v2_3_clean":
+    elif relation_policy in ("v2_3_clean", "v2_5_clean"):
         from src.object_relations import (
             classify_scene_overlaps,
             infer_support_relationships,
@@ -3390,7 +3392,86 @@ def reconstruct_scene(
             include_split_storage=True,
         )
         props_final, counter_merges_audit = _connect_collinear_counters_v23(props_final, walls=walls_cfg)
+        if relation_policy == "v2_5_clean":
+            from src.object_completion import apply_occlusion_aware_completion
+            from src.structural_decomposition import decompose_compound_counters
+            # Collect aligned 3D point clouds & per-frame bounds from existing `lifted` observations
+            pts_by_pid: dict[str, np.ndarray] = {}
+            frame_bounds_by_pid: dict[str, list[dict[str, Any]]] = {}
+            for p in props_final:
+                pid = p["id"]
+                pcat = str(p.get("category", "")).lower()
+                ev = p.get("reconstruction_evidence") or {}
+                fset = set(ev.get("supporting_frames") or [])
+                if not fset:
+                    fset = {int(o["frame_index"]) for o in (ev.get("observations") or []) if o.get("frame_index") is not None}
+                if not fset:
+                    continue
+                pc_chunks: list[np.ndarray] = []
+                fb_list: list[dict[str, Any]] = []
+                phx, phz = _prop_half_extents_xz(p)
+                pcx, _, pcz = [float(v) for v in p["center_xyz"]]
+                for det in lifted:
+                    if det.frame_idx not in fset or det.label != pcat:
+                        continue
+                    pa = det.points_aligned
+                    if len(pa) < 60:
+                        continue
+                    # Spatial proximity gate so opposite-wall counters never contaminate each other
+                    med = np.median(pa, axis=0)
+                    if abs(float(med[0]) - pcx) > max(phx + 0.65, 1.0) or abs(float(med[2]) - pcz) > max(phz + 0.65, 1.0):
+                        continue
+                    pc_chunks.append(pa)
+                    h_i, w_i = det.image_hw
+                    bx0, by0, bx1, by1 = det.box_xyxy
+                    clipped = bool(bx0 < 8 or by0 < 8 or bx1 > w_i - 8 or by1 > h_i - 8)
+                    q_x0, q_x1 = np.percentile(pa[:, 0], [5, 95])
+                    q_z0, q_z1 = np.percentile(pa[:, 2], [5, 95])
+                    fb_list.append({
+                        "frame_idx": det.frame_idx,
+                        "n_points": int(len(pa)),
+                        "x_min": float(q_x0), "x_max": float(q_x1),
+                        "z_min": float(q_z0), "z_max": float(q_z1),
+                        "border_clipped": clipped,
+                    })
+                if pc_chunks:
+                    pts_by_pid[pid] = np.concatenate(pc_chunks, axis=0)
+                if fb_list:
+                    frame_bounds_by_pid[pid] = fb_list
+
+            # 1) Decompose compound bimodal counters (e.g. lower counter + air gap + upper shelf)
+            props_final, decomposition_audit = decompose_compound_counters(props_final, pts_by_pid)
+
+            # 2) Occlusion-aware furniture completion & wall-contact evidence (zero forced snapping)
+            cam_pts_xz = [(float(c[0]), float(c[2])) for c in cam_aligned]
+            props_final, completion_audit = apply_occlusion_aware_completion(
+                props_final,
+                floor_cfg.get("polygon_xz", []),
+                walls_cfg,
+                frame_bounds_by_pid,
+                camera_positions_xz=cam_pts_xz,
+            )
+
         props_final = _seat_counter_appliances_and_cleanup(props_final)
+        # In V2.5, gently seat any `appliance` resting near a decomposed counter top (±0.18 m)
+        if relation_policy == "v2_5_clean":
+            dec_counters = [c for c in props_final if c.get("category") == "counter" and c.get("decomposed_from")]
+            for p in props_final:
+                if p.get("category") not in {"appliance", "microwave", "stove"}:
+                    continue
+                px, _, pz = [float(v) for v in p["center_xyz"]]
+                pe = float(p.get("elevation_m", 0.0))
+                ph = float(p["size_whd"][1])
+                for c in dec_counters:
+                    chx, chz = _prop_half_extents_xz(c)
+                    cx, _, cz = [float(v) for v in c["center_xyz"]]
+                    if abs(px - cx) <= chx + 0.18 and abs(pz - cz) <= chz + 0.18:
+                        c_top = float(c["size_whd"][1]) + float(c.get("elevation_m", 0.0))
+                        if -0.18 <= pe - c_top <= 0.18:
+                            p["elevation_m"] = round(c_top, 3)
+                            p["center_xyz"][1] = round(c_top + 0.5 * ph, 3)
+                            p["supported_by"] = c["id"]
+                            break
         sup_rels = infer_support_relationships(props_final, walls_cfg)
         props_final, semantic_audit = apply_context_aware_semantics(
             props_final, sup_rels, apply_safe_refinements=True,
@@ -3402,7 +3483,9 @@ def reconstruct_scene(
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_3_clean":
+    if relation_policy == "v2_5_clean":
+        engine_version = "2.5"
+    elif relation_policy == "v2_3_clean":
         engine_version = "2.3"
     elif relation_policy == "v2_2_clean":
         engine_version = "2.2"
@@ -3493,6 +3576,10 @@ def reconstruct_scene(
         manifest["reconstruction_meta"]["merged_duplicates_audit"] = merged_dup_audit
     if counter_merges_audit:
         manifest["reconstruction_meta"]["counter_merges_audit"] = counter_merges_audit
+    if decomposition_audit:
+        manifest["reconstruction_meta"]["structural_decomposition_audit"] = decomposition_audit
+    if completion_audit:
+        manifest["reconstruction_meta"]["completion_audit"] = completion_audit
     if semantic_audit:
         manifest["reconstruction_meta"]["semantic_audit"] = semantic_audit
     if camera_pose_repair:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-25 - Engine V2.5: Structural decomposition, furniture completion, colour-independent fabric & CI fix (Antigravity)
+
+- `src/structural_decomposition.py`: bimodal counter+shelf decomposition with reversible `parent_compound_id` provenance and unimodal solid furniture protection.
+- `src/object_completion.py`: robust multi-view `p15/p85` envelope completion with free-space veto, per-axis edge clamping, and `evaluate_wall_contact`.
+- `src/texture_extractor.py`: replaced V2.4 blue hue tier with colour-independent texture-first `k=2` LAB + Laplacian clustering, `21×21` close, and median-Laplacian homogeneity scoring.
+- `src/scene_reconstructor.py`: wired opt-in `relation_policy="v2_5_clean"` (aligned `lifted` points, decomposition, completion, appliance re-seating, `engine_version="2.5"` audit metadata).
+- `viewer/index.html`: added Engine V2.5 selector discovery (`?room=sample` guarded).
+- `tests/test_studio_editor.mjs`: guarded gitignored `outputs/room_02/scene_manifest.json` with `existsSync(...)`.
+- Added `tests/test_engine_v2_5.py` (3 tests) and `docs/engine_v2_5_report.md`.
+
 ## 2026-12-25 - Engine V2.4: Walkthrough spawn fix, bedsheet recovery, Microwave_01 fix, honest support audit & 70/30 PnP validation (Antigravity)
 
 - `viewer/editor.mjs` & `viewer/index.html`: added `selectWalkthroughSpawn`,

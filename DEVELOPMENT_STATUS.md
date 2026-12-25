@@ -1,5 +1,14 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2.5 verified: Structural decomposition, furniture completion, colour-independent fabric & CI fix (Antigravity)
+
+- **CI fix**: guarded gitignored `outputs/room_02/scene_manifest.json` in `tests/test_studio_editor.mjs` (resolves `ac60256` step 7 failure).
+- **Opt-in Engine V2.5 (`relation_policy="v2_5_clean"`)**:
+  - `room_02`: `Counter_04` decomposed (`0.947 m` + `0.40 m` gap + `Counter_04_Shelf_01` `1.413 m`, `conf=0.902`); `invalid_appliance_interpenetration`: **`2 → 0`**; `65/162` unique matched (`40.12%` cov, `79` proj, `unmatched=[]`).
+  - `room_01`: `Bed_01` completed (`1.292×0.613×1.313 m → 1.535×0.613×1.620 m`, `Wall_02` gap `0.032 m`); `0` problematic overlaps (`2` grazing); crisp floral bedsheet recovered via colour-independent `k=2` clustering; `32/88` unique matched (`36.36%` cov, `unmatched=[]`).
+- **Visual & packages**: Playwright **`11/11`** (`0` errors); Package A `11.93 MB` (`40` unique entries, `0` broken links) & Package B (`44` checksummed files, `0` broken links).
+- **Final verification (`outputs/test_suite_96fcxru3/receipt.json`, exit `0`)**: Python **`323 passed, 2 skipped`**, Node **`19/19`**, `6/6` strict GLB exports, offline Chromium (`outputs/webgl_avs8fcm9`, exit `0`), **`231/231`** hashes, `0` flagged. Report: `docs/engine_v2_5_report.md`.
+
 ## 2026-12-25 - Engine V2.4 verified: Walkthrough spawn fix, blue bedsheet, Microwave_01, honest support audit & dual packages (Antigravity)
 
 - **CI baseline**: `a02a871` **completed / success**.

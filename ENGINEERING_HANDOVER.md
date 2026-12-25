@@ -1,5 +1,17 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2.5 verified (Antigravity)
+
+Built & verified opt-in Engine V2.5 (`relation_policy="v2_5_clean"`) on `checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`):
+- `src/structural_decomposition.py`: bimodal counter+shelf decomposition (`room_02` `Counter_04` → lower `0.947 m` + `0.40 m` gap + `Counter_04_Shelf_01` `1.413 m`, `conf=0.902`; `invalid_appliance_interpenetration: 2 → 0`).
+- `src/object_completion.py`: multi-view `p15/p85` envelope completion with free-space veto & per-axis edge clamping (`room_01` `Bed_01` `1.292×0.613×1.313 m → 1.535×0.613×1.620 m`, `overlaps_problematic=0`).
+- `src/texture_extractor.py`: colour-independent texture-first `k=2` LAB + Laplacian fabric clustering (removed V2.4 blue hue tier; crisp floral `Bed_01_bedcover_albedo.png` from `frame_006.jpg`, zero brown wood bleed).
+- `src/scene_reconstructor.py`: wired opt-in `relation_policy="v2_5_clean"` (aligned `lifted` points, decomposition, completion, appliance re-seating, `engine_version="2.5"` audit metadata).
+- `viewer/index.html`: added Engine V2.5 selector discovery (`?room=sample` guarded).
+- `tests/test_studio_editor.mjs`: guarded gitignored `outputs/room_02/scene_manifest.json` with `existsSync` (fixes `ac60256` CI step 7).
+- `tests/test_engine_v2_5.py`: 3 tests covering bimodal decomposition + solid protection, multi-view completion + veto + wall contact, and colour-independent fabric clustering (incl. full-width sheet above flat footboard).
+- Report: `docs/engine_v2_5_report.md`. Dual packages built locally (gitignored): `engine_v2_5_lightweight_review_20261225.zip` (`11.93 MB`, `40` unique entries) & `engine_v2_5_complete_review_20261225/` (`44` checksummed files).
+
 ## 2026-12-25 - Engine V2.4 verified (Antigravity)
 
 Resolved independent Engine V2.3 visual/physical audit findings on

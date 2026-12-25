@@ -1,5 +1,17 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2.5 verified: Structural decomposition, furniture completion, colour-independent fabric clustering & CI fix (Antigravity)
+
+Completed & verified opt-in Reconstruction Engine V2.5 (`relation_policy="v2_5_clean"`) on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`; `231/231` archived hashes preserved):
+
+1. **Structural Decomposition (`src/structural_decomposition.py`)**: splits bimodal compound counter+shelf (`room_02` `Counter_04` → `0.947 m` lower counter + `0.40 m` air gap + `Counter_04_Shelf_01` at `1.413 m`, `conf=0.902`), protecting unimodal tall solid furniture. `room_02` `invalid_appliance_interpenetration`: **`2 → 0`**.
+2. **Occlusion-Aware Furniture Completion & Wall Contact (`src/object_completion.py`)**: robust multi-view `p15/p85` envelope with free-space veto & **per-axis edge clamping** (`room_01` `Bed_01` `1.292×0.613×1.313 m → 1.535×0.613×1.620 m`, `Wall_02` gap `0.247 m → 0.032 m`, `overlaps_problematic=0`).
+3. **Colour-Independent Material-Aware Fabric Selection (`src/texture_extractor.py`)**: removed V2.4 blue hue tier; texture-first `k=2` LAB + Laplacian clustering with `21×21` close and median-Laplacian homogeneity recovers crisp patterned floral `Bed_01_bedcover_albedo.png` (`frame_006.jpg`, homogeneity `0.98`, zero brown wood bleed, zero hue bias).
+4. **CI Reliability Fix (`tests/test_studio_editor.mjs`)**: guarded gitignored `outputs/room_02/scene_manifest.json` with `existsSync(...)` to fix `ac60256` step 7 failure.
+5. **Reprojection & Visual Verification**: `room_01` `32/88` (`36.36%` cov, `IoU=0.5496`, `unmatched=[]`); `room_02` `65/162` (`40.12%` cov, `79` proj, `unmatched=[]`); Playwright **`11/11` passed** (`0` errors); Package A (`11.93 MB`, `40` unique entries) & Package B (`44` checksummed files) verified.
+6. **Final verification (`outputs/test_suite_96fcxru3/receipt.json`, exit `0`)**: Python **`323 passed, 2 skipped`** (`55.96 s`), Node **`19/19`** (`196.1 ms`), `6/6` strict GLB exports (`21.035 s`), offline Chromium (`outputs/webgl_avs8fcm9`, exit `0`), **`231/231` original hashes**, `review_changes` **`0 flagged`**. Report: `docs/engine_v2_5_report.md`.
+
 ## 2026-12-25 - Engine V2.4 verified: Walkthrough spawn fix, blue bedsheet recovery, Microwave_01 fix, honest support audit & dual verified packages (Antigravity)
 
 Completed & verified opt-in Reconstruction Engine V2.4 on
