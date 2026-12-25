@@ -1,5 +1,17 @@
 # Player clearance and interaction report
 
+## 25 December 2026 — Milestone 3 partially-open (45°) door checks & recovered entrance
+
+`src/validation/playability.py` now evaluates `partially_open` (`45°` hinged /
+`50%` sliding) alongside `initial`, `closed`, and `open`, reporting
+`partial_leaf_intersections` separately from the conservative `90°` sweep buffer.
+In the opt-in `evidence_aware` bedroom (`outputs/milestone3_experiment_20261225/`),
+the recovered entrance `Door_01` (`0.865 m`) is clear at 45° and 90° with
+`0.232 m` open threshold reachability and straight spawn access; `Door_02`
+(east) is blocked by `Desk_01`/`Counter_01` at both 45° and 90°. In the kitchen,
+`Door_01` clears the 45° leaf (`partial_leaf_intersections: []`) and touches
+`Cabinet_01` only in the full 90° sweep buffer. No real furniture was moved.
+
 ## 24 December experimental bedroom door
 
 The calibration variant exports a door supported by frames 009/010, and its

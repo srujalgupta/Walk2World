@@ -1,5 +1,31 @@
 # Benchmark report
 
+## 2026-12-25 - Milestone 3: Duplicate cleanup, 45° door-swing, scale propagation & Studio
+
+Exports: `outputs/milestone3_experiment_20261225/`.
+- `room_01` (`evidence_aware`): `23.4183 m2`, 8 walls, 2 doors (`Door_01`
+  entrance clear at 45°/90°, `0.232 m` threshold reach; `Door_02` blocked by
+  `Desk_01`/`Counter_01`), 7 props (`Wardrobe_02` 7.2 cm phantom suppressed),
+  `initial/closed: 10.054 m2`, `partially_open (45°): 9.592 m2`,
+  `open (90°): 9.354 m2`, 0 critical / 8 warnings.
+- `room_02` (`evidence_aware`): `19.6225 m2`, 6 walls, 1 door / 1 window, 17
+  props (`0` suppressed), `Door_01` `partial_leaf_intersections: []`,
+  `sweep_intersections: ["Cabinet_01"]`, `initial/closed: 7.349 m2`,
+  `partially_open (45°): 7.234 m2`, `open (90°): 7.209 m2`, 0 critical / 15 warnings.
+
+Verification:
+- Focused: `39 passed` (2.34 s, exit 0).
+- Full suite (`outputs/test_suite_vcet4f4o/receipt.json`): Python `241 passed, 2 skipped`
+  (43.15 s, process 44.961 s), Node `9 passed` (159 ms, process 0.266 s), 6 strict
+  saved-GLB exports passed (27.072 s); all exit `0`.
+- Original artifacts: `231/231` SHA-256 hashes matched.
+- Playwright Chromium `151.0.7922.34` Studio (`outputs/webgl_lyyaalis`):
+  `complete: true`, `errors: []`. Mode load-to-ready seconds:
+  `phase0`: Realistic `2.039`, Stylized `2.218`, Greybox `0.923`;
+  `room_02`: Realistic `2.880`, Stylized `3.237`, Greybox `1.697`.
+- Previous CI: `497f2d5` (`51729499317`) and `7a96e25` (`51728688818`) success.
+- Unity Editor not installed. No GPU inference or physical survey claim.
+
 ## 2026-12-25 - Entrance recovery & curtained-window hints (Milestone 2)
 
 Opt-in `boundary_policy="evidence_aware"` + `entrance_policy="evidence_aware"`

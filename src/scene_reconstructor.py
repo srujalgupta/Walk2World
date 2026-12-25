@@ -2548,8 +2548,12 @@ def apply_target_room_dimensions(
         if target_width_m is None and cur_w < target_length_m * 0.90:
             target_width_m = round(min(target_length_m, cur_w * 1.15), 3)
 
-    new_w = float(target_width_m) if target_width_m and target_width_m > 0.5 else cur_w
-    new_l = float(target_length_m) if target_length_m and target_length_m > 0.5 else cur_l
+    if target_width_m is not None and (not math.isfinite(float(target_width_m)) or float(target_width_m) <= 0.5):
+        raise ValueError(f"target_width_m must be finite and > 0.5 m, got {target_width_m}")
+    if target_length_m is not None and (not math.isfinite(float(target_length_m)) or float(target_length_m) <= 0.5):
+        raise ValueError(f"target_length_m must be finite and > 0.5 m, got {target_length_m}")
+    new_w = float(target_width_m) if target_width_m is not None else cur_w
+    new_l = float(target_length_m) if target_length_m is not None else cur_l
     if abs(new_w - cur_w) < 1e-3 and abs(new_l - cur_l) < 1e-3:
         return manifest
 
@@ -2966,6 +2970,22 @@ def reconstruct_scene(
             ceiling_height_m=ceiling_height_m, total_keyframes=len(detections),
             bounds_policy=prop_bounds_policy,
         )
+    suppressed_door_duplicates: list[dict[str, Any]] = []
+    if entrance_policy == "evidence_aware":
+        from src.opening_evidence import is_flat_door_duplicate_storage
+        kept_props: list[dict[str, Any]] = []
+        for p in props_m:
+            if p.get("category") in {"cabinet", "wardrobe", "bookshelf", "refrigerator", "appliance"} and is_flat_door_duplicate_storage(p):
+                suppressed_door_duplicates.append({
+                    "id": p["id"],
+                    "category": p["category"],
+                    "confidence": p.get("confidence"),
+                    "observed_extent_m": (p.get("reconstruction_evidence") or {}).get("observed_extent_m"),
+                    "reason": "unanimous_flat_door_duplicate",
+                })
+                continue
+            kept_props.append(p)
+        props_m = kept_props
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
 
     for p in props_final:
@@ -3014,6 +3034,8 @@ def reconstruct_scene(
         from src.opening_evidence import curtained_window_hints
         trace.meta["curtained_window_hints"] = curtained_window_hints(window_coverings_raw + lifted, walls_cfg)
         trace.meta["entrance_policy"] = entrance_policy
+        if suppressed_door_duplicates:
+            trace.meta["suppressed_door_duplicate_props"] = suppressed_door_duplicates
     masks_data.close()
     vggt_data.close()
     return manifest

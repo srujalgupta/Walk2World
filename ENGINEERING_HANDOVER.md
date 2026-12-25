@@ -1,5 +1,31 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
+
+- `src/scene_reconstructor.py`: drops unanimous flat door-duplicate props under
+  opt-in `entrance_policy="evidence_aware"` (`room_01` `Wardrobe_02` removed,
+  `room_02` untouched); `apply_target_room_dimensions` rejects invalid targets.
+- `src/validation/playability.py`: adds `door_pose_at_fraction`, `partially_open`
+  (`45°` / 50% slide) state, and `partial_leaf_intersections`.
+- Tests: `tests/test_scale_propagation.py` (3) and `tests/test_walkability.py` (2).
+- Receipts: focused 39 passed (2.34 s); full system `241 passed, 2 skipped`
+  (43.15 s), Node `9 passed`, 6 strict exports passed, all exit 0
+  (`outputs/test_suite_vcet4f4o/receipt.json`). `231/231` original hashes match.
+- Studio WebGL (`outputs/webgl_lyyaalis`): `complete: true`, `errors: []`,
+  visually inspected both 2-door bedroom & kitchen across modes.
+- Previous CI: `497f2d5` (`51729499317`) and `7a96e25` (`51728688818`) success.
+- See `docs/scale_playability_20261225.md`. Exact next task: integrate physical
+  bedroom measurements when provided, decide on promoting `evidence_aware` after
+  scale confirmation, resolve Desk_01/Counter_01 + laptop-on-bed semantics, and
+  run Unity Editor tests when available.
+
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing & scale propagation started (Antigravity)
+
+Milestone 2 pushed as `497f2d5`. Scope: suppress phantom flat door-duplicate
+props under opt-in `entrance_policy="evidence_aware"`, add `partially_open`
+(`45°`) door checks in `src/validation/playability.py`, add scale propagation
+regression tests, check 231 original hashes, and verify Studio if available.
+
 ## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
 
 Implemented multi-view opening-ray borderline cell promotion (`src/boundary_estimation.py`),

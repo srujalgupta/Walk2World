@@ -1,5 +1,17 @@
 # Walk2World development status
 
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
+
+Clean opt-in `evidence_aware` reconstruction removes phantom `Wardrobe_02` on
+`room_01` (`props: 8 -> 7`, both real doors intact, `Door_01` entrance clear at
+45° and 90° with `0.232 m` open threshold reachability) while leaving `room_02`
+kitchen completely untouched (`17` props, `Door_01` clears 45° leaf).
+Full suite: `241 passed, 2 skipped` (43.15 s), Node `9 passed`, 6 strict exports
+passed (`outputs/test_suite_vcet4f4o/receipt.json`). `231/231` original hashes
+match. Playwright Chromium Studio (`outputs/webgl_lyyaalis`): `complete: true`,
+`errors: []`, visually inspected. Unity Editor not installed.
+See `docs/scale_playability_20261225.md`.
+
 ## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
 
 Opt-in `boundary_policy="evidence_aware"` + `entrance_policy="evidence_aware"`

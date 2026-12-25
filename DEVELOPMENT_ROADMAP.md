@@ -1,5 +1,21 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
+
+Completed opt-in flat door-duplicate prop cleanup (`Wardrobe_02` removed on
+`room_01`, `0` suppressed on `room_02`), `partially_open` (`45°` / 50% slide)
+door checks, fail-closed resize validation, `241/2` system + Node 9 + 6 strict
+exports + Playwright Studio (`outputs/webgl_lyyaalis`) + `231/231` original
+hash check. See `docs/scale_playability_20261225.md`. Next: physical bedroom
+measurements, curtained window confirmation, furniture semantics (`Desk_01`/
+`Counter_01`, `Tv_01` laptop on bed), and Unity Editor runtime testing.
+
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing & scale propagation started (Antigravity)
+
+Milestone 2 pushed as `497f2d5`. Adding opt-in phantom door-duplicate prop
+cleanup, `partially_open` (45°) door-swing validation, scale propagation tests,
+original hash audit, and Studio check.
+
 ## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
 
 Recovered both real bedroom doors opt-in (`entrance_policy="evidence_aware"`,

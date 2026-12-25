@@ -63,3 +63,21 @@ def test_route_avoids_obstacle():
     shape = Polygon([(0,0),(5,0),(5,4),(0,4)],holes=[[(2,1),(3,1),(3,3),(2,3)]])
     path = route(shape,Point(1,2),Point(4,2))
     assert len(path)>2 and shape.covers(LineString(path))
+
+
+@pytest.mark.parametrize("mechanism", ["hinged", "sliding"])
+def test_partially_open_door_state_and_mid_swing_collision(mechanism):
+    m = room()
+    door = m["walls"][0]["openings"][0]
+    door["mechanism"] = mechanism
+    report = analyse(m)
+    assert "partially_open" in report["states"]
+    assert "partially_open" in report["doors"]["Door_01"]
+    assert report["doors"]["Door_01"]["partial_leaf_intersections"] == []
+
+    if mechanism == "hinged":
+        # Place a small prop right along the 45-degree mid-swing arc (centroid ~ [-1.38, 1.53])
+        m["props"] = [dict(obstacle(), id="Box", center_xyz=[-1.38, 0.5, 1.53], size_whd=[0.25, 1.0, 0.25])]
+        hit = analyse(m)["doors"]["Door_01"]
+        assert "Box" in hit["partial_leaf_intersections"]
+        assert "Box" in hit["sweep_intersections"]

@@ -1,5 +1,47 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
+
+Completed Milestone 3 on `checkpoint/colab-validation-20261223`:
+- Opt-in `entrance_policy="evidence_aware"` drops unanimous flat door-duplicate
+  storage props after structural fitting and logs them in
+  `opening_diagnostics.json["suppressed_door_duplicate_props"]`. On `room_01`,
+  phantom `Wardrobe_02` (7.2 cm) is cleanly removed (`props: 8 -> 7`). On
+  `room_02`, 0 props are suppressed (all 17 retained).
+- Added `door_pose_at_fraction`, `partially_open` (`45°` / 50% slide) state, and
+  `partial_leaf_intersections` to `src/validation/playability.py`. On `room_01`,
+  `Door_01` (entrance) has `0` sweep/45° intersections and `0.232 m` open
+  threshold reachability; `Door_02` hits `Desk_01`/`Counter_01` at both 45° and
+  90°. On `room_02`, `Door_01` clears the 45° leaf (`partial_leaf_intersections: []`)
+  and touches `Cabinet_01` only in the full 90° sweep buffer.
+- `apply_target_room_dimensions` now fails closed (`ValueError`) on non-finite
+  or `<= 0.5 m` targets; added `tests/test_scale_propagation.py` (3 tests) and
+  `tests/test_walkability.py` (2 parameterized 45° tests).
+- Verified: focused 39 passed (2.34 s, exit 0); full system `241 passed, 2 skipped`
+  (43.15 s), Node `9 passed` (159 ms), 6 strict saved-GLB exports passed; all
+  exit 0 (`outputs/test_suite_vcet4f4o/receipt.json`). Original hashes: `231/231`
+  matched. Playwright Chromium `151.0.7922.34` Studio (`outputs/webgl_lyyaalis`):
+  `complete: true`, `errors: []`, screenshots visually inspected for both rooms.
+- Previous Milestone 2 commit `497f2d5` passed GitHub CI `51729499317`;
+  Milestone 1 commit `7a96e25` passed CI `51728688818`.
+- Unity Editor remains absent from PATH / standard Program Files paths.
+- See `docs/scale_playability_20261225.md`. Next: user-provided physical room
+  measurements to confirm bedroom scale (`1.918 m` median camera Y suggests
+  ~20% overestimate at `scale=4.724`), manual confirmation of curtained window
+  (`Wall_08`), bed/laptop/desk-counter semantics review, and Unity Editor run.
+
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing & scale propagation started (Antigravity)
+
+Milestone 2 committed and pushed as `497f2d5` (`7a96e25` CI `51728688818`
+passed). Scope: (1) drop unanimous flat door-duplicate storage props (such as
+phantom `Wardrobe_02` beside the recovered bedroom entrance) under opt-in
+`entrance_policy="evidence_aware"`, recording them transparently; (2) add
+`partially_open` (`45°` / 50% slide) door state checks to
+`src/validation/playability.py`; (3) add scale/dimension propagation regression
+tests (`tests/test_scale_propagation.py`) and complete physical-measurement
+recommendations; (4) verify all 231 original artifact hashes and Studio check
+if Playwright is available. Pending: tests, docs, commit and push.
+
 ## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
 
 Added multi-view architectural opening-ray borderline cell promotion in

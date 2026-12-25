@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
+
+- `src/scene_reconstructor.py`: suppress unanimous flat door-duplicate storage
+  props under opt-in `entrance_policy="evidence_aware"` (logged in
+  `opening_diagnostics.json`); fail closed on invalid `apply_target_room_dimensions`.
+- `src/validation/playability.py`: add `door_pose_at_fraction`, `partially_open`
+  (`45°` / 50% slide) state, and `partial_leaf_intersections`.
+- Added `tests/test_scale_propagation.py` and 45° door-swing tests in
+  `tests/test_walkability.py`.
+- Verified: `241 passed, 2 skipped`, Node `9 passed`, 6 strict exports passed,
+  `231/231` original hashes matched, Playwright Chromium Studio
+  (`outputs/webgl_lyyaalis`) passed with 0 errors.
+
+## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing & scale propagation started (Antigravity)
+
+Started Milestone 3 on top of `497f2d5`: phantom flat door-duplicate prop
+cleanup (opt-in), `partially_open` (45°) door-swing checks, scale propagation
+regression tests, and 231-artifact integrity verification.
+
 ## 2026-12-25 - Milestone 2: Both bedroom doors recovered (opt-in) & window hints verified (Antigravity)
 
 - Added multi-view architectural opening-ray borderline cell promotion to

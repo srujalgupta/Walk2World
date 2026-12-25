@@ -64,6 +64,37 @@ def route(region, start, end):
     return []
 
 
+def door_pose_at_fraction(line, opening, boundary, fraction):
+    """Return buffered door leaf polygon at fraction in [0, 1] (0=closed, 0.5=45 deg/half slide, 1=open)."""
+    f = max(0.0, min(1.0, float(fraction)))
+    a, b = line.coords
+    dx, dz = (b[0]-a[0])/line.length, (b[1]-a[1])/line.length
+    width = opening["width_m"]
+    right = opening.get("hinge_side") == "right"
+    pivot = line.interpolate(opening["offset_m"] + (width if right else 0))
+    mid = line.interpolate(opening["offset_m"] + width/2)
+    inside_left = boundary.contains(Point(mid.x-dz*.02, mid.y+dx*.02))
+    sign = -1 if inside_left else 1
+    if right:
+        sign *= -1
+    if opening.get("swing_direction") == "outward":
+        sign *= -1
+    angle = sign*opening.get("opening_angle_deg", 90)
+    theta = atan2(dz, dx) + (pi if right else 0)
+    def tip(t):
+        return (pivot.x + width*cos(t), pivot.y + width*sin(t))
+    if opening.get("mechanism") == "sliding":
+        start = tip(theta)
+        end = tip(theta + pi)
+        # Slide pivot and tip along track by fraction * width
+        shift_x = (end[0] - pivot.x) * f
+        shift_y = (end[1] - pivot.y) * f
+        leaf_line = LineString([(pivot.x + shift_x, pivot.y + shift_y), (start[0] + shift_x, start[1] + shift_y)])
+        return leaf_line.buffer(.023, cap_style=2)
+    cur_t = theta - radians(angle) * f
+    return LineString([pivot, tip(cur_t)]).buffer(.023, cap_style=2)
+
+
 def leaf(line, opening, boundary):
     a, b = line.coords
     dx, dz = (b[0]-a[0])/line.length, (b[1]-a[1])/line.length
@@ -144,9 +175,15 @@ def analyse(m, *, radius=.28, height=1.75, margin=.025, headroom=.05, step=.1, o
             state = o.get("initial_state","closed") if mode=="initial" else mode
             if oid == toggle:
                 state = "open"
-            leaves.append(opened if state=="open" else shut)
+            if state == "partially_open":
+                # Evaluate mid-swing (45 deg for standard hinged door, 50% translation for slider)
+                wline = next(LineString([w["start_xz"], w["end_xz"]]) for w in m["walls"]
+                             if any(op.get("id") == oid for op in w.get("openings", [])))
+                leaves.append(door_pose_at_fraction(wline, o, floor, 0.5))
+            else:
+                leaves.append(opened if state=="open" else shut)
         return unary_union([base,*leaves])
-    free = {s:regions(available(occupied(s))) for s in ("initial","closed","open")}
+    free = {s:regions(available(occupied(s))) for s in ("initial","closed","partially_open","open")}
     safe = regions(reserved)
     spawn = None
     for component in free["initial"]:
@@ -172,8 +209,12 @@ def analyse(m, *, radius=.28, height=1.75, margin=.025, headroom=.05, step=.1, o
     if len(free["initial"])>1:
         warnings.append("Initial collision geometry splits player clearance")
     for oid,(o,gap,clear,angle,closed,opened,sweep) in doors.items():
+        wline = next((LineString([w["start_xz"], w["end_xz"]]) for w in m["walls"]
+                      if any(op.get("id") == oid for op in w.get("openings", []))), None)
+        half_leaf = door_pose_at_fraction(wline, o, floor, 0.5) if (wline and o["type"] == "door") else Polygon()
         access = {"wall_clear_height":clear, "width_m":o["width_m"], "signed_angle_deg":angle,
                   "sweep_intersections":[k for k,v in props.items() if sweep.intersects(v)],
+                  "partial_leaf_intersections":[k for k,v in props.items() if not half_leaf.is_empty and half_leaf.intersects(v)],
                   "threshold_obstacles":[k for k,v in props.items() if v.distance(gap)<radius+margin],
                   "locked":o.get("locked",False), "interactable":o.get("interactable",True)}
         single = regions(available(occupied("initial",toggle=oid)))
