@@ -1,5 +1,39 @@
 # Engineering handover
 
+## 2026-12-25 - Generalization architecture & benchmark framework verified (Antigravity)
+
+Baseline clean at `4c60a04` (`checkpoint/colab-validation-20261223`, `main`
+untouched at `3515e5d`). Implemented & verified:
+- `AGENTS.md`, `.gitignore`, `docs/generalization_architecture.md`,
+  `docs/public_datasets_evaluation.md` (verified ScanNet/ScanNet++,
+  ARKitScenes, Matterport3D, Replica, Hypersim, Structured3D licensing/access;
+  no downloads).
+- `src/reconstruction_modes.py`: strict Mode A / Mode B / Mode C contract,
+  deterministic classifier, schema-valid `mode_info`, uniform scaling helpers.
+- `src/calibration.py` + opt-in `scale_policy="statistical_fusion"` in
+  `src/scene_reconstructor.py` (legacy default preserved): 11 statistical prior
+  distributions, inverse-variance fusion, single-cue epistemic floor, CI90
+  ranges, conflict/outlier flags, limitations.
+- `src/evaluation/` (`metrics.py`, `synthetic_rooms.py`, `dataset_adapters.py`,
+  `runner.py`): reusable multi-metric evaluator with strict `(mode, split)`
+  segregation and exact polygon area computation for non-rectangular rooms.
+- `viewer/diagnostics.mjs` + `viewer/index.html`: `detectReconstructionMode` and
+  `summarizeScaleUncertainty` shown in `#roomSummary`.
+- New tests: `tests/test_reconstruction_modes.py`,
+  `tests/test_evaluation_framework.py`, plus expansions to
+  `tests/test_calibration.py` and `tests/test_studio_editor.mjs`.
+
+Verified: `outputs/test_suite_k4ujg_iu/receipt.json` (exit `0`) — Python `276
+passed, 2 skipped`, Node `17 passed`, `6/6` strict GLB exports; `231/231`
+original hashes matched; `tools.review_changes` `22` paths, `0` flagged.
+Cached Mode A (`outputs/generalization_baseline_20261225/cached_mode_a_comparison.json`)
+and 28-room synthetic Mode A/B/C (`synthetic_benchmark.json`) completed exit `0`.
+Sandbox Chromium blocked `unpkg.com` (`ERR_NAME_NOT_RESOLVED`); inline module
+checked with `node --check`, and GitHub CI runs live Chromium on push.
+Next: monitor CI on push; evaluate private GT JSON locally via
+`python -m src.evaluation.runner eval --gt <private.json>`; optionally authorize
+held-out public dataset subset.
+
 ## 2026-12-25 - CI fix for Studio v2 envelopes (Antigravity)
 
 CI `51738111439` (`fc99c19`) failed step 8 (sample Chromium Studio check).

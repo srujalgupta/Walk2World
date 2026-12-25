@@ -400,3 +400,53 @@ export function moveWithChildren(m, rootId, dx, dz, dy = 0) {
   }
   return ids;
 }
+
+export function detectReconstructionMode(m) {
+  const studio = m?.studio ?? {};
+  const refs = Array.isArray(studio.calibration_references) ? studio.calibration_references : [];
+  const meas = studio.measurement;
+  const calSrc = String(m?.calibration_source ?? "").toLowerCase();
+  const explicit = m?.reconstruction_meta?.mode_info?.mode;
+
+  if (refs.length >= 2) return { mode: "mode_c_precision", label: "Mode C · Precision", automatic_ai_only: false, reference_count: refs.length };
+  if (refs.length === 1) return { mode: "mode_b_assisted", label: "Mode B · Assisted", automatic_ai_only: false, reference_count: 1 };
+  if (meas && typeof meas === "object") {
+    const n = Number.isInteger(meas.reference_count) ? meas.reference_count : 1;
+    return n >= 2
+      ? { mode: "mode_c_precision", label: "Mode C · Precision", automatic_ai_only: false, reference_count: n }
+      : { mode: "mode_b_assisted", label: "Mode B · Assisted", automatic_ai_only: false, reference_count: 1 };
+  }
+  if (calSrc.includes("multi_reference") || calSrc.includes("precision") || (m?.reconstruction_meta?.shape_adjustments?.length ?? 0) > 0 || explicit === "mode_c_precision") {
+    return { mode: "mode_c_precision", label: "Mode C · Precision", automatic_ai_only: false, reference_count: 0 };
+  }
+  if (["manual_scale", "manual_reference", "assisted_single_reference"].includes(calSrc) || explicit === "mode_b_assisted") {
+    return { mode: "mode_b_assisted", label: "Mode B · Assisted", automatic_ai_only: false, reference_count: 1 };
+  }
+  return { mode: "mode_a_automatic", label: "Mode A · Automatic", automatic_ai_only: true, reference_count: 0 };
+}
+
+export function summarizeScaleUncertainty(m) {
+  const modeInfo = detectReconstructionMode(m);
+  const su = m?.reconstruction_meta?.scale_uncertainty;
+  if (!modeInfo.automatic_ai_only) {
+    const conflict = Boolean(m?.studio?.measurement?.conflict);
+    return {
+      ...modeInfo,
+      confidence_level: conflict ? "low" : (modeInfo.mode === "mode_c_precision" ? "high" : "medium"),
+      summary: conflict ? "Calibrated (conflicting references — review)" : `Calibrated (${modeInfo.reference_count || "manual"} ref)`,
+    };
+  }
+  if (su && su.scale_ci90_low != null && su.scale_ci90_high != null) {
+    const pct = su.uncertainty_rel_1sigma != null ? `±${(su.uncertainty_rel_1sigma * 100).toFixed(0)}%` : "";
+    return {
+      ...modeInfo,
+      confidence_level: su.confidence_level ?? "low",
+      summary: `Unverified scale ${pct} (${su.scale_ci90_low.toFixed(2)}–${su.scale_ci90_high.toFixed(2)} m/u)` + (su.conflict_detected ? " · conflict" : ""),
+    };
+  }
+  return {
+    ...modeInfo,
+    confidence_level: "unverified",
+    summary: "Estimated from priors (not tape-measured)",
+  };
+}

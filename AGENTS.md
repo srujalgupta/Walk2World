@@ -3,6 +3,25 @@
 Codex and Google Antigravity share this repository. Neither may depend on the
 other tool's conversation history.
 
+## Core architectural principle
+
+Walk2World must generalize to unseen environments. User-specific physical
+measurements are optional calibration inputs and independent evaluation
+references. They must never become hardcoded reconstruction assumptions.
+
+- Treat user-supplied real-world measurements as a private evaluation dataset
+  outside public Git commits; never feed them into Mode A (Automatic) baseline
+  evaluation or hardcode room/furniture/opening dimensions, room IDs, frame
+  numbers, camera indices, or expected opening counts.
+- Keep Mode A (Automatic), Mode B (Assisted, single optional measurement), and
+  Mode C (Precision, multiple optional measurements) strictly separated; never
+  report measurement-corrected outputs as automatic AI accuracy.
+- Every algorithm change must be generally motivated and validated across
+  multiple environments (development, regression, synthetic, and held-out
+  evaluations when available).
+
+## Continuity workflow
+
 - Read PROJECT_STATE.md, ENGINEERING_HANDOVER.md, DEVELOPMENT_ROADMAP.md,
   CHANGELOG.md, relevant docs and the Git diff before editing.
 - Preserve inherited uncommitted work, videos, generated outputs and history.

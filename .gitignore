@@ -31,6 +31,10 @@ Thumbs.db
 
 # Private inputs, auth, local workspaces and generated transfers
 test_videos/
+private_eval/
+ground_truth_private/
+*.private.json
+*.gt.json
 *.m4v
 *.zip
 *.partial

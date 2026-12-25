@@ -1,5 +1,19 @@
 # Development roadmap
 
+## 2026-12-25 - Generalization architecture, 3 modes, statistical scale & benchmark framework verified (Antigravity)
+
+Codified unseen-environment generalization across `AGENTS.md`, `.gitignore`,
+`docs/generalization_architecture.md`, and `docs/public_datasets_evaluation.md`.
+Shipped `src/reconstruction_modes.py` (Mode A/B/C), statistical prior fusion
+with CI90 uncertainty in `src/calibration.py` (opt-in in
+`src/scene_reconstructor.py`), `src/evaluation/` benchmark package + 28-room
+synthetic suite + read-only public dataset registry, and Studio mode/uncertainty
+readout. Verified `276 passed, 2 skipped` Python, `17/17` Node, `6/6` strict GLB
+exports, `231/231` original hashes (`outputs/test_suite_k4ujg_iu/receipt.json`,
+exit `0`). Next: CI check on push, private GT evaluation via CLI, optional
+held-out ARKitScenes/Structured3D/ScanNet subset, backend GLB v2 re-export,
+Unity 6 runtime tests.
+
 ## 2026-12-25 - CI fix: Studio v2 envelope unwrapping in pipeline & harness (Antigravity)
 
 Fixed CI run `51738111439` (`fc99c19`) step 8 by supporting Studio v2 project

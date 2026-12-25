@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-25 - Generalization architecture, 3 modes, statistical scale fusion & benchmark framework (Antigravity)
+
+- `AGENTS.md`, `.gitignore`, `docs/generalization_architecture.md`,
+  `docs/public_datasets_evaluation.md`: permanently codified unseen-environment
+  generalization principle, Mode A/B/C separation, zero-overfitting policy,
+  private eval ignore rules, and verified public dataset licensing/access table.
+- `src/reconstruction_modes.py`: explicit `mode_a_automatic`, `mode_b_assisted`,
+  `mode_c_precision` classification, schema-safe `mode_info`, and scaling APIs.
+- `src/calibration.py` & `src/scene_reconstructor.py`: added
+  `PRIOR_DISTRIBUTIONS`, `prior_scale_cue`, `estimate_statistical_scale_fusion`
+  (CI90, conflict/outlier flags, single-cue epistemic floor, limitations), and
+  opt-in `scale_policy="statistical_fusion"` (legacy default preserved).
+- `src/evaluation/` (`__init__.py`, `metrics.py`, `synthetic_rooms.py`,
+  `dataset_adapters.py`, `runner.py`): reusable multi-metric evaluator with
+  strict `(mode, split)` separation, exact polygon area handling, 28-room
+  synthetic suite, and read-only dataset registry + private GT JSON loader.
+- `viewer/diagnostics.mjs` & `viewer/index.html`: added
+  `detectReconstructionMode` and `summarizeScaleUncertainty` readout.
+- Tests: added `tests/test_reconstruction_modes.py`,
+  `tests/test_evaluation_framework.py`; expanded `tests/test_calibration.py` and
+  `tests/test_studio_editor.mjs`.
+- Verified: Python `276 passed, 2 skipped`, Node `17/17`, `6/6` strict GLB
+  exports (`outputs/test_suite_k4ujg_iu/receipt.json`, exit `0`), `231/231`
+  original hashes matched, privacy scan `0` flagged.
+
 ## 2026-12-25 - CI fix: Studio v2 envelope support in pipeline_runner & verify_studio (Antigravity)
 
 - `src/pipeline_runner.py`: unwrap Studio v2 envelopes (`walk2world_studio_project:

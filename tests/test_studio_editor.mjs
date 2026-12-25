@@ -10,7 +10,7 @@ import {
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
 } from "../viewer/editor.mjs";
 import { Project, doorAngle } from "../viewer/project.mjs";
-import { attachParent, addManualOpening } from "../viewer/diagnostics.mjs";
+import { attachParent, addManualOpening, detectReconstructionMode, summarizeScaleUncertainty } from "../viewer/diagnostics.mjs";
 
 const sample = JSON.parse(readFileSync("schemas/sample_manifest.json", "utf8"));
 
@@ -160,4 +160,26 @@ test("Project.restore round-trips multi-ref calibration, manual cutouts, hinge f
   assert.throws(() => new Project(sample).restore(badCycle));
   // Stale Prop ID sanity (keep c unused check clean)
   assert.ok(reloaded.scene.props.some(x => x.id === c.id));
+});
+
+test("detectReconstructionMode and summarizeScaleUncertainty distinguish Modes A/B/C", () => {
+  const m = structuredClone(sample);
+  // Sample carries manual_reference -> Mode B by default
+  assert.equal(detectReconstructionMode(m).mode, "mode_b_assisted");
+
+  m.calibration_source = "door_height_2.05m";
+  const modeA = summarizeScaleUncertainty(m);
+  assert.equal(modeA.mode, "mode_a_automatic");
+  assert.equal(modeA.automatic_ai_only, true);
+  assert.equal(modeA.confidence_level, "unverified");
+
+  m.studio = { version: 1, hidden: [], calibration_references: [{ id: "d1", measured_m: 2.05, base_m: 2.0 }] };
+  const modeB = detectReconstructionMode(m);
+  assert.equal(modeB.mode, "mode_b_assisted");
+  assert.equal(modeB.automatic_ai_only, false);
+
+  m.studio.calibration_references.push({ id: "w1", measured_m: 3.5, base_m: 3.4 });
+  const modeC = detectReconstructionMode(m);
+  assert.equal(modeC.mode, "mode_c_precision");
+  assert.equal(modeC.reference_count, 2);
 });

@@ -4,10 +4,13 @@ from __future__ import annotations
 import pytest
 
 from src.calibration import (
+    PRIOR_DISTRIBUTIONS,
     ScaleCue,
     calibrate_from_references,
     deduplicate_correlated_cues,
     estimate_robust_scale,
+    estimate_statistical_scale_fusion,
+    prior_scale_cue,
     weighted_median,
 )
 
@@ -86,3 +89,32 @@ def test_empty_cues_returns_unavailable():
     res = estimate_robust_scale([])
     assert res["status"] == "unavailable"
     assert res["scale_m_per_unit"] is None
+
+
+def test_statistical_prior_fusion_emits_uncertainty_intervals_and_limitations():
+    assert "door_height" in PRIOR_DISTRIBUTIONS and "ceiling_height" in PRIOR_DISTRIBUTIONS
+    # Single heuristic cue must report low confidence & explicit limitation
+    single = estimate_statistical_scale_fusion([prior_scale_cue("door_0", "door_height", 0.50, confidence=0.8)])
+    assert single["confidence_level"] == "low"
+    assert single["scale_ci90_low"] < single["scale_m_per_unit"] < single["scale_ci90_high"]
+    assert any("One" in s or "one" in s for s in single["limitations"])
+
+    # Multiple agreeing independent cues tighten uncertainty but never claim physically measured
+    multi = estimate_statistical_scale_fusion([
+        prior_scale_cue("door_0", "door_height", 0.51, confidence=0.8),
+        prior_scale_cue("door_1", "door_height", 0.505, confidence=0.75),  # Correlated duplicate
+        prior_scale_cue("counter_0", "counter_height", 0.222, confidence=0.85),
+        prior_scale_cue("desk_0", "desk_height", 0.185, confidence=0.70),
+    ])
+    assert multi["physically_measured"] is False
+    assert multi["independent_cue_count"] == 3
+    assert multi["status"] == "multi_cue_consistent"
+    assert multi["uncertainty_rel_1sigma"] < single["uncertainty_rel_1sigma"]
+
+    # Contradictory cues trigger conflict_detected and low confidence
+    conflict = estimate_statistical_scale_fusion([
+        prior_scale_cue("door_0", "door_height", 0.42, confidence=0.8),
+        prior_scale_cue("counter_0", "counter_height", 0.30, confidence=0.8),
+    ])
+    assert conflict["conflict_detected"] is True
+    assert conflict["confidence_level"] == "low"

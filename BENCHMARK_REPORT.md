@@ -1,5 +1,38 @@
 # Benchmark report
 
+## 2026-12-25 - Generalization architecture, Mode A/B/C separation & statistical scale fusion
+
+- **Full regression suite (`outputs/test_suite_k4ujg_iu/receipt.json`, exit `0`)**:
+  Python **`276 passed, 2 skipped`** (`153.34 s`, process `157.256 s`), Node
+  **`17 passed`** (`226.65 ms`, process `0.338 s`), `6/6` strict saved-GLB
+  exports passed (`32.381 s`).
+- **Original artifacts**: **`231/231` SHA-256 hashes matched, `0` mismatched**.
+- **Randomized synthetic benchmark** (`outputs/generalization_baseline_20261225/synthetic_benchmark.json`,
+  `28` rooms across rectangular/L-shaped/open-plan/irregular layouts &
+  bedroom/kitchen/office/living/shop/empty/windowless_shop archetypes, simulated
+  `scale_sigma=0.10` — **synthetic validation only, NOT real-world accuracy**):
+
+| Bucket | Rooms | Room dim AbsRel | Ceil AbsRel | Area AbsRel | Boundary IoU | Opening P / R | Object dim AbsRel | Placement err (m) | Exact cls acc | Critical errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `mode_a_automatic__synthetic` | 28 | 6.97% | 6.97% | 13.92% | 0.8667 | 79.46% / 79.46% | 16.24% | 0.3104 | 85.42% | 0 |
+| `mode_b_assisted__synthetic` | 28 | 0.00% | 0.00% | 0.00% | 1.0000 | 100.00% / 100.00% | 6.94% | 0.0758 | 95.14% | 0 |
+| `mode_c_precision__synthetic` | 28 | 0.00% | 0.00% | 0.001% | 0.99999 | 100.00% / 100.00% | 6.94% | 0.0758 | 95.14% | 0 |
+
+- **Cached CPU Mode A baselines** (`outputs/generalization_baseline_20261225/cached_mode_a_comparison.json`,
+  recovered T4 predictions, **zero ground-truth measurements fed**):
+  - `room_01` (`development`, `evidence_aware` boundary/entrance): `legacy`
+    `4.0357 m/u` (`17.1400 m²`, `2.475 m`, `2D/0W/8P`, `8.05 s`) vs
+    `statistical_fusion` **`4.0160 m/u`** (`16.9774 m²`, `2.463 m`, `2D/0W/8P`,
+    `7.32 s`), 5 independent cues, CI90 **`[3.162, 4.870]`**, `±12.9%`,
+    `confidence_level: low`.
+  - `room_02` (`regression`, `evidence_aware` boundary/entrance): `legacy`
+    `4.0315 m/u` (`19.6225 m²`, `2.870 m`, `1D/1W/17P`, `7.30 s`) vs
+    `statistical_fusion` **`4.3308 m/u`** (`22.9827 m²`, `3.083 m`, `1D/1W/17P`,
+    `7.64 s`), 6 independent cues, CI90 **`[3.507, 5.154]`**, `±11.6%`,
+    `confidence_level: low`.
+- **Browser note**: offline sandbox blocked `unpkg.com` (`ERR_NAME_NOT_RESOLVED`)
+  during `tools.dev webgl sample`; live Chromium verification runs in GitHub CI.
+
 ## 2026-12-25 - Milestones E–K: Studio editor, live cutouts, door flips & E2E verification
 
 - Full suite (`outputs/test_suite_xpqugu6b/receipt.json`, exit `0`): Python

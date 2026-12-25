@@ -1,5 +1,79 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Generalization architecture, 3-mode separation, statistical scale fusion & benchmark framework verified (Antigravity)
+
+Synchronized baseline on `checkpoint/colab-validation-20261223` at `4c60a04`
+(up to date with `origin/checkpoint/colab-validation-20261223`; `main` untouched
+at `3515e5d`). Core architectural principle permanently codified in `AGENTS.md`
+and `docs/generalization_architecture.md`:
+> "Walk2World must generalize to unseen environments. User-specific physical
+> measurements are optional calibration inputs and independent evaluation
+> references. They must never become hardcoded reconstruction assumptions."
+
+Completed & verified:
+1. **Docs & privacy hygiene**: added `docs/generalization_architecture.md`,
+   `docs/public_datasets_evaluation.md` (verified official licensing/access/
+   annotations for ScanNet/ScanNet++, ARKitScenes, Matterport3D, Replica,
+   Hypersim, Structured3D — zero downloads), and added `private_eval/`,
+   `ground_truth_private/`, `*.private.json`, `*.gt.json` to `.gitignore`.
+2. **Strict 3-mode contract (`src/reconstruction_modes.py`)**: formalizes
+   `mode_a_automatic` (video only), `mode_b_assisted` (1 optional measurement),
+   and `mode_c_precision` (2+ optional measurements), with deterministic
+   `classify_reconstruction_mode`, schema-valid `reconstruction_meta.mode_info`,
+   and uniform scaling helpers. Fixed measurement ID regex compliance (`_`
+   separator instead of `+`).
+3. **Statistical multi-cue scale fusion (`src/calibration.py` + opt-in
+   `scale_policy="statistical_fusion"` in `src/scene_reconstructor.py`)**:
+   added `PRIOR_DISTRIBUTIONS` (population mean/std/p10/p90 across 11
+   architectural/furniture families), `prior_scale_cue`,
+   `estimate_statistical_scale_fusion` (inverse-variance weighting, correlated
+   cue deduplication, MAD outliers, conflict flags, single-cue epistemic floor
+   `>= 10%`, calibrated 90% confidence intervals, `confidence_level`, and
+   `limitations`). Legacy default (`scale_policy="legacy"`) preserved.
+4. **Reusable generalization benchmark framework (`src/evaluation/`)**:
+   `metrics.py` (AbsRel, room dims, exact polygon area, boundary IoU/chamfer/
+   Hausdorff, opening P/R/F1, object WHD/placement/class accuracy, collision/
+   nav, runtime/memory, strict refusal to report Mode B/C as Mode A, segregated
+   `(mode, dataset_split)` aggregation), `synthetic_rooms.py` (rectangular,
+   L-shaped, open-plan, irregular, empty, cluttered, hinged/sliding doors,
+   varied ceiling heights & oversized props), `dataset_adapters.py` (read-only
+   registry + `PrivateMeasurementAdapter` + `PublicDatasetAdapterStub`), and
+   `runner.py` CLI. Fixed polygon-area bug caught on non-rectangular rooms.
+5. **Studio mode & uncertainty display (`viewer/diagnostics.mjs`,
+   `viewer/index.html`)**: added `detectReconstructionMode` and
+   `summarizeScaleUncertainty`, rendered in `#roomSummary`.
+
+Verification (all genuine local CPU checks):
+- Full suite (`outputs/test_suite_k4ujg_iu/receipt.json`, exit `0`): Python
+  **`276 passed, 2 skipped`** (`153.34 s`, process `157.256 s`), Node
+  **`17 passed`** (`226.65 ms`, process `0.338 s`), `6/6` strict saved-GLB
+  exports passed (`32.381 s`).
+- Original artifacts: **`231/231` SHA-256 hashes matched, `0` mismatched**.
+- Synthetic Mode A/B/C benchmark (`outputs/generalization_baseline_20261225/synthetic_benchmark.json`,
+  28 diverse rooms, simulated `scale_sigma=0.10`): Mode A `room_dim=6.97%`,
+  `area=13.92%`, `iou=0.8667`, `opening_P/R=79.46%`; Mode B `room_dim=0.00%`,
+  `area=0.00%`, `iou=1.000`, `opening_P/R=100%`; Mode C `room_dim=0.00%`,
+  `area=0.001%`, `iou=0.99999`, `opening_P/R=100%` (`0` critical geometry
+  errors across all modes).
+- Cached CPU Mode A baseline (`outputs/generalization_baseline_20261225/cached_mode_a_comparison.json`,
+  zero GT fed): `room_01` (`development`) `legacy=4.0357` vs
+  `statistical_fusion=4.0160 m/u` (CI90 `3.162–4.870`, `±12.9%`, `low`,
+  2 doors / 0 wins / 8 props); `room_02` (`regression`) `legacy=4.0315` vs
+  `statistical_fusion=4.3308 m/u` (CI90 `3.507–5.154`, `±11.6%`, `low`,
+  1 door / 1 win / 17 props).
+- Privacy review (`python -m tools.review_changes`): `22 changed or new paths. 0 flagged.`
+- Sandbox Chromium note: `python -m tools.dev webgl sample` failed only on
+  `unpkg.com` `ERR_NAME_NOT_RESOLVED` (offline sandbox, no CDN access); inline
+  module syntax verified separately via `node --check` and CI will run live
+  Chromium with network access on push.
+
+Exact next task: verify GitHub Actions CI (including live Chromium Studio test)
+after pushing this commit; evaluate private held-out bedroom/kitchen tape
+measurements strictly via `python -m src.evaluation.runner eval --gt <private.json>`
+outside Git; optionally authorize a small ARKitScenes / Structured3D / ScanNet
+held-out subset for real-world unseen-house accuracy measurement; backend GLB
+re-export of Studio v2 `manual_created` cutouts; Unity 6 Editor runtime tests.
+
 ## 2026-12-25 - CI fix for Studio v2 envelopes (`fc99c19` follow-up) (Antigravity)
 
 GitHub Actions run `51738111439` (`fc99c19`) passed Python and Node tests but

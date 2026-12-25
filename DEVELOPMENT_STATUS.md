@@ -1,5 +1,22 @@
 # Walk2World development status
 
+## 2026-12-25 - Generalization architecture, 3 modes, statistical scale fusion & benchmark framework (Antigravity)
+
+- Codified unseen-environment generalization principle permanently in `AGENTS.md`
+  and `docs/generalization_architecture.md`; verified public dataset licensing
+  & access matrix in `docs/public_datasets_evaluation.md` (zero downloads).
+- Added `src/reconstruction_modes.py` (strict Mode A / B / C separation),
+  statistical prior distributions & CI90 fusion in `src/calibration.py`
+  (opt-in `scale_policy="statistical_fusion"` in `src/scene_reconstructor.py`),
+  reusable `src/evaluation/` benchmark package, and Studio mode/uncertainty
+  summary readout.
+- Full suite (`outputs/test_suite_k4ujg_iu/receipt.json`, exit `0`): Python
+  **`276 passed, 2 skipped`**, Node **`17 passed`**, `6/6` strict GLB exports.
+  Original hashes: **`231/231` matched**. Privacy scan: `22` paths, `0` flagged.
+- Synthetic Mode A/B/C (28 diverse rooms) and cached CPU Mode A baselines
+  (`room_01` development, `room_02` regression, zero GT fed) recorded in
+  `BENCHMARK_REPORT.md`.
+
 ## 2026-12-25 - Milestones E–K verified: Live cutouts, editor, walkthrough & v2 persistence (Antigravity)
 
 - Wired `viewer/editor.mjs` into `viewer/index.html` and upgraded

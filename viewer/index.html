@@ -346,7 +346,7 @@
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     import { TransformControls } from "three/addons/controls/TransformControls.js";
     import { Project, prop, openings, transform, doorAngle, calibrate, measure, references, duplicate, remove, snapWall, area, replaceFromRoom } from "./project.mjs";
-    import { evaluateQualityGates, analyseDoorSweeps, doorLeafSegment, addManualOpening, attachParent, calibrateMultiReference } from "./diagnostics.mjs";
+    import { evaluateQualityGates, analyseDoorSweeps, doorLeafSegment, addManualOpening, attachParent, calibrateMultiReference, summarizeScaleUncertainty } from "./diagnostics.mjs";
     import {
       parseToMeters, formatLength, applyMultiReferenceCalibration, resetCalibrationToBase,
       updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
@@ -793,8 +793,10 @@
       const wallCount = selectableNodes.filter((n) => n.name.toLowerCase().startsWith("wall")).length;
       const doorCount = selectableNodes.filter((n) => n.name.toLowerCase().startsWith("door")).length;
       const propCount = selectableNodes.filter((n) => !n.name.toLowerCase().startsWith("wall") && !n.name.toLowerCase().startsWith("door") && n.name.toLowerCase() !== "floor").length;
+      const modeSum = project ? summarizeScaleUncertainty(project.scene) : null;
+      const modeLine = modeSum ? `<br/><span style="color:${modeSum.automatic_ai_only ? "#fbbf24" : "#4ade80"};font-weight:600">${modeSum.label}</span> · <span style="color:#94a3b8">${modeSum.summary}</span>` : "";
       document.getElementById("roomSummary").innerHTML =
-        `${wM.toFixed(2)}m × ${lM.toFixed(2)}m • ${wallCount} ${wallCount === 1 ? "wall" : "walls"} • ${doorCount} ${doorCount === 1 ? "door" : "doors"}<br/>${propCount} ${propCount === 1 ? "item" : "items"} • ${totalTriCount.toLocaleString()} tris`;
+        `${wM.toFixed(2)}m × ${lM.toFixed(2)}m • ${wallCount} ${wallCount === 1 ? "wall" : "walls"} • ${doorCount} ${doorCount === 1 ? "door" : "doors"}<br/>${propCount} ${propCount === 1 ? "item" : "items"} • ${totalTriCount.toLocaleString()} tris${modeLine}`;
     }
 
     function mountGLTF(gltf, preserveCamera = false) {

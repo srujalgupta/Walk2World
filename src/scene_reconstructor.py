@@ -791,6 +791,7 @@ def calibrate_metric_scale(
     manual_scale: float | None = None,
     diagnostics: dict | None = None,
     excluded_door_ids: set[str] | None = None,
+    scale_policy: str = "legacy",
 ) -> tuple[float, float, str]:
     """Estimate meters-per-unit scale and room ceiling height in meters.
 
@@ -923,7 +924,62 @@ def calibrate_metric_scale(
     if diagnostics is not None:
         diagnostics["alternatives"] = [dict(scale=float(s), source=name) for s, _, name in secondary_scales]
         diagnostics["alternatives"].append(dict(scale=float(1.55/max(.08, cam_y_med)), source="camera_eye_height_1.55m"))
+
+    # Collect general statistical-prior cues for uncertainty reporting & opt-in fusion
     door_heights_raw = full_door_heights_raw if full_door_heights_raw else any_door_heights_raw
+    from src.calibration import PRIOR_DISTRIBUTIONS, estimate_statistical_scale_fusion, prior_scale_cue
+    stat_cues = []
+    for idx_d, dh in enumerate(door_heights_raw):
+        if dh > 1e-4:
+            stat_cues.append(prior_scale_cue(f"door_{idx_d}", "door_height", dh, confidence=0.75))
+    if ceil_ys and raw_ceil_y > 1e-4:
+        stat_cues.append(prior_scale_cue("ceiling", "ceiling_height", raw_ceil_y, confidence=0.65))
+    if len(counter_tops_raw) >= 2:
+        stat_cues.append(prior_scale_cue("counter", "counter_height", float(np.median(counter_tops_raw)), confidence=0.80))
+    if fridge_heights_raw:
+        stat_cues.append(prior_scale_cue("refrigerator", "refrigerator_height", float(np.median(fridge_heights_raw)), confidence=0.70))
+    # Additional broad furniture height cues (desk/dining table) when floor-resting
+    desk_tops_raw = []
+    table_tops_raw = []
+    for det in lifted_detections:
+        if len(det.points_aligned) < 180 or det.score < 0.40:
+            continue
+        y05 = float(np.percentile(det.points_aligned[:, 1], 5))
+        y95 = float(np.percentile(det.points_aligned[:, 1], 95))
+        if y05 > 0.16 * max(raw_ceil_y, 0.5) or not (0.12 < y95 < 0.55 * max(raw_ceil_y, 0.5)):
+            continue
+        if det.label == "desk":
+            desk_tops_raw.append(y95)
+        elif det.label == "table":
+            table_tops_raw.append(y95)
+    if len(desk_tops_raw) >= 2:
+        stat_cues.append(prior_scale_cue("desk", "desk_height", float(np.median(desk_tops_raw)), confidence=0.65))
+    if len(table_tops_raw) >= 2:
+        stat_cues.append(prior_scale_cue("dining_table", "dining_table_height", float(np.median(table_tops_raw)), confidence=0.60))
+    if cam_y_med > 0.08:
+        # Include camera eye height as a very low-weight fallback prior if no stronger cues exist
+        if not stat_cues:
+            stat_cues.append(prior_scale_cue("camera_eye", "camera_eye_height", cam_y_med, confidence=0.35))
+        else:
+            # Record camera-height sanity check separately in fusion metadata
+            cam_cue = prior_scale_cue("camera_eye", "camera_eye_height", cam_y_med, confidence=0.25)
+            stat_cues.append(cam_cue)
+    stat_fusion = estimate_statistical_scale_fusion(stat_cues)
+    if diagnostics is not None:
+        diagnostics["statistical_fusion"] = stat_fusion
+
+    if scale_policy == "statistical_fusion":
+        if stat_fusion["scale_m_per_unit"] is None:
+            fallback_scale = PRIOR_DISTRIBUTIONS["camera_eye_height"].mean_m / max(0.08, cam_y_med)
+            ceil_m = max(2.20, min(4.20, raw_ceil_y * fallback_scale))
+            return float(fallback_scale), round(float(ceil_m), 3), "statistical_fusion_fallback"
+        chosen_scale = float(stat_fusion["scale_m_per_unit"])
+        ceil_m = max(2.15, min(4.50, raw_ceil_y * chosen_scale))
+        if not ceil_ys and ceil_m < 2.35:
+            ceil_m = max(ceil_m, PRIOR_DISTRIBUTIONS["ceiling_height"].p10_m)
+        return chosen_scale, round(float(ceil_m), 3), f"statistical_fusion:{stat_fusion['status']}"
+    elif scale_policy != "legacy":
+        raise ValueError(f"Unsupported scale_policy: {scale_policy!r}")
 
     if door_heights_raw:
         med_door_h = float(np.median(door_heights_raw))
@@ -2756,6 +2812,7 @@ def reconstruct_scene(
     prop_bounds_policy: str = "pooled",
     boundary_policy: str = "legacy",
     entrance_policy: str = "legacy",
+    scale_policy: str = "legacy",
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2936,6 +2993,7 @@ def reconstruct_scene(
         manual_scale=manual_scale,
         diagnostics=calibration_diagnostics,
         excluded_door_ids=set(calibration_excluded_ids or []),
+        scale_policy=scale_policy,
     )
 
     for det in lifted:
@@ -3044,8 +3102,32 @@ def reconstruct_scene(
         from src.opening_evidence import curtained_window_hints
         trace.meta["curtained_window_hints"] = curtained_window_hints(window_coverings_raw + lifted, walls_cfg)
         trace.meta["entrance_policy"] = entrance_policy
+        trace.meta["scale_policy"] = scale_policy
         if suppressed_door_duplicates:
             trace.meta["suppressed_door_duplicate_props"] = suppressed_door_duplicates
+    # Always attach additive Mode A/B metadata and scale uncertainty summary
+    from src.reconstruction_modes import MODE_A_AUTOMATIC, MODE_B_ASSISTED, attach_mode_metadata
+    stat_fusion_meta = calibration_diagnostics.get("statistical_fusion") or {}
+    if stat_fusion_meta:
+        manifest["reconstruction_meta"]["scale_uncertainty"] = {
+            "scale_policy": scale_policy,
+            "status": stat_fusion_meta.get("status"),
+            "confidence_level": stat_fusion_meta.get("confidence_level"),
+            "independent_cue_count": stat_fusion_meta.get("independent_cue_count"),
+            "conflict_detected": stat_fusion_meta.get("conflict_detected"),
+            "uncertainty_rel_1sigma": stat_fusion_meta.get("uncertainty_rel_1sigma"),
+            "scale_ci90_low": stat_fusion_meta.get("scale_ci90_low"),
+            "scale_ci90_high": stat_fusion_meta.get("scale_ci90_high"),
+            "outlier_cue_ids": stat_fusion_meta.get("outlier_cue_ids", []),
+            "limitations": stat_fusion_meta.get("limitations", []),
+        }
+    is_manual = manual_scale is not None and manual_scale > 0.0
+    attach_mode_metadata(
+        manifest,
+        mode=MODE_B_ASSISTED if is_manual else MODE_A_AUTOMATIC,
+        scale_estimate=stat_fusion_meta if not is_manual else {"physically_measured": True, "confidence_level": "medium", "status": "manual_scale"},
+        reference_count=1 if is_manual else 0,
+    )
     masks_data.close()
     vggt_data.close()
     return manifest
