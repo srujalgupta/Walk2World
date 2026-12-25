@@ -1,5 +1,29 @@
 # Benchmark report
 
+## 2026-12-25 - Milestones A & B: Scale decomposition, relations, full-range sweeps & gates
+
+- **Scale/area factorial (`outputs/scale_area_audit_20261225/`)**:
+  `calib_legacy` (`14.5060 m2`) → `calib_ea` (`23.4183 m2`, `+61.44%`): **`0.00 m2`
+  scale contribution**, 100% boundary cells `(0,1) +4.6072`, `(0,2) +2.8732`,
+  `(1,1) +1.4301 m2`. Raw pre-scale area `fresh_ea` (`1.0524 u2`) vs `calib_ea`
+  (`1.0494 u2`) = **`0.28%` diff**; metric scale ratio `4.7240 / 4.0357 = 1.1705x`
+  drives `+37.02%` area ratio.
+- **Door consistency (Phase 4)**: border-clipped check under opt-in
+  `entrance_policy="evidence_aware"` recovers **2 doors in both** `fresh_ea`
+  (`17.140 m2`) and `calib_ea` (`23.418 m2`); kitchen stays `19.623 m2`, `1/1`.
+- **Full-range door sweeps (Phase 7)**: `room_01` `Door_01` `clear` (`90°`,
+  `1.6675 m`); `Door_02` `physically_obstructed` at `20°` (`24°` after merging
+  duplicate `Counter_01`); `room_02` `Door_01` `buffer_warning_only` (`90°`,
+  **`0` physical hits**, `0.011 m` clearance from `Cabinet_01`).
+- **Full suite receipts**:
+  - Milestone A (`outputs/test_suite_j83eknm5/receipt.json`): `246 passed, 2 skipped`
+    (40.78 s), Node `9` (124 ms), 6 strict exports; all exit `0`.
+  - Milestone B (`outputs/test_suite_2uczrsyq/receipt.json`): **`261 passed, 2 skipped`**
+    (42.29 s, process 43.996 s), Node **`9 passed`** (119 ms, process 0.181 s),
+    6 strict exports (21.15 s); all exit `0`.
+- **CI**: `2dbf7fe` (`51731271939`), `e91731b` (`51730215870`), `497f2d5`
+  (`51729499317`), `7a96e25` (`51728688818`) all **completed / success**.
+
 ## 2026-12-25 - Milestone 3: Duplicate cleanup, 45° door-swing, scale propagation & Studio
 
 Exports: `outputs/milestone3_experiment_20261225/`.

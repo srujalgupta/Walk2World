@@ -1,5 +1,18 @@
 # Player clearance and interaction report
 
+## 25 December 2026 — Milestone B full-range (`0°..90°`, `1°` step) door-swing collision analysis
+
+`src/validation/door_sweep.py` sweeps actual leaf geometry across the full
+opening range:
+- **`room_01` `Door_01` (entrance)**: `clear`, `max_achievable_angle = 90.0°`,
+  `min_clearance = 1.6675 m`, `0` physical/buffer hits.
+- **`room_01` `Door_02` (east)**: `physically_obstructed`, first hit `20.0°`
+  (`["Counter_01", "Desk_01"]`, max `19.0°`), improving to `24.0°` (`["Desk_01"]`,
+  max `23.0°`) after merging the confirmed duplicate `Counter_01`.
+- **`room_02` `Door_01` (kitchen)**: **`buffer_warning_only`**, `max_achievable_angle = 90.0°`,
+  **`0` physical leaf collisions**, `min_clearance = 0.011 m` from `Cabinet_01`
+  (only the conservative `0.065 m` sweep buffer overlaps).
+
 ## 25 December 2026 — Milestone 3 partially-open (45°) door checks & recovered entrance
 
 `src/validation/playability.py` now evaluates `partially_open` (`45°` hinged /

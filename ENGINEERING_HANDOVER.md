@@ -1,5 +1,19 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
+
+CI `51731271939` (`2dbf7fe`) passed. Added `src/object_relations.py`,
+`src/validation/door_sweep.py`, `src/validation/quality_gates.py`,
+`tests/test_object_relations.py`, `tests/test_generalization_suite.py`,
+`tests/test_unity_package.py`, and `docs/relations_sweep_gates_20261225.md`.
+Key findings: kitchen `Door_01` has `0` physical leaf collisions (`1.1 cm`
+clearance, `buffer_warning_only`); `room_01` `Door_01` entrance clear (`1.67 m`);
+`Door_02` blocked by `Desk_01` at `24°` (`20°` pre-merge); `Tv_01 -> Bed_01`
+(`0.000 m` vertical gap); `Desk_01`/`Counter_01` `same_object_multi_label`
+(`IoU=0.8767`, `shared_frames=[2,9,10]`). Full suite: `261 passed, 2 skipped`,
+Node `9 passed`, 6 strict exports passed, all exit `0`
+(`outputs/test_suite_2uczrsyq/receipt.json`).
+
 ## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified (Antigravity)
 
 CI `51730215870` (`e91731b`) passed. Completed controlled area/scale factorial

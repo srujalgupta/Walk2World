@@ -1,5 +1,37 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
+
+Previous Milestone A commit `2dbf7fe` passed GitHub CI `51731271939`.
+- **Phases 5 & 6 (`src/object_relations.py`)**: cross-category multi-label
+  duplicate detection & lossless merge (`alternative_semantic_labels`) + structured
+  physical support inference. On `room_01`: flags `Desk_01`/`Counter_01`
+  (`IoU=0.8767`, `shared_frames=[2,9,10]`, `same_object_multi_label`) and links
+  `Tv_01 -> Bed_01` (`vertical_gap=0.0`, `h_dist=0.0255 m`). On `room_02`: `[]`
+  false duplicates; links `Appliance_02 -> Counter_03` (`0.027 m`) and wall-mounted
+  upper cabinets/shelves.
+- **Phase 7 (`src/validation/door_sweep.py`)**: full-range `1°` / `1%` door-swing
+  collision analysis. Proves kitchen `Door_01` vs `Cabinet_01` has **`0` physical
+  leaf collisions** across `0°..90°` (`min_clearance=0.011 m`, `buffer_warning_only`);
+  bedroom `Door_01` entrance is **`clear`** (`90°`, `1.6675 m` clearance);
+  `Door_02` hits `Desk_01` at `24°` (`20°` with duplicate `Counter_01`).
+- **Phase 11 (`src/validation/quality_gates.py`)**: 9 non-suppressed quality
+  gates (`passed | warning | failed | unverified | manual_review_required`).
+  Results saved under `outputs/quality_gates_20261225.json`.
+- **Phase 9 (`tests/test_generalization_suite.py`)**: deterministic synthetic
+  fixtures (L-shape, leakage, multi-scale outliers, repeated same-class props,
+  curtain-only hint, quality gates, sliding sweep, scale consistency).
+- **Phase 12 (`tests/test_unity_package.py`)**: static CPU checks of Unity 6
+  package metadata, `.asmdef` files, C# scripts, and `SceneManifestLoader.cs`
+  contract fields (`schema_version`, `room_id`, `walls`, `openings`, `gameplay`,
+  `colliders`, `spawn_xyz`, `modes`). No Unity runtime claim.
+- Verified: full suite **`261 passed, 2 skipped`** (42.29 s), Node **`9 passed`**
+  (119 ms), 6 strict saved-GLB exports passed; all exit `0`
+  (`outputs/test_suite_2uczrsyq/receipt.json`). Privacy scan: 7 paths, 0 flagged.
+- See `docs/relations_sweep_gates_20261225.md`. Next: Phase 8/10 Studio UI
+  integration for reviewable window hints, multi-reference calibration, and
+  quality-gate panel; incorporate physical measurements once provided.
+
 ## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified: Scale/area factorial, multi-cue calibration & 2-door consistency (Antigravity)
 
 Verified GitHub CI `51730215870` (`e91731b`) completed with `success`.

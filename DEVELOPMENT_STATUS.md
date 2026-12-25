@@ -1,5 +1,21 @@
 # Walk2World development status
 
+## 2026-12-25 - Milestones A & B verified (Antigravity)
+
+- **Milestone A (`2dbf7fe`, CI `51731271939` passed)**: controlled area/scale
+  factorial (`outputs/scale_area_audit_20261225/`), `src/calibration.py`
+  (weighted median, correlated-cue deduplication, MAD outliers, manual refs),
+  and border-clipped east-door fix (`fresh_ea` AND `calib_ea` both recover 2 doors;
+  kitchen invariant).
+- **Milestone B**: `src/object_relations.py`, `src/validation/door_sweep.py`
+  (kitchen `Door_01` has `0` physical collisions, `1.1 cm` clearance; bedroom
+  entrance `Door_01` clear with `1.67 m`), `src/validation/quality_gates.py`
+  (9 explicit gates), synthetic generalization suite, and Unity static checks.
+- Full suite (`outputs/test_suite_2uczrsyq/receipt.json`): **`261 passed, 2 skipped`**,
+  Node **`9 passed`**, 6 strict saved-GLB exports passed; all exit `0`.
+  Original artifact hashes `231/231` matched (Milestone 3 check).
+  Unity Editor not installed (no runtime claim).
+
 ## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
 
 Clean opt-in `evidence_aware` reconstruction removes phantom `Wardrobe_02` on

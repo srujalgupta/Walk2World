@@ -1,5 +1,14 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
+
+Completed `src/object_relations.py`, `src/validation/door_sweep.py`,
+`src/validation/quality_gates.py`, synthetic generalization fixtures, and Unity
+static package checks (`261/2` system, Node `9`, 6 strict exports, all exit `0`,
+`outputs/test_suite_2uczrsyq`). Next: Studio UI integration for quality gates,
+curtained-window review/placement, multi-reference calibration, and physical
+room measurements.
+
 ## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified (Antigravity)
 
 Completed controlled area/scale decomposition (`+61.44%` = 100% boundary cells

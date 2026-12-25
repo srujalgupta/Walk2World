@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
+
+- Added `src/object_relations.py` (cross-category multi-label duplicate analysis/
+  lossless merge and physical support inference).
+- Added `src/validation/door_sweep.py` (full-range `1°` / `1%` door-swing analysis).
+- Added `src/validation/quality_gates.py` (9 non-suppressed regression gates).
+- Added `tests/test_object_relations.py`, `tests/test_generalization_suite.py`,
+  `tests/test_unity_package.py`, and `docs/relations_sweep_gates_20261225.md`.
+- Verified: `261 passed, 2 skipped`, Node `9 passed`, 6 strict exports passed,
+  all exit `0` (`outputs/test_suite_2uczrsyq/receipt.json`).
+
 ## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified (Antigravity)
 
 - Added `src/calibration.py` and `tests/test_calibration.py` (weighted median,
