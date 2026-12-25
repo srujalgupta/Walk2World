@@ -1,5 +1,19 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2.2 verified: Kitchen overlap cleanup, PBR fix, Studio version selector & `310/2` suite (Antigravity)
+
+- **Opt-in Engine V2.2 (`relation_policy="v2_2_clean"`)**: `room_02` kitchen
+  `0` problematic overlaps (merged `Cabinet_03 × Cabinet_06`, unified window
+  slab, `6W/1D/1W/14P`, `44` reprojection matches / `mean IoU=0.3968`);
+  `room_01` bedroom `14.85 m²`, `6W/2D/0W/7P` (merged `Desk_01 × Counter_01`).
+- **PBR & Studio UX**: eliminated granite specular fireflies, upgraded
+  lighting/contact shadows (`2048×2048` PCFSoft), added live Reconstruction
+  Version selector/badge, separated template dropdown, added incompatible-save
+  backup/download, and pushed stale-GLB cache fix (`09afab0`).
+- **Full suite (`outputs/test_suite_0vha8s53/receipt.json`, exit `0`)**:
+  Python **`310 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports,
+  `231/231` original hashes matched. Report: `docs/engine_v2_2_report.md`.
+
 ## 2026-12-25 - Engine V2.1 verified: Portal anchoring, visibility-aware bounds, 24-scenario suite & `304/2` suite (Antigravity)
 
 - **Opt-in upgrades (legacy defaults preserved)**: `src/portal_anchoring.py`

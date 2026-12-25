@@ -1,5 +1,16 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2.2 verified (Antigravity)
+
+Eliminated overlapping kitchen upper cupboards, unified fragmented window-wall
+granite slab (`0` problematic kitchen overlaps), fixed granite PBR roughness
+fireflies, added multi-view reprojection & entrance orientation audits, added
+live Studio Reconstruction Version selector, fixed template dropdown confusion,
+and added incompatible-save backup recovery. Verified `310/2` Python, `17/17`
+Node, `6/6` strict GLB, live WebGL screenshots, `231/231` hashes. Next: CI check,
+bedroom mirror-adjacent corner review, authorized metric depth or public
+dataset evaluation, continuous multi-room video, Unity 6 Editor testing.
+
 ## 2026-12-25 - Engine V2.1 verified (Antigravity)
 
 Eliminated Engine V2 entrance regression via opt-in multi-hypothesis doorway

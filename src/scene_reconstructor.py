@@ -2371,6 +2371,71 @@ def _connect_l_counters(props: list[dict[str, Any]]) -> None:
                 cz_p["size_whd"][0] = round(new_z2_max - new_z2_min, 3)
 
 
+def _connect_collinear_counters(props: list[dict[str, Any]], max_gap_m: float = 0.72, max_height_diff_m: float = 0.12) -> list[dict[str, Any]]:
+    """Unify adjacent collinear wall-hugging kitchen countertop segments separated by a small gap.
+
+    Closes fragmented slab gaps (such as beneath a sink/window or detection dropout)
+    while preserving genuine separate islands, opposing walls, or wide walkway gaps.
+    """
+    counters = [p for p in props if p["category"] == "counter" and float(p.get("elevation_m", 0.0)) == 0.0]
+    merged_ids: set[str] = set()
+    for i in range(len(counters)):
+        ca = counters[i]
+        if ca["id"] in merged_ids:
+            continue
+        ya = float(ca.get("yaw_deg", 0.0))
+        a_along_x = abs(abs(ya) - 90.0) >= 15.0
+        for j in range(i + 1, len(counters)):
+            cb = counters[j]
+            if cb["id"] in merged_ids:
+                continue
+            yb = float(cb.get("yaw_deg", 0.0))
+            b_along_x = abs(abs(yb) - 90.0) >= 15.0
+            if a_along_x != b_along_x:
+                continue
+            da = abs((ya - yb + 180.0) % 360.0 - 180.0)
+            if da > 15.0:
+                continue
+            ha, hb = float(ca["size_whd"][1]), float(cb["size_whd"][1])
+            if abs(ha - hb) > max_height_diff_m:
+                continue
+            hxa, hza = _prop_half_extents_xz(ca)
+            hxb, hzb = _prop_half_extents_xz(cb)
+            if a_along_x:
+                # Same wall Z alignment, small gap along X
+                z_diff = abs(float(ca["center_xyz"][2]) - float(cb["center_xyz"][2]))
+                if z_diff > 0.22:
+                    continue
+                x0_a, x1_a = float(ca["center_xyz"][0]) - hxa, float(ca["center_xyz"][0]) + hxa
+                x0_b, x1_b = float(cb["center_xyz"][0]) - hxb, float(cb["center_xyz"][0]) + hxb
+                gap = max(0.0, max(x0_a, x0_b) - min(x1_a, x1_b))
+                if gap > max_gap_m:
+                    continue
+                nx0, nx1 = min(x0_a, x0_b), max(x1_a, x1_b)
+                nd = max(float(ca["size_whd"][2]), float(cb["size_whd"][2]))
+                nh = round(0.5 * (ha + hb), 3)
+                ca["center_xyz"] = [round(0.5 * (nx0 + nx1), 3), round(0.5 * nh, 3), round(0.5 * (float(ca["center_xyz"][2]) + float(cb["center_xyz"][2])), 3)]
+                ca["size_whd"] = [round(nx1 - nx0, 3), nh, round(nd, 3)]
+                merged_ids.add(cb["id"])
+            else:
+                # Same wall X alignment, small gap along Z
+                x_diff = abs(float(ca["center_xyz"][0]) - float(cb["center_xyz"][0]))
+                if x_diff > 0.22:
+                    continue
+                z0_a, z1_a = float(ca["center_xyz"][2]) - hza, float(ca["center_xyz"][2]) + hza
+                z0_b, z1_b = float(cb["center_xyz"][2]) - hzb, float(cb["center_xyz"][2]) + hzb
+                gap = max(0.0, max(z0_a, z0_b) - min(z1_a, z1_b))
+                if gap > max_gap_m:
+                    continue
+                nz0, nz1 = min(z0_a, z0_b), max(z1_a, z1_b)
+                nd = max(float(ca["size_whd"][2]), float(cb["size_whd"][2]))
+                nh = round(0.5 * (ha + hb), 3)
+                ca["center_xyz"] = [round(0.5 * (float(ca["center_xyz"][0]) + float(cb["center_xyz"][0])), 3), round(0.5 * nh, 3), round(0.5 * (nz0 + nz1), 3)]
+                ca["size_whd"] = [round(nz1 - nz0, 3), nh, round(nd, 3)]
+                merged_ids.add(cb["id"])
+    return [p for p in props if p["id"] not in merged_ids]
+
+
 def _seat_counter_appliances_and_cleanup(props: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Drop redundant under-counter shells, connect L-counters, and seat fixtures/screens flush on supports."""
     counters = [p for p in props if p["category"] == "counter"]
@@ -2872,6 +2937,7 @@ def reconstruct_scene(
     entrance_policy: str = "legacy",
     scale_policy: str = "legacy",
     ceiling_policy: str = "legacy",
+    relation_policy: str = "legacy",
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -3115,9 +3181,33 @@ def reconstruct_scene(
             kept_props.append(p)
         props_m = kept_props
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
+    merged_dup_audit: list[dict[str, Any]] = []
+    overlap_audit: dict[str, Any] | None = None
+    if relation_policy == "v2_2_clean":
+        from src.object_relations import classify_scene_overlaps, merge_confirmed_duplicates
+        props_final, merged_dup_audit = merge_confirmed_duplicates(
+            props_final, min_frame_overlap=0.5, include_upper_cabinets=True,
+        )
+        props_final = _connect_collinear_counters(props_final)
+        # Re-seat countertop fixtures onto any unified slab cleanly
+        props_final = _seat_counter_appliances_and_cleanup(props_final)
+        overlap_audit = classify_scene_overlaps(props_final)
+    elif relation_policy != "legacy":
+        raise ValueError(f"Unsupported relation_policy: {relation_policy!r}")
 
     for p in props_final:
         p.pop("_supporting_frames", None)
+
+    if relation_policy == "v2_2_clean":
+        engine_version = "2.2"
+    elif boundary_policy == "v2_1_portal_anchored" or prop_bounds_policy == "visibility_aware":
+        engine_version = "2.1"
+    elif boundary_policy == "v2_doorway_aware" or ceiling_policy == "plane_filtered":
+        engine_version = "2.0"
+    elif boundary_policy == "evidence_aware" or entrance_policy == "evidence_aware":
+        engine_version = "1.5-evidence-aware"
+    else:
+        engine_version = "1.0-legacy"
 
     manifest = {
         "schema_version": "1.0",
@@ -3125,6 +3215,15 @@ def reconstruct_scene(
         "scale_meters_per_unit": round(float(scale), 4),
         "calibration_source": cal_source,
         "reconstruction_meta": {
+            "engine_version": engine_version,
+            "policies": {
+                "boundary_policy": boundary_policy,
+                "entrance_policy": entrance_policy,
+                "scale_policy": scale_policy,
+                "ceiling_policy": ceiling_policy,
+                "prop_bounds_policy": prop_bounds_policy,
+                "relation_policy": relation_policy,
+            },
             "alignment": {
                 "version": "1.0",
                 "r_total": R_total.tolist(),
@@ -3184,6 +3283,10 @@ def reconstruct_scene(
         }
     if calibration_diagnostics.get("ceiling_diagnostics"):
         manifest["reconstruction_meta"]["ceiling_diagnostics"] = calibration_diagnostics["ceiling_diagnostics"]
+    if merged_dup_audit:
+        manifest["reconstruction_meta"]["merged_duplicates_audit"] = merged_dup_audit
+    if overlap_audit is not None:
+        manifest["reconstruction_meta"]["overlap_audit"] = overlap_audit
     is_manual = manual_scale is not None and manual_scale > 0.0
     attach_mode_metadata(
         manifest,

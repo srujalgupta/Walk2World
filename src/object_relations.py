@@ -120,13 +120,68 @@ def analyze_cross_category_duplicates(
     return findings
 
 
+def analyze_upper_cabinet_duplicates(
+    props: list[dict[str, Any]],
+    *,
+    min_elev_m: float = 0.90,
+    min_iou: float = 0.48,
+    min_containment: float = 0.65,
+    min_vertical_overlap_frac: float = 0.55,
+) -> list[dict[str, Any]]:
+    """Detect overlapping same-tier elevated storage duplicates (e.g. double wall cupboards).
+
+    Preserves vertically stacked disjoint tiers and adjacent side-by-side cabinets.
+    """
+    storage_cats = {"cabinet", "wardrobe", "bookshelf"}
+    shapes = {p["id"]: footprint(p) for p in props}
+    findings: list[dict[str, Any]] = []
+    for a, b in combinations(props, 2):
+        if a.get("category") not in storage_cats or b.get("category") not in storage_cats:
+            continue
+        ya0 = float(a.get("elevation_m", 0.0))
+        yb0 = float(b.get("elevation_m", 0.0))
+        if min(ya0, yb0) < min_elev_m:
+            continue
+        pa, pb = shapes[a["id"]], shapes[b["id"]]
+        inter = float(pa.intersection(pb).area)
+        if inter <= 1e-4:
+            continue
+        min_a = max(1e-6, min(float(pa.area), float(pb.area)))
+        iou = inter / max(1e-6, float(pa.area) + float(pb.area) - inter)
+        cont = inter / min_a
+        if iou < min_iou and cont < min_containment:
+            continue
+        ha, hb = float(a["size_whd"][1]), float(b["size_whd"][1])
+        v_ov = min(ya0 + ha, yb0 + hb) - max(ya0, yb0)
+        v_frac = v_ov / max(1e-6, min(ha, hb))
+        if v_frac < min_vertical_overlap_frac:
+            continue
+        conf_a, conf_b = float(a.get("confidence", 0.0)), float(b.get("confidence", 0.0))
+        keep, drop = (a, b) if (conf_a, pa.area) >= (conf_b, pb.area) else (b, a)
+        findings.append({
+            "keep_id": keep["id"],
+            "keep_category": keep.get("category"),
+            "keep_confidence": round(float(keep.get("confidence", 0.0)), 3),
+            "duplicate_id": drop["id"],
+            "duplicate_category": drop.get("category"),
+            "duplicate_confidence": round(float(drop.get("confidence", 0.0)), 3),
+            "footprint_iou": round(iou, 4),
+            "containment_min": round(cont, 4),
+            "vertical_overlap_frac": round(v_frac, 4),
+            "classification": "upper_cabinet_duplicate",
+        })
+    return findings
+
+
 def merge_confirmed_duplicates(
     props: list[dict[str, Any]],
     *,
     min_frame_overlap: float = 0.5,
+    include_upper_cabinets: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Merge only high-evidence same-object multi-label duplicates, preserving provenance."""
     findings = analyze_cross_category_duplicates(props)
+    upper_findings = analyze_upper_cabinet_duplicates(props) if include_upper_cabinets else []
     dropped: dict[str, dict[str, Any]] = {}
     merge_targets: dict[str, list[dict[str, Any]]] = {}
     for f in findings:
@@ -134,6 +189,13 @@ def merge_confirmed_duplicates(
             continue
         if (f["frame_overlap_ratio"] or 0.0) < min_frame_overlap:
             continue
+        dup_id = f["duplicate_id"]
+        keep_id = f["keep_id"]
+        if dup_id in dropped or keep_id in dropped:
+            continue
+        dropped[dup_id] = f
+        merge_targets.setdefault(keep_id, []).append(f)
+    for f in upper_findings:
         dup_id = f["duplicate_id"]
         keep_id = f["keep_id"]
         if dup_id in dropped or keep_id in dropped:
@@ -157,12 +219,115 @@ def merge_confirmed_duplicates(
                     "category": f["duplicate_category"],
                     "confidence": f["duplicate_confidence"],
                     "footprint_iou": f["footprint_iou"],
-                    "shared_frames": f["shared_frames"],
+                    "shared_frames": f.get("shared_frames", []),
+                    "classification": f["classification"],
                     "observations": (dup_prop.get("reconstruction_evidence") or {}).get("observations", []),
                 })
                 audit.append(f)
         merged_props.append(item)
     return merged_props, audit
+
+
+def classify_scene_overlaps(props: list[dict[str, Any]]) -> dict[str, Any]:
+    """Produce a structured pairwise 3D overlap classification report for any room."""
+    shapes = {p["id"]: footprint(p) for p in props}
+    pairs: list[dict[str, Any]] = []
+    counts: dict[str, int] = {}
+    for a, b in combinations(props, 2):
+        inter = float(shapes[a["id"]].intersection(shapes[b["id"]]).area)
+        if inter <= 1e-4:
+            continue
+        ya0, yb0 = float(a.get("elevation_m", 0.0)), float(b.get("elevation_m", 0.0))
+        ha, hb = float(a["size_whd"][1]), float(b["size_whd"][1])
+        v_ov = min(ya0 + ha, yb0 + hb) - max(ya0, yb0)
+        if v_ov <= 0.005:
+            continue
+        union = max(1e-6, float(shapes[a["id"]].area + shapes[b["id"]].area - inter))
+        min_a = max(1e-6, min(float(shapes[a["id"]].area), float(shapes[b["id"]].area)))
+        iou = inter / union
+        cont = inter / min_a
+        cats = {str(a.get("category", "")), str(b.get("category", ""))}
+        if a.get("category") == b.get("category") and min(ya0, yb0) >= 0.90 and a.get("category") in {"cabinet", "wardrobe", "bookshelf"} and (iou >= 0.48 or cont >= 0.65):
+            cls = "upper_cabinet_duplicate"
+        elif a.get("category") == b.get("category") and iou >= 0.45:
+            cls = "duplicate_detection"
+        elif "counter" in cats and (cats & {"sink", "stove", "microwave", "appliance"}):
+            cls = "supported_appliance"
+        elif "counter" in cats and "cabinet" in cats and max(ya0, yb0) <= 0.15:
+            cls = "built_in_base_cabinet"
+        elif "counter" in cats and "cabinet" in cats and max(ya0, yb0) >= 1.0:
+            cls = "wall_mounted_object"
+        elif "bed" in cats and "tv" in cats:
+            cls = "valid_stacking"
+        elif cats in ({"desk", "counter"}, {"desk", "table"}, {"refrigerator", "wardrobe"}) and iou >= 0.78:
+            cls = "duplicate_detection"
+        else:
+            cls = "physical_collision_or_uncertain"
+        counts[cls] = counts.get(cls, 0) + 1
+        pairs.append({
+            "a": a["id"],
+            "b": b["id"],
+            "categories": sorted(cats),
+            "iou_2d": round(iou, 4),
+            "containment_min": round(cont, 4),
+            "horizontal_area_m2": round(inter, 4),
+            "vertical_overlap_m": round(v_ov, 4),
+            "intersection_volume_m3": round(inter * v_ov, 5),
+            "classification": cls,
+        })
+    problem_count = sum(counts.get(k, 0) for k in ("duplicate_detection", "upper_cabinet_duplicate", "physical_collision_or_uncertain"))
+    return {
+        "total_overlaps": len(pairs),
+        "problematic_overlaps": problem_count,
+        "counts_by_class": counts,
+        "pairs": pairs,
+    }
+
+
+def audit_entrance_orientation(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Compute entrance-relative left/right/forward layout for every doorway (Phase 9)."""
+    import math
+    results: list[dict[str, Any]] = []
+    props = manifest.get("props", [])
+    for w in manifest.get("walls", []):
+        ax, az = float(w["start_xz"][0]), float(w["start_xz"][1])
+        bx, bz = float(w["end_xz"][0]), float(w["end_xz"][1])
+        wl = math.hypot(bx - ax, bz - az)
+        if wl < 1e-4:
+            continue
+        ux, uz = (bx - ax) / wl, (bz - az) / wl
+        # CW exterior -> inward normal pointing into room is (uz, -ux)
+        in_x, in_z = uz, -ux
+        # Right-handed +Y up: left = up x forward = (in_z, -in_x) in XZ plane
+        left_x, left_z = in_z, -in_x
+        for o in w.get("openings", []):
+            if o.get("type") != "door":
+                continue
+            mid = float(o["offset_m"]) + 0.5 * float(o["width_m"])
+            dx, dz = ax + ux * mid, az + uz * mid
+            items = []
+            for p in props:
+                px, pz = float(p["center_xyz"][0]), float(p["center_xyz"][2])
+                rx, rz = px - dx, pz - dz
+                fwd = rx * in_x + rz * in_z
+                lft = rx * left_x + rz * left_z
+                side = "left" if lft > 0.15 else ("right" if lft < -0.15 else "center")
+                items.append({
+                    "id": p["id"],
+                    "category": p["category"],
+                    "forward_m": round(fwd, 3),
+                    "left_m": round(lft, 3),
+                    "side": side,
+                })
+            results.append({
+                "wall_id": w["id"],
+                "door_id": o["id"],
+                "door_center_xz": [round(dx, 3), round(dz, 3)],
+                "inward_normal_xz": [round(in_x, 4), round(in_z, 4)],
+                "left_vector_xz": [round(left_x, 4), round(left_z, 4)],
+                "props_relative": items,
+            })
+    return results
 
 
 def infer_support_relationships(

@@ -163,16 +163,34 @@ def synthesize_pbr_maps(
     rgb = cv2.cvtColor(albedo_bgr, cv2.COLOR_BGR2RGB)
     gray = cv2.cvtColor(albedo_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
 
-    default_r = {"floor": 0.50, "wall": 0.84, "door": 0.56, "prop": 0.66}.get(surface_kind, 0.78)
+    default_r = {
+        "floor": 0.62, "wall": 0.86, "ceiling": 0.90, "door": 0.58,
+        "counter": 0.58, "stone": 0.58, "wood": 0.64, "fabric": 0.90, "prop": 0.72,
+    }.get(surface_kind, 0.78)
     r_center = (base_roughness if base_roughness is not None else default_r) * 255.0
-    rough_g = np.clip(r_center - 0.25 * (gray - float(np.mean(gray))), 32.0, 248.0).astype(np.uint8)
+    # Smooth luminance before modulating roughness so bright mineral flecks in granite/tile
+    # never produce mirror-glossy specular fireflies (e.g. roughness 0.125 right beside 0.85).
+    gray_r = cv2.GaussianBlur(gray, (0, 0), sigmaX=2.0, sigmaY=2.0)
+    rough_bands = {
+        "wall": (198.0, 245.0),
+        "ceiling": (212.0, 248.0),
+        "floor": (128.0, 212.0),
+        "door": (128.0, 192.0),
+        "counter": (122.0, 196.0),
+        "stone": (122.0, 196.0),
+        "wood": (138.0, 206.0),
+        "fabric": (214.0, 250.0),
+        "prop": (140.0, 224.0),
+    }
+    r_lo, r_hi = rough_bands.get(surface_kind, (128.0, 238.0))
+    rough_g = np.clip(r_center - 0.14 * (gray_r - float(np.mean(gray_r))), r_lo, r_hi).astype(np.uint8)
     mr_rgb = np.stack([np.full_like(rough_g, 255), rough_g, np.zeros_like(rough_g)], axis=-1)
 
     # Periodic wrap-padded Sobel tangent-space normal map (+Y OpenGL nor_gl matching Poly Haven)
     pad = 4
     padded = np.pad(gray, ((pad, pad), (pad, pad)), mode="wrap")
-    smooth = cv2.GaussianBlur(padded, (3, 3), 0.7)
-    strength = {"floor": 0.032, "wall": 0.020, "door": 0.026, "prop": 0.026}.get(surface_kind, 0.020)
+    smooth = cv2.GaussianBlur(padded, (3, 3), 0.9)
+    strength = {"floor": 0.024, "wall": 0.016, "ceiling": 0.012, "door": 0.022, "counter": 0.014, "stone": 0.014, "prop": 0.018}.get(surface_kind, 0.016)
     gx = cv2.Sobel(smooth, cv2.CV_32F, 1, 0, ksize=3)[pad:-pad, pad:-pad] * strength
     gy = cv2.Sobel(smooth, cv2.CV_32F, 0, 1, ksize=3)[pad:-pad, pad:-pad] * strength
     nz = np.ones_like(gray)
@@ -1248,12 +1266,18 @@ def extract_realistic_textures(
             if (pcat == "bed" and bed_cover_rgba is not None)
             else extra_prop.get("slab_rgba") or _clean_median_rgba(p_resized, min_l=min_l_prop)
         )
+        surf_kind = (
+            "counter" if pcat == "counter"
+            else ("fabric" if pcat in {"bed", "sofa", "rug"}
+                  else ("wood" if pcat in {"desk", "table", "cabinet", "wardrobe", "bookshelf"}
+                        else "prop"))
+        )
         prop_surface_textures[pid] = _save_pbr_bundle(
             p_resized,
             tex_root / "props",
             pid,
             "textures/props",
-            "prop",
+            surf_kind,
             primary_rgba=prim_rgba,
             secondary_rgba=sec_rgba,
             secondary_albedo_rel=sec_albedo_rel,

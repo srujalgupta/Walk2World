@@ -1,5 +1,27 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2.2 verified (Antigravity)
+
+Completed & visually verified opt-in Engine V2.2 on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`):
+- `09afab0`: Studio preset GLB `cache: "no-store"` fix.
+- `src/object_relations.py` + `src/scene_reconstructor.py` (`relation_policy="v2_2_clean"`):
+  upper-cabinet duplicate merge (`Cabinet_03 × Cabinet_06`), cross-category
+  duplicate merge (`Desk_01 × Counter_01`), `_connect_collinear_counters`,
+  `classify_scene_overlaps`, `audit_entrance_orientation`. Kitchen `room_02`
+  now has **`0` problematic overlaps** (`4` valid `supported_appliance`).
+- `src/texture_extractor.py`: smoothed luminance + physical roughness bands
+  eliminating granite specular fireflies.
+- `src/reprojection.py`: multi-view reprojection consistency (`room_02`: `44`
+  matches, `mean IoU=0.3968`).
+- `viewer/index.html`: live Reconstruction Version selector/badge, separated
+  `Add Copy from Room` template block, incompatible-save backup/download,
+  `2048×2048` PCFSoft shadows & softer lighting.
+- Full suite (`outputs/test_suite_0vha8s53/receipt.json`, exit `0`): Python
+  **`310 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports,
+  `231/231` original hashes matched. Review package:
+  `outputs/engine_v2_2_review_package_20261225` (`34` files, `START_REVIEW.bat`).
+
 ## 2026-12-25 - Engine V2.1 verified (Antigravity)
 
 Built & verified opt-in Reconstruction Engine V2.1 on

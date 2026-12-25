@@ -133,6 +133,12 @@
         <button class="secondary" id="loadPhase0Btn">Room 1</button>
       </div>
       <button class="secondary" id="loadRoom2Btn">Room 2 (Kitchen)</button>
+      <div id="versionSelectorRow" style="margin-top:6px" hidden>
+        <label class="hint" for="engineVersionSelect" style="display:block;margin-bottom:3px">Reconstruction Version</label>
+        <select class="dim-input" id="engineVersionSelect" aria-label="Reconstruction Version"></select>
+      </div>
+      <div id="versionBadge" class="hint" style="margin-top:4px;color:#93c5fd"></div>
+      <button class="secondary" id="downloadIncompatibleBtn" hidden style="margin-top:4px;width:100%">Download Incompatible Save</button>
       <label class="btn">
         Open Custom .GLB File
         <input id="fileInput" type="file" accept=".glb" />
@@ -180,10 +186,6 @@
 
     <div class="card">
       <h2>Selected Object Controls</h2>
-      <div id="templates" class="btn-row" hidden>
-        <select class="dim-input" aria-label="Room template" id="template"></select>
-        <button id="add">Add from room</button>
-      </div>
       <div id="selectedLabel" class="hint">Click an object in the list or 3D scene</div>
       <div id="inspector" hidden>
         <div class="btn-row-3" id="fields"></div>
@@ -219,6 +221,13 @@
       <div class="btn-row">
         <button class="secondary" id="toggleDoorBtn">Swing Door</button>
         <button class="secondary" id="toggleVisBtn">Hide / Show</button>
+      </div>
+      <div id="templates" style="margin-top:8px;padding-top:8px;border-top:1px solid #334155" hidden>
+        <div class="hint" style="margin-bottom:4px">Add Copy from Room (template — not current selection)</div>
+        <div class="btn-row">
+          <select class="dim-input" aria-label="Room template" id="template"></select>
+          <button id="add">Add Copy</button>
+        </div>
       </div>
     </div>
 
@@ -390,7 +399,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 0.96;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     viewport.appendChild(renderer.domElement);
 
@@ -399,20 +408,21 @@
     scene.environment = pmremGenerator.fromScene(environment, 0.04).texture;
     environment.dispose();
     pmremGenerator.dispose();
-    scene.environmentIntensity = 0.68;
+    scene.environmentIntensity = 0.50;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.target.set(0, 0.9, 0);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.42));
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.56));
-    const dirLight = new THREE.DirectionalLight(0xfffcf5, 1.18);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.36));
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.52));
+    const dirLight = new THREE.DirectionalLight(0xfff8ed, 1.08);
     dirLight.position.set(5, 9, 6);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.radius = 2.5;
     renderer.shadowMap.autoUpdate = false;
-    dirLight.shadow.bias = -0.0004;
+    dirLight.shadow.bias = -0.00035;
     dirLight.shadow.normalBias = 0.02;
     scene.add(dirLight);
     const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.46);
@@ -465,6 +475,8 @@
       document.getElementById("loadSampleBtn").classList.toggle("active-toggle", activeRoomKey === "sample");
       document.getElementById("loadPhase0Btn").classList.toggle("active-toggle", activeRoomKey === "phase0");
       document.getElementById("loadRoom2Btn").classList.toggle("active-toggle", activeRoomKey === "room_02");
+      const vSel = document.getElementById("engineVersionSelect");
+      if (vSel && [...vSel.options].some(o => o.value === activeRoomKey)) vSel.value = activeRoomKey;
 
       const edgeBtn = document.getElementById("toggleEdgesBtn");
       edgeBtn.textContent = `Edges: ${showEdges ? "ON" : "OFF"}`;
@@ -795,6 +807,13 @@
       const propCount = selectableNodes.filter((n) => !n.name.toLowerCase().startsWith("wall") && !n.name.toLowerCase().startsWith("door") && n.name.toLowerCase() !== "floor").length;
       const modeSum = project ? summarizeScaleUncertainty(project.scene) : null;
       const modeLine = modeSum ? `<br/><span style="color:${modeSum.automatic_ai_only ? "#fbbf24" : "#4ade80"};font-weight:600">${modeSum.label}</span> · <span style="color:#94a3b8">${modeSum.summary}</span>` : "";
+      const engVer = project?.base?.reconstruction_meta?.engine_version || (activeRoomKey === "sample" ? "sample" : "1.0-archived");
+      const vBadge = document.getElementById("versionBadge");
+      if (vBadge && project) {
+        const pol = project.base.reconstruction_meta?.policies;
+        const polStr = pol ? ` · ${pol.boundary_policy} / ${pol.relation_policy}` : "";
+        vBadge.textContent = `Engine: ${engVer}${polStr} · ${compareOriginal ? "ORIGINAL" : "ACTIVE"}`;
+      }
       document.getElementById("roomSummary").innerHTML =
         `${wM.toFixed(2)}m × ${lM.toFixed(2)}m • ${wallCount} ${wallCount === 1 ? "wall" : "walls"} • ${doorCount} ${doorCount === 1 ? "door" : "doors"}<br/>${propCount} ${propCount === 1 ? "item" : "items"} • ${totalTriCount.toLocaleString()} tris${modeLine}`;
     }
@@ -1577,7 +1596,7 @@
       const preset = ROOM_PRESETS[roomKey];
       status("Loading " + preset.label + "…");
       try {
-        const url = roomKey==="sample" ? "../schemas/sample_manifest.json" : "../outputs/"+roomKey+"/scene_manifest.json";
+        const url = preset.manifest || (roomKey==="sample" ? "../schemas/sample_manifest.json" : "../outputs/"+roomKey+"/scene_manifest.json");
         let next = roomKey === activeRoomKey ? project : null;
         if (!next) {
           const response = await fetch(url,{cache:"no-store"});
@@ -1592,7 +1611,7 @@
           preset.hasDiagnostics
         );
         if (roomKey !== "sample" && mayHaveDiagnostics) {
-          const baseFolder = "../outputs/" + roomKey + "/";
+          const baseFolder = preset.baseFolder || ("../outputs/" + roomKey + "/");
           try {
             const dr = await fetch(baseFolder + "opening_diagnostics.json", {cache:"no-store"});
             if (dr.ok) nextOpeningDiag = await dr.json();
@@ -1620,6 +1639,8 @@
           throw Error(`GLB and room manifest disagree (missing: ${missingProps.join(", ")}). Rebuild the room.`);
         }
         let message = "Project ready. Changes save locally.";
+        const dlIncompatBtn = $("downloadIncompatibleBtn");
+        dlIncompatBtn.hidden = true;
         if (next !== project) {
           try {
             const stored = localStorage.getItem(key(roomKey));
@@ -1628,7 +1649,23 @@
               next.restore(env.scene);
               message = `Restored browser project (v${env.version}).`;
             }
-          } catch { message = "Saved edits unavailable or incompatible. Showing original room."; }
+          } catch (compatErr) {
+            const stored = localStorage.getItem(key(roomKey));
+            if (stored) {
+              try { localStorage.setItem(key(roomKey) + ":incompatible_backup", stored); } catch {}
+              dlIncompatBtn.hidden = false;
+              dlIncompatBtn.onclick = () => {
+                const blob = new Blob([stored], { type: "application/json" });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `${roomKey}_incompatible_save_backup.json`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+              };
+            }
+            const why = compatErr?.message ? ` (${compatErr.message})` : "";
+            message = `Saved edits backed up — incompatible with this room revision${why}. Showing original room.`;
+          }
         }
         project = next;
         queuedRefs = [];
@@ -1697,6 +1734,47 @@
       if (activeRoomKey !== "custom") loadRoomPreset(activeRoomKey, "greybox", true);
     };
 
+    async function discoverEngineVersions() {
+      const sel = $("engineVersionSelect");
+      const row = $("versionSelectorRow");
+      if (!sel || !row) return;
+      const options = [
+        { key: "phase0", label: "Bedroom — Archived (phase0, 9.94 m²)" },
+        { key: "room_02", label: "Kitchen — Archived (room_02, 19.62 m²)" },
+        { key: "sample", label: "Sample Room (synthetic fixture)" },
+      ];
+      try {
+        const resp = await fetch("../outputs/engine_v2_2_20261225/v2_2_summary.json", { cache: "no-store" });
+        if (resp.ok) {
+          const sum = await resp.json();
+          for (const [rk, info] of Object.entries(sum)) {
+            if (!info || !info.export_dir) continue;
+            const pk = `${rk}_v2_2`;
+            const base = `../${info.export_dir}/`;
+            ROOM_PRESETS[pk] = {
+              label: `${rk} (Engine V2.2)`,
+              manifest: `${base}scene_manifest.json`,
+              baseFolder: base,
+              greybox: `${base}room_scene.glb`,
+              realistic: `${base}room_realistic.glb`,
+              stylized: `${base}room_stylized.glb`,
+              diagram: `${base}floorplan_diagram.png`,
+              hasDiagnostics: true,
+            };
+            const nice = rk === "room_01" ? "Bedroom" : (rk === "room_02" ? "Kitchen" : rk);
+            options.unshift({ key: pk, label: `${nice} — Engine V2.2 (${info.area_m2} m², ${info.doors}D/${info.windows}W, ${info.props}P)` });
+          }
+        }
+      } catch {}
+      if (options.length > 3) {
+        sel.replaceChildren(...options.map(o => new Option(o.label, o.key)));
+        sel.value = activeRoomKey;
+        row.hidden = false;
+        sel.onchange = () => loadRoomPreset(sel.value, activeMode, false);
+      }
+    }
+
+    discoverEngineVersions();
     document.getElementById("loadSampleBtn").onclick = () => loadRoomPreset("sample", activeMode, false);
     document.getElementById("loadPhase0Btn").onclick = () => loadRoomPreset("phase0", activeMode, false);
     document.getElementById("loadRoom2Btn").onclick = () => loadRoomPreset("room_02", activeMode, false);

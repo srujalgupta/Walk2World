@@ -1,5 +1,60 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2.2 verified: Kitchen overlap cleanup, counter continuity, PBR roughness fix, Studio version selector, reprojection & `310/2` suite (Antigravity)
+
+Built, visually verified in live WebGL Studio, and passed full regression on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`; legacy
+defaults preserved):
+
+1. **P0 Studio Version Selector & UI/Cache Fixes (`viewer/index.html`)**:
+   - Commit `09afab0`: eliminated stale browser GLB disk-cache mismatch by
+     fetching preset GLBs with `cache: "no-store"` (fixing `"GLB and room
+     manifest disagree"` on Room 1 / Greybox).
+   - Added live **Reconstruction Version Selector** (`#engineVersionSelect`)
+     and **Engine Version Badge** (`#versionBadge`) distinguishing Archived
+     (`phase0`/`room_02`) from **Engine V2.2** exports (`outputs/engine_v2_2_20261225/`).
+   - Separated `Add Copy from Room` (`#templates`) below the inspector so the
+     template dropdown never sits above the selected object readout.
+   - Preserved incompatible `localStorage` saves under `:incompatible_backup`
+     with a **Download Incompatible Save** recovery button.
+2. **P0 Kitchen Reconstruction & Overlap Elimination (`src/object_relations.py`, `src/scene_reconstructor.py`)**:
+   - Added `analyze_upper_cabinet_duplicates`, `classify_scene_overlaps`, and
+     `audit_entrance_orientation` plus opt-in `relation_policy="v2_2_clean"`
+     and `_connect_collinear_counters`.
+   - **`room_02` kitchen (Engine V2.2)**: **`0` problematic overlaps** (down
+     from `2` archived / `1` V2.1), duplicate upper cupboard
+     `Cabinet_03 × Cabinet_06` merged losslessly, fragmented window-wall slab
+     unified into a continuous L-shaped countertop, **`6W / 1D / 1W / 14P`**.
+   - **`room_01` bedroom (Engine V2.2)**: `14.85 m²`, `6W / 2D / 0W / 7P`,
+     `Desk_01 × Counter_01` merged losslessly (`alternative_semantic_labels`
+     preserved).
+3. **P1 PBR Material Realism, Lighting & Reprojection (`src/texture_extractor.py`, `src/reprojection.py`)**:
+   - Fixed speckled granite specular fireflies by smoothing luminance before
+     roughness modulation and clamping per-surface physical roughness bands
+     (`counter`/`stone`: `0.48..0.77`). Upgraded Studio shadows (`2048×2048`
+     PCFSoft, `radius=2.5`, `environmentIntensity=0.50`, `exposure=0.96`).
+   - Added generalized multi-view reprojection evaluator (`room_02`: `44`
+     matched projections, `mean IoU=0.3968`, `center err=5.72%`; `room_01`:
+     `5` matched, `mean IoU=0.3746`, `center err=9.13%`).
+4. **Verification**:
+   - Full suite (`outputs/test_suite_0vha8s53/receipt.json`, exit `0`): Python
+     **`310 passed, 2 skipped`** (`157.14 s`), Node **`17/17`** (`427.8 ms`),
+     `6/6` strict GLB exports (`62.37 s`).
+   - Live WebGL Studio screenshots visually inspected: overlapping upper
+     cupboard removed, continuous granite slab unified, specular glare gone,
+     version badge live, `0` console errors, `0` failed requests.
+   - Local interactive review package (`outputs/engine_v2_2_review_package_20261225`,
+     gitignored): `34` checksummed files with `START_REVIEW.bat`, `README.txt`,
+     GLBs, audits, and `review_lightweight.zip` (`218.0 KB`).
+   - Original artifacts: **`231/231` SHA-256 matched, `0` mismatched**.
+   - Report: `docs/engine_v2_2_report.md`.
+
+Exact next task: verify GitHub Actions CI after push; review remaining 3
+mirror-adjacent bedroom corner overlaps (`Appliance_01`, `Refrigerator_01`,
+`Wardrobe_01`) and semantic reclassification UX (`Tv_01` laptop, `Desk_01`
+covered mini-fridge); authorize optional metric depth weights or public dataset
+subset; Unity 6 Editor runtime tests when installed.
+
 ## 2026-12-25 - Engine V2.1 verified: Portal anchoring, visibility-aware bounds, 24-scenario suite, 36-combo factorial & `304/2` suite (Antigravity)
 
 Completed & verified opt-in Reconstruction Engine V2.1 on

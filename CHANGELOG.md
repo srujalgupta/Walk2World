@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-25 - Engine V2.2: Kitchen dedup & counter continuity, PBR roughness fix, reprojection & Studio version selector (Antigravity)
+
+- `src/object_relations.py` & `src/scene_reconstructor.py` (opt-in
+  `relation_policy="v2_2_clean"`): `analyze_upper_cabinet_duplicates`,
+  `merge_confirmed_duplicates(..., include_upper_cabinets=True)`,
+  `classify_scene_overlaps`, `audit_entrance_orientation`,
+  `_connect_collinear_counters`, and `reconstruction_meta.engine_version` /
+  `policies` / `overlap_audit` metadata.
+- `src/texture_extractor.py`: smoothed luminance roughness modulation with
+  per-surface physical roughness bands (fixes speckled granite fireflies) and
+  category-specific `surface_kind` tags.
+- `src/reprojection.py`: multi-view source-to-reconstruction projection audit.
+- `viewer/index.html`: live Reconstruction Version selector & badge, separated
+  `Add Copy from Room` block, incompatible-save backup & download button,
+  `2048×2048` PCFSoft shadows & softer lighting (`envIntensity=0.50`).
+- Added `tests/test_engine_v2_2.py` (6 tests) and `docs/engine_v2_2_report.md`.
+- Verified: `outputs/test_suite_0vha8s53/receipt.json` (`310/2` Python, `17/17`
+  Node, `6/6` strict GLB, exit `0`), `231/231` original hashes matched.
+
 ## 2026-12-25 - Engine V2.1: Portal anchoring, visibility-aware bounds, 24-scenario suite, factorial ablation & workflow CLI (Antigravity)
 
 - `src/portal_anchoring.py` & `src/scene_reconstructor.py` (opt-in

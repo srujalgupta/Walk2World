@@ -1,5 +1,23 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2.2 kitchen overlap cleanup, reprojection & `310/2` suite
+
+- **Full regression (`outputs/test_suite_0vha8s53/receipt.json`, exit `0`)**:
+  Python **`310 passed, 2 skipped`** (`157.14 s`, process `161.951 s`), Node
+  **`17 passed`** (`427.8 ms`, process `0.611 s`), `6/6` strict saved-GLB
+  exports (`62.374 s`).
+- **Original artifacts**: **`231/231` SHA-256 matched, `0` mismatched**.
+- **Engine V2.2 overlap & multi-view reprojection (cached T4 CPU, Mode A)**:
+  - `room_02` kitchen (`22.9862 m²`, `6W/1D/1W/14P`): total overlaps **`7 → 4`**,
+    problematic overlaps **`2 → 1 → 0`** (all `4` remaining are valid
+    `supported_appliance`), `Cabinet_03 × Cabinet_06` merged losslessly, `44`
+    reprojection matches (`mean IoU = 0.3968`, `mean center err = 5.72%`).
+  - `room_01` bedroom (`14.8516 m²`, `6W/2D/0W/7P`): total overlaps **`4 → 3`**,
+    `Desk_01 × Counter_01` merged losslessly, `5` reprojection matches
+    (`mean IoU = 0.3746`, `mean center err = 9.13%`).
+- **Live WebGL Studio**: Engine V2.2 Kitchen & Bedroom screenshots visually
+  confirmed (`0` console errors, `0` failed requests).
+
 ## 2026-12-25 - Engine V2.1 controlled factorial ablation, 24-scenario suite & `304/2` suite
 
 - **Full regression (`outputs/test_suite_1zi1gw63/receipt.json`, exit `0`)**:
