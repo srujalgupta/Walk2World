@@ -1,5 +1,12 @@
 # Walk2World development status
 
+## 2026-12-26 - External T4 validation complete for development room 1 (Antigravity)
+
+- **CI baseline**: `5213e00`, `d29c478`, `94ad146` — **3 consecutive `completed / success` runs**.
+- **Authorized free T4 run**: `fe291902417341979592afdba0507ae4` (`0` critical errors, `3m45s` GPU stages, runtime released, Drive owner-only verified).
+- **Results**: `8/8` mirrors clean (`0.966–1.025`), `10 → 4` walls (`13.01 m²`), zero-blue patterned bedspread recovered, `Tv_02` `tv → laptop`, 1-to-1 matcher `multi: 17 → 0` (`IoU 0.4408 → 0.4976`). Honest defects documented in `docs/external_dataset_validation_report.md`.
+- **Reserved / deferred**: bedroom 2 locked; full-house 90 s video deferred.
+
 ## 2026-12-25 - Engine V2.6, external prep & V3.0 foundation (Antigravity)
 
 - **CI baseline**: `5213e00` **completed / success** (`51812327244`).

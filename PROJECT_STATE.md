@@ -1,5 +1,16 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-26 - Real free T4 external validation (unseen house development room 1) (Antigravity)
+
+Completed the **single authorized free Tesla T4 Colab run** (`fe291902417341979592afdba0507ae4`, `balance=0.0`, `allow_downloads=false`, Drive privacy verified **owner-only**, runtime auto-terminated, `94ad146` CI **success**) on the external development bedroom clip (`iPhone 15 Pro`, `1080×1920`, `59.99 fps`, `33.32 s`, mirror + attached bathroom doorway; `friend_bedroom_02` stays **locked**, `friend_full_house_01` stays **deferred**):
+
+- **GPU timings & VRAM**: `selection` `89.95 s`, `vggt` `82.37 s` (`9.75 GB` alloc / `13.96 GB` res), `dino` `36.66 s` (`287→248`), `sam` `16.24 s` (`16/16` masks).
+- **Mirror depth robustness (`8/8`)**: `depth_ratio_mirror_vs_wall = 0.966..1.025` (**`0`** virtual-depth spikes behind mirrors).
+- **Legacy → V2.5/V2.6 (identical real T4 predictions)**: `10 walls (13.53 m²)` leaking bathroom tail → **`4 walls (13.01 m²)`** clean rectangle; `Tv_02` refined **`tv → laptop`**; **`Bed_01` zero-blue maroon/beige geometric bedspread** cleanly recovered via colour-independent `k=2` clustering; `Sink_01 × Counter_01` classified `embedded_sink_in_counter`.
+- **1-to-1 vs greedy matching (same geometry)**: `multi_assigned: 17 → 0`, `uniq: 62 → 64`, `mean IoU: 0.4408 → 0.4976 (+5.68 pp)`, `center err: 0.1118 → 0.1040`.
+- **Honest defects found**: `overlaps_problematic 5 → 7`, `Stove_01` (`y=1.819 m` pink plush toy labeled `range hood`), `Appliance_02` (curtain over bed), `Door_01` (sliding wardrobe), real bathroom door blocked by `6.15 cm` `Wardrobe_01`, bathroom fixtures `Counter_01/Sink_01` outside pruned 4-wall room.
+- **Report**: `docs/external_dataset_validation_report.md`.
+
 ## 2026-12-25 - Engine V2.6, external dataset prep & V3.0 multi-room foundation (Antigravity)
 
 Built & CPU-verified opt-in **Engine V2.6** (`relation_policy="v2_6_clean"`), **external dataset registration/isolation**, dataset-driven **Colab batch automation**, and experimental **Engine V3.0 multi-room foundation** on `checkpoint/colab-validation-20261223` (`5213e00` CI **success**; `main` untouched at `3515e5d`):

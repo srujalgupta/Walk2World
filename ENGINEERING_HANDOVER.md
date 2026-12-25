@@ -1,5 +1,13 @@
 # Engineering handover
 
+## 2026-12-26 - External unseen-house T4 validation (development room 1) (Antigravity)
+
+- Executed authorized free T4 batch `fe291902417341979592afdba0507ae4` (`94ad146` CI **success**, owner-only Drive permissions verified, runtime auto-terminated).
+- Fixed hardcoded `test_videos` in `tools/colab_bootstrap.py` and `tools/run_colab_tests.py` recovery check (`94ad146`).
+- Raw `inference/` archived locally (gitignored) under `outputs/external_test_01/friend_bedroom_01/inference/`; compared legacy baseline, V2.5, and V2.6 on identical GPU predictions.
+- Key next generalizable V2.6 fixes before freeze: (1) thin door-leaf (`<=0.12 m` observed depth) vs deep wardrobe guard, (2) high-elevation kitchen-only category plausibility guard (`stove`/`range hood`), (3) curtain/mirror-to-prop overlap suppression.
+- Report: `docs/external_dataset_validation_report.md`.
+
 ## 2026-12-25 - Engine V2.6, external prep & V3.0 foundation (Antigravity)
 
 - `src/dataset_registry.py`: private registry, OpenCV decoded-dim + ffprobe metadata (no GPS/location), fail-closed reserved-holdout lock, `plan_temporal_windows`.

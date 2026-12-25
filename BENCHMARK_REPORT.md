@@ -1,5 +1,13 @@
 # Benchmark report
 
+## 2026-12-26 - External unseen-house development room 1 (real Tesla T4, Mode A)
+
+- **Batch**: `fe291902417341979592afdba0507ae4` (`iPhone 15 Pro`, `1080×1920`, `59.99 fps`, `33.32 s`, `balance=0.0`, `allow_downloads=false`, `triposr=false`).
+- **GPU stages**: `selection` `89.95 s`, `vggt` `82.37 s` (`9.75 GB` alloc / `13.96 GB` res), `dino` `36.66 s` (`287→248`), `sam` `16.24 s` (`16/16` masks); total GPU `3m45s`, session `10m23s`.
+- **Mirror depth audit (`8/8`)**: `ratio 0.966–1.025`, `0` false depth behind mirror.
+- **Comparison (identical T4 predictions)**: Legacy `10W/1D/0W/15P` (`13.53 m²`, `2.613 m`, `5` prob overlaps) → V2.5/V2.6 `4W/1D/0W/14P` (`13.01 m²`, `2.760 m`, `7` prob overlaps, `Tv_02` `tv→laptop`, `unmatched=['Counter_01','Sink_01']`).
+- **Matching vs geometry (same V2.6 geometry)**: greedy `uniq=62, proj=83, multi=17, IoU=0.4408, cErr=0.1118` → 1-to-1 `uniq=64, proj=64, multi=0, ambig=52, IoU=0.4976, cErr=0.1040`.
+
 ## 2026-12-25 - Engine V2.6 strict 1-to-1 reprojection & external video preflight
 
 - **Final frozen-tree suite (`outputs/test_suite_rqdd0ds6/receipt.json`, exit `0`)**: Python **`333 passed, 2 skipped`** (`90.91 s`), Node **`20/20`** (`321.3 ms`), `6/6` strict GLB exports, offline Chromium (`outputs/webgl_15hidp49`, exit `0`), Playwright V2.6 kitchen walkthrough framing verified (`4.2 m` clear, major appliances/openings framed), **`231/231`** hashes, `review_changes` **`19 changed, 0 flagged`**.

@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-26 - External T4 validation complete for development room 1 (Antigravity)
+
+Completed first unseen-house real T4 validation (`fe291902417341979592afdba0507ae4`): proved `8/8` mirror depth stability, `10 → 4` wall boundary separation, zero-blue maroon/beige fabric generalization, automatic `tv → laptop` refinement, and `+5.68 pp` IoU (`17 → 0` multi-assigned) from 1-to-1 matching. Identified 3 high-leverage generalizable V2.6 fixes (thin door-leaf vs wardrobe, high-elevation kitchen-only guard, curtain/mirror prop overlap suppression) before freezing V2.6 for reserved bedroom 2 validation and V3.0 full-house multi-room reconstruction.
+
 ## 2026-12-25 - Engine V2.6, external prep & V3.0 foundation (Antigravity)
 
 Completed CPU-side Engine V2.6 (`one_to_one` reprojection fixing `11` multi-entity steals, coordinate round-trip audit, informative walkthrough viewpoint scoring), external dataset registry with locked reserved holdout (`friend_bedroom_02`), dataset-driven Colab dry-run prep (`Walk2World_External_Test_01/friend_bedroom_01.mp4`), and experimental Engine V3.0 multi-room foundation (`Sim(3)` window alignment, cuts/drift, revisits, shared doorways, house bundle). Next: authorize one free T4 Colab baseline run for `friend_bedroom_01.mp4`, refine V2.6 on development data, freeze V2.6, run reserved `friend_bedroom_02.mp4` validation, then experimental V3.0 on `friend_full_house_01.mp4`.

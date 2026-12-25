@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26 - Colab subpath fix (`94ad146`) & external unseen-house T4 validation (Antigravity)
+
+- `tools/colab_bootstrap.py` & `tools/run_colab_tests.py`: honored `drive_videos_subpath` and `local_videos_dir` during bootstrap & recovery verification (`49/49` Colab tests passed).
+- Executed authorized free Tesla T4 batch `fe291902417341979592afdba0507ae4` on external development bedroom 1; archived public-safe metrics & findings in `docs/external_dataset_validation_report.md` (zero private images, tags, or archives committed).
+
 ## 2026-12-25 - Engine V2.6, external dataset registry, Colab prep & V3.0 multi-room foundation (Antigravity)
 
 - `src/dataset_registry.py`: private dataset registry, cross-device video metadata (OpenCV decoded dims + ffprobe, no GPS/location), fail-closed reserved holdout lock, `plan_temporal_windows`.
