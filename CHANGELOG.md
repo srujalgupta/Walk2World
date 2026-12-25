@@ -1,5 +1,48 @@
 # Changelog
 
+## 2026-12-25 - Observed storage support safeguard verified
+
+src/opening_evidence.py now records observed versus provisional containment and
+requires compatible observed support for automatic storage rejection when that
+evidence is present. Incompatible/malformed evidence and prior-only conflicts
+remain reviewable. Legacy props without evidence keep their prior behavior.
+Both pre-fit call sites in scene_reconstructor.py opt in explicitly; final scene
+coordinates must not be compared against the archived pre-fit source bounds.
+Eight additional cases in tests/test_opening_evidence.py cover padding, consensus,
+coordinate mismatch, malformed bounds and legacy compatibility. The focused
+reconstruction group passed 28 tests in 16.82 s, process exit 0.
+Both cached CPU replays in outputs/observed_storage_5m0bnzig completed, exit 0:
+floor/walls/scale, all prop geometry and every opening status/reason unchanged.
+Bedroom 1 door/0 windows/8 props, 7 warnings; kitchen 1/1/17, 15 warnings; zero
+critical. The entrance still lies 2.408062 m from its selected wall. Its first
+candidate has 82.392% provisional versus 71.382% observed containment. These are
+point fractions, not accuracy measurements. Original 231 hashes still match.
+Fresh full suites including inherited tester tests: system 216 passed/2 skipped,
+102.74 s; isolated CPU 215/3, 102.93 s; Node 9 passed; all completed processes exit 0.
+Gradio is absent in both environments; symlink privilege tests skip, and isolated
+CPU also skips the optional torch shim. Real Gradio, GPU and Unity are unverified.
+Receipts: outputs/test_suite_xmrvdh0g and outputs/test_suite_icxa_a9g. Six strict saved-GLB comparisons also passed, process exit 0.
+Previous published dcaaa54 passed GitHub CI 51724584141.
+Docs: docs/observed_storage_support.md, docs/runs.md; benchmark/status synchronized.
+No new browser run, dependencies, model downloads, cloud writes or review packages.
+Next: instrument floor/perimeter selection against entrance points and camera
+trajectory to explain the selected north boundary, preserving both rooms' openings.
+
+## 2026-12-25 - Observed storage support safeguard started
+
+Published dcaaa54 (strict experimental exports) and f0def68 (frame-balanced bounds)
+to the existing development branch; remote verified, main remains 3515e5d.
+Preserved intervening shared tester-app commits 2c34438, d580496, 8486b55, 880f563.
+Scope: distinguish observed storage bounds from padded provisional volume when
+assessing door conflicts. Require observed support for confident rejection when
+compatible evidence exists; ambiguous padded-only conflicts remain reviewable.
+No automatic wall holes or change to inferred structure is intended. Entrance
+frames 000/001 are still 2.408 m from the selected wall in the previous variant;
+this safeguard does not claim to recover that entrance. Pending synthetic prior-
+inflation/coordinate checks, both cached-room reconstruction comparisons, current
+full regression including the inherited tester app, privacy review and branch push.
+No weights/dependency changes, GPU/cloud runtime or review packages.
+
 ## 2026-12-24 - Frame-balanced bounds verified as an opt-in experiment
 
 Six additional strict GLB comparisons on the corrected experimental rooms passed, exit 0; source manifests/resources unchanged. Report: outputs/validation_6z_uqdcc/report.json.

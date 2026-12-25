@@ -1467,7 +1467,7 @@ def _extract_walls_floor_and_openings(
                 if trace:
                     trace.observe(det, stage="3d_filter", reason="narrow_image_sliver")
                 continue
-            conflicts = storage_conflicts(pts, det.score, props_m)
+            conflicts = storage_conflicts(pts, det.score, props_m, use_observed_bounds=True)
             if conflicts:
                 reliable = any(c["decision"] == "reject" for c in conflicts)
                 if trace:
@@ -1559,7 +1559,8 @@ def _extract_walls_floor_and_openings(
             continue
         # A geometric wall association cannot resolve a competing storage label.
         conflicts = [c for member in cl["members"]
-                     for c in storage_conflicts(member.points_aligned, member.score, props_m)] if cl["type"] == "door" else []
+                     for c in storage_conflicts(member.points_aligned, member.score, props_m,
+                                                use_observed_bounds=True)] if cl["type"] == "door" else []
         if conflicts:
             annotate(stage="3d_filter", reason="storage_conflict_review", status="uncertain")
             continue

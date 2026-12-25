@@ -1,5 +1,28 @@
 # Benchmark report
 
+## 2026-12-25 - Observed storage support regression
+
+Six strict archived GLB comparisons passed, exit 0, 32.36 s.
+Previous dcaaa54 passed [CI](https://github.com/srujalgupta/Walk2World/actions/runs/51724584141).
+
+Focused synthetic/reconstruction tests: 28 passed, 16.82 s, exit 0. Full system
+suite: 216 passed/2 skipped, 102.74 s (process 105.429 s), exit 0. Isolated CPU:
+215/3, 102.93 s (process 104.427 s), exit 0. Node 9 passed, process 0.635 s, exit 0.
+Receipts: outputs/test_suite_xmrvdh0g and outputs/test_suite_icxa_a9g. Workloads
+overlapped; timings are not optimization comparisons. Gradio missing in both,
+symlink privilege unavailable, optional torch shim missing in isolated environment.
+No live Gradio/browser or real TripoSR inference verification is implied.
+
+Two cached CPU replays in outputs/observed_storage_5m0bnzig completed with exit 0.
+Bedroom run room_01/20261225_100107_3a935ecd; kitchen room_02/20261225_100128_d30b42eb.
+Against the prior pooled furniture-evidence variants, both preserve exact floor,
+walls, scale, prop dimensions/placement/category and opening status/reason.
+Bedroom 1 door/0 windows/8 props, 7 warnings/0 critical; kitchen 1/1/17, 15/0.
+Entrance frame_000:0 provisional containment 0.8239171975, observed 0.7138216561;
+frame_001:0 0.8273344664 versus 0.8272197242. Shared storage observed depth
+0.0715745668 m; both still uncertain and 2.4080623374 m from selected wall.
+All 231 archived input hashes matched again. No new GPU/Unity/physical measurements.
+
 ## 2026-12-24 - Frame-balanced furniture bounds CPU experiment
 
 Six additional strict GLB comparisons on the corrected experimental rooms passed, exit 0; source manifests/resources unchanged. Report: outputs/validation_6z_uqdcc/report.json.

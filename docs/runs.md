@@ -95,3 +95,9 @@ See [furniture evidence](furniture_evidence_20261224.md) for the verified scope.
 Set `prop_bounds_policy="equal_frame"` in `run_project` reconstruction_config for
 a separate [frame-balanced experiment](frame_balanced_bounds.md). The default
 remains pooled point bounds. Existing inference is reused without model execution.
+
+### Observed storage conflicts
+
+New opening diagnostics distinguish padded provisional furniture volumes from
+observed metric bounds. See [the containment policy and coordinate contract](observed_storage_support.md).
+A review conflict does not create an opening; source bounds remain pre-fit evidence.
