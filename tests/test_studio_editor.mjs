@@ -6,7 +6,7 @@ import {
   applyMultiReferenceCalibration, resetCalibrationToBase,
   updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
   reclassifyProp, mergeDuplicateProps, transformWithChildren,
-  isWalkPositionClear,
+  isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline,
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
 } from "../viewer/editor.mjs";
 import { Project, doorAngle, planSaveMigration, applySaveMigration } from "../viewer/project.mjs";
@@ -210,4 +210,31 @@ test("planSaveMigration and applySaveMigration recover compatible edits safely",
   assert.ok(Math.abs(proj.scene.props.find(p => p.id === origBedId).center_xyz[0] - bed.center_xyz[0]) < 1e-3);
   proj.undo();
   assert.ok(Math.abs(proj.scene.props.find(p => p.id === origBedId).center_xyz[0] - target.props[0].center_xyz[0]) < 1e-3);
+});
+
+test("selectWalkthroughSpawn avoids L-shaped concave corner wall and faces open interior sightline", () => {
+  const kitchen = JSON.parse(readFileSync("outputs/room_02/scene_manifest.json", "utf8"));
+  const spK = selectWalkthroughSpawn(kitchen);
+  assert.equal(spK.clear, true);
+  assert.ok(spK.sightline_m >= 1.2, `Expected >=1.2m clear kitchen sightline, got ${spK.sightline_m}`);
+  assert.equal(isWalkPositionClear(kitchen, spK.x, spK.z, 0.28).clear, true);
+  assert.ok(measureForwardSightline(kitchen, spK.x, spK.z, spK.yaw) >= 1.2);
+
+  // Synthetic concave L-shape where vertex-average centroid lands OUTSIDE the floor polygon
+  const concave = {
+    floor: { y: 0, polygon_xz: [[0, 0], [4, 0], [4, 1], [1, 1], [1, 4], [0, 4]] },
+    ceiling_height_m: 2.6,
+    walls: [
+      { id: "W1", start_xz: [0, 0], end_xz: [4, 0], thickness_m: 0.14, openings: [] },
+      { id: "W2", start_xz: [4, 0], end_xz: [4, 1], thickness_m: 0.14, openings: [] },
+      { id: "W3", start_xz: [4, 1], end_xz: [1, 1], thickness_m: 0.14, openings: [] },
+      { id: "W4", start_xz: [1, 1], end_xz: [1, 4], thickness_m: 0.14, openings: [] },
+      { id: "W5", start_xz: [1, 4], end_xz: [0, 4], thickness_m: 0.14, openings: [] },
+      { id: "W6", start_xz: [0, 4], end_xz: [0, 0], thickness_m: 0.14, openings: [] },
+    ],
+    props: [],
+  };
+  const spC = selectWalkthroughSpawn(concave);
+  assert.equal(spC.clear, true);
+  assert.equal(isWalkPositionClear(concave, spC.x, spC.z, 0.28).clear, true);
 });

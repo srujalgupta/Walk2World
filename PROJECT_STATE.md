@@ -1,5 +1,42 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2.4 verified: Walkthrough spawn fix, blue bedsheet recovery, Microwave_01 fix, honest support audit & dual verified packages (Antigravity)
+
+Completed & verified opt-in Reconstruction Engine V2.4 on
+`checkpoint/colab-validation-20261223` (`a02a871` CI **success**; `main` untouched at `3515e5d`):
+
+1. **P0 Walkthrough Camera & Visual Testing (`viewer/editor.mjs`, `viewer/index.html`)**:
+   - Fixed L-shaped `room_02` walkthrough spawn landing inside `Wall_02` (naive
+     vertex-average centroid + `walkYaw=0`). Added `selectWalkthroughSpawn`,
+     `measureForwardSightline` (8-yaw raymarch), and `window.__walk2worldDebug`.
+2. **P0 Blue Floral Bedsheet Recovery (`src/texture_extractor.py`)**:
+   - Fixed `frame_008` brown footboard overwriting `frame_007` blue bedsheet
+     via strict fabric tier priority (`cool/blue > non-warm-wood > fallback`).
+3. **P0 `Microwave_01` Floating Fix & Honest Physical Support (`src/scene_reconstructor.py`, `src/object_relations.py`)**:
+   - Guarded all countertop fixtures against tall-shelf jumps (`>1.25 m`,
+     `>0.25 m` delta): `room_02` `unmatched_entities` dropped to **`[]`**.
+   - Split `supported_appliance` into `resting_on_counter`,
+     `embedded_sink_in_counter`, `partially_embedded_appliance_review`, and
+     `invalid_appliance_interpenetration` (`room_02` honestly reports `2`
+     problematic + `1` review instead of masking `Appliance_01`/`Microwave_01`
+     inside tall `Counter_04`).
+4. **P1 70/30 Held-Out PnP Validation & Exact Reprojection Pair-Diff (`src/reprojection.py`)**:
+   - Added 70/30 fit/validation split, rotation validity, `>=85%` positive-depth
+     check, `unique_matched_detections` vs `matched_projections`, `p90` error,
+     `observation_key`, and `compare_reprojection_reports`.
+   - `room_02`: **`common=42` `0.4014 → 0.5142` IoU**, **`61/162` unique (`75` proj)**, `unmatched=[]`.
+   - `room_01`: **`13`** 70/30-validated poses repaired, **`31/88` (`35.23%`)**, `new=28` `IoU=0.6004`, `unmatched=[]`.
+   - Early PnP A/B (`room_01`): geometry identical (`repair=False/True`), confirming PnP repairs camera/reprojection consistency rather than `world_points`.
+5. **Dual Verified Packages**: Package A (`engine_v2_4_lightweight_review_20261225.zip`,
+   `11.89 MB`, `44` unique entries, `0` duplicates, `0` broken links) & Package B
+   (`engine_v2_4_complete_review_20261225/`, `46` checksummed files, `0` broken
+   links). Report: `docs/engine_v2_4_report.md`.
+6. **Final verification (`outputs/test_suite_l5i9jics/receipt.json`, exit `0`)**:
+   Python **`320 passed, 2 skipped`** (`57.16 s`), Node **`19/19`** (`186.2 ms`),
+   `6/6` strict GLB exports (`21.383 s`), scene-aware Playwright walkthrough
+   audit **`11/11` passed** (`0` errors), offline Chromium
+   (`outputs/webgl_r1kgftgn`, exit `0`, `17 s`), **`231/231` original hashes**.
+
 ## 2026-12-25 - Engine V2.3 verified: PnP pose repair, laptop semantics, split-storage dedup, guarded counter continuity & Studio migration (Antigravity)
 
 Completed & verified opt-in Reconstruction Engine V2.3 on

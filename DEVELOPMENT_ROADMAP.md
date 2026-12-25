@@ -1,5 +1,13 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2.4 verified (Antigravity)
+
+Fixed concave L-shaped walkthrough spawn (`selectWalkthroughSpawn`), recovered
+source-derived blue floral `Bed_01` texture, stopped `Microwave_01` floating
+onto tall `Counter_04` (`unmatched_entities=[]` in both rooms), added honest
+physical-support sub-classification, 70/30 held-out PnP validation, separated
+unique-vs-total reprojection diffs, and built verified dual review packages.
+
 ## 2026-12-25 - Engine V2.3 verified (Antigravity)
 
 Repaired divergent VGGT camera poses via PnP RANSAC (`room_01` `14/16` frames,

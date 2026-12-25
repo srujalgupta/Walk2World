@@ -1,5 +1,19 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2.4 verified: Walkthrough spawn fix, blue bedsheet, Microwave_01, honest support audit & dual packages (Antigravity)
+
+- **CI baseline**: `a02a871` **completed / success**.
+- **Fixes**: `selectWalkthroughSpawn` fixes L-shaped `Wall_02` walkthrough
+  spawn; strict fabric tier recovers blue floral `Bed_01`; `Microwave_01` no
+  longer floats (`unmatched_entities=[]` both rooms); honest overlap classes
+  flag `2` `invalid_appliance_interpenetration` inside tall `Counter_04`;
+  70/30 held-out PnP validation + separated unique/total reprojection diffs.
+- **Final verification (`outputs/test_suite_l5i9jics/receipt.json`, exit `0`)**:
+  Python **`320 passed, 2 skipped`**, Node **`19/19`**, `6/6` strict GLB exports,
+  Playwright walkthrough **`11/11`**, offline Chromium (`outputs/webgl_r1kgftgn`,
+  exit `0`), **`231/231`** hashes.
+- **Report**: `docs/engine_v2_4_report.md`.
+
 ## 2026-12-25 - Engine V2.3 verified: PnP pose repair, semantics, split-storage dedup, guarded counter continuity & migration (Antigravity)
 
 - **CI baseline**: `75ef530` **completed / success** via GitHub Actions API.

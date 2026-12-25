@@ -324,12 +324,21 @@ def classify_scene_overlaps(props: list[dict[str, Any]]) -> dict[str, Any]:
         iou = inter / union
         cont = inter / min_a
         cats = {str(a.get("category", "")), str(b.get("category", ""))}
+        v_frac = v_ov / max(1e-6, min(ha, hb))
         if a.get("category") == b.get("category") and min(ya0, yb0) >= 0.90 and a.get("category") in {"cabinet", "wardrobe", "bookshelf"} and (iou >= 0.48 or cont >= 0.65):
             cls = "upper_cabinet_duplicate"
         elif a.get("category") == b.get("category") and iou >= 0.45:
             cls = "duplicate_detection"
+        elif "counter" in cats and "sink" in cats and v_ov <= 0.18 and cont >= 0.65:
+            cls = "embedded_sink_in_counter"
         elif "counter" in cats and (cats & {"sink", "stove", "microwave", "appliance"}):
-            cls = "supported_appliance"
+            # Never pass an appliance blindly because of its category name: inspect actual vertical penetration!
+            if v_ov <= 0.04:
+                cls = "resting_on_counter"
+            elif v_frac >= 0.50 and v_ov > 0.08:
+                cls = "invalid_appliance_interpenetration"
+            else:
+                cls = "partially_embedded_appliance_review"
         elif "counter" in cats and "cabinet" in cats and max(ya0, yb0) <= 0.15:
             cls = "built_in_base_cabinet"
         elif "counter" in cats and "cabinet" in cats and max(ya0, yb0) >= 1.0:
@@ -353,13 +362,22 @@ def classify_scene_overlaps(props: list[dict[str, Any]]) -> dict[str, Any]:
             "containment_min": round(cont, 4),
             "horizontal_area_m2": round(inter, 4),
             "vertical_overlap_m": round(v_ov, 4),
+            "vertical_overlap_frac_min_height": round(v_frac, 4),
             "intersection_volume_m3": round(inter * v_ov, 5),
             "classification": cls,
         })
-    problem_count = sum(counts.get(k, 0) for k in ("duplicate_detection", "upper_cabinet_duplicate", "split_storage_duplicate", "physical_collision_or_uncertain"))
+    problem_count = sum(counts.get(k, 0) for k in (
+        "duplicate_detection",
+        "upper_cabinet_duplicate",
+        "split_storage_duplicate",
+        "invalid_appliance_interpenetration",
+        "physical_collision_or_uncertain",
+    ))
+    review_count = sum(counts.get(k, 0) for k in ("partially_embedded_appliance_review", "grazing_contact_review"))
     return {
         "total_overlaps": len(pairs),
         "problematic_overlaps": problem_count,
+        "review_overlaps": review_count,
         "grazing_contacts": counts.get("grazing_contact_review", 0),
         "counts_by_class": counts,
         "pairs": pairs,

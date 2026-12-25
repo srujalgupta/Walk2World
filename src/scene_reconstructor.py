@@ -2683,7 +2683,11 @@ def _seat_counter_appliances_and_cleanup(props: list[dict[str, Any]]) -> list[di
                 pz = float(best_c["center_xyz"][2])
 
             c_top = float(best_c["center_xyz"][1]) + 0.5 * float(best_c["size_whd"][1])
+            cur_elev = float(p.get("elevation_m", 0.0))
             if p["category"] == "sink" and c_top > 1.20:
+                continue
+            # Never float stoves/microwaves far up onto a tall combined counter+shelf cabinet
+            if c_top > 1.25 and abs(c_top - cur_elev) > 0.25:
                 continue
             h = float(p["size_whd"][1])
             new_elev = round(max(0.15, c_top - (0.015 if p["category"] == "sink" else 0.002)), 3)

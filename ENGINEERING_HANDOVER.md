@@ -1,5 +1,23 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2.4 verified (Antigravity)
+
+Resolved independent Engine V2.3 visual/physical audit findings on
+`checkpoint/colab-validation-20261223` (`a02a871` CI **success**; `main` untouched):
+- `viewer/editor.mjs` + `viewer/index.html`: `selectWalkthroughSpawn` +
+  `measureForwardSightline` fix concave L-shape `Wall_02` walkthrough spawn;
+  `window.__walk2worldDebug` powers scene-aware Playwright checks.
+- `src/texture_extractor.py`: strict fabric-vs-wood tier priority recovers real
+  blue floral `Bed_01_bedcover_albedo.png`.
+- `src/scene_reconstructor.py`: fixed `Microwave_01` tall-shelf jump bug
+  (`room_02` `unmatched_entities: []`).
+- `src/object_relations.py`: honest physical-support sub-classification
+  (`invalid_appliance_interpenetration`, `partially_embedded_appliance_review`,
+  `embedded_sink_in_counter`, `resting_on_counter`).
+- `src/reprojection.py`: 70/30 held-out PnP validation, separated unique vs
+  total projection counts, `compare_reprojection_reports`.
+- Report: `docs/engine_v2_4_report.md`.
+
 ## 2026-12-25 - Engine V2.3 verified (Antigravity)
 
 Built & verified opt-in Engine V2.3 on `checkpoint/colab-validation-20261223`

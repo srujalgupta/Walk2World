@@ -1,5 +1,23 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2.4 visual/physical audit fixes & 70/30 held-out PnP validation
+
+- **Final frozen-tree suite (`outputs/test_suite_l5i9jics/receipt.json`, exit `0`)**:
+  Python **`320 passed, 2 skipped`** (`57.16 s`), Node **`19/19`** (`186.2 ms`),
+  `6/6` strict GLB exports (`21.383 s`), Playwright walkthrough audit **`11/11`**,
+  offline Chromium (`outputs/webgl_r1kgftgn`, exit `0`, `17 s`), **`231/231`** hashes.
+- **CI baseline**: `a02a871` **completed / success** via GitHub Actions API.
+- **Engine V2.4 metrics (Mode A, cached real T4 inputs)**:
+  - `room_01` Bedroom (`14.8516 m²`, `6W/2D/0W/6P`, `13` held-out PnP poses):
+    `unique_matched = 31/88` (`35.23%`), `mean IoU = 0.5715` (`new=28`, `IoU=0.6004`,
+    `p90 cErr=8.11%`), `unmatched=[]`, `overlaps: 0 prob / 1 grazing`.
+  - `room_02` Kitchen (`22.9862 m²`, `6W/1D/1W/14P`, `1` held-out PnP pose):
+    `unique_matched = 61/162` (`75` proj, `37.65%`), `common=42: 0.4014 → 0.5142` IoU,
+    `unmatched=[]` (`Microwave_01` fixed!), honest overlaps: `2`
+    `invalid_appliance_interpenetration`, `1` `partially_embedded_appliance_review`,
+    `1` `embedded_sink_in_counter`, `1` `resting_on_counter`.
+- **Early PnP A/B (`room_01`)**: identical geometry with/without early repair.
+
 ## 2026-12-25 - Engine V2.3 PnP pose repair, multi-view reprojection, overlaps & semantics
 
 - **Final frozen-tree suite (`outputs/test_suite_w9c53yvj/receipt.json`, exit `0`)**:

@@ -54,7 +54,7 @@ def test_classify_scene_overlaps_distinguishes_supported_vs_duplicate():
     ]
     rep = classify_scene_overlaps(props)
     classes = {p["classification"] for p in rep["pairs"]}
-    assert "supported_appliance" in classes
+    assert "embedded_sink_in_counter" in classes
     assert "upper_cabinet_duplicate" in classes
     assert rep["problematic_overlaps"] == 1
 

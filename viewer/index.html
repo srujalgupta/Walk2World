@@ -361,6 +361,7 @@
       parseToMeters, formatLength, applyMultiReferenceCalibration, resetCalibrationToBase,
       updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
       reclassifyProp, mergeDuplicateProps, transformWithChildren, isWalkPositionClear,
+      selectWalkthroughSpawn, measureForwardSightline,
       createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
     } from "./editor.mjs";
 
@@ -1777,6 +1778,7 @@
       const probes = [
         { url: "../outputs/engine_v2_2_20261225/v2_2_summary.json", suffix: "v2_2", tag: "Engine V2.2" },
         { url: "../outputs/engine_v2_3_20261225/v2_3_summary.json", suffix: "v2_3", tag: "Engine V2.3" },
+        { url: "../outputs/engine_v2_4_20261225/v2_4_summary.json", suffix: "v2_4", tag: "Engine V2.4" },
       ];
       for (const probe of probes) {
         try {
@@ -1833,19 +1835,47 @@
       if (ceil) ceil.visible = !project.scene.studio.hidden.includes("Ceiling");
       controls.enabled = false;
       const k = project.factor;
-      const sp = project.scene.spawn_xyz ?? [
-        project.scene.floor.polygon_xz.reduce((s, p) => s + p[0], 0) / project.scene.floor.polygon_xz.length,
-        project.scene.floor.y ?? 0,
-        project.scene.floor.polygon_xz.reduce((s, p) => s + p[1], 0) / project.scene.floor.polygon_xz.length,
-      ];
+      const spawn = selectWalkthroughSpawn(project.scene);
       camera.fov = 62; camera.updateProjectionMatrix();
-      camera.position.set(sp[0] / k, ((project.scene.floor.y ?? 0) + 1.60) / k, sp[2] / k);
-      walkYaw = 0; walkPitch = 0;
+      camera.position.set(spawn.x / k, ((project.scene.floor.y ?? 0) + 1.60) / k, spawn.z / k);
+      walkYaw = spawn.yaw; walkPitch = -0.06;
       camera.rotation.order = "YXZ";
       camera.rotation.set(walkPitch, walkYaw, 0);
       $("viewWalkBtn").classList.add("active-toggle");
-      $("hud").textContent = "Walkthrough: WASD move • Drag look • Q/E turn • E near door opens • Esc exit";
+      $("hud").textContent = spawn.clear
+        ? `Walkthrough (${spawn.sightline_m.toFixed(1)}m view): WASD move • Drag look • Q/E turn • E near door opens • Esc exit`
+        : "Walkthrough (no wide spawn found): WASD move • Drag look • Q/E turn • Esc exit";
     }
+    window.__walk2worldDebug = {
+      getState: () => {
+        if (!project) return null;
+        const k = project.factor;
+        const cx = camera.position.x * k, cz = camera.position.z * k;
+        const chk = isWalkPositionClear(project.scene, cx, cz, 0.20);
+        const sight = walkActive ? measureForwardSightline(project.scene, cx, cz, walkYaw) : null;
+        return {
+          room_id: project.scene.room_id,
+          activeRoomKey,
+          activeMode,
+          walkActive,
+          camera_m: [Number(cx.toFixed(3)), Number((camera.position.y * k).toFixed(3)), Number(cz.toFixed(3))],
+          walkYaw: Number(walkYaw.toFixed(4)),
+          camera_clear: chk.clear,
+          camera_blocker: chk.entity_id ?? chk.reason ?? null,
+          forward_sightline_m: sight !== null ? Number(sight.toFixed(3)) : null,
+          props_count: project.scene.props.length,
+        };
+      },
+      setCameraWalk: (x, z, yaw, pitch = -0.06) => {
+        if (!project) return false;
+        const k = project.factor;
+        camera.position.set(x / k, ((project.scene.floor.y ?? 0) + 1.60) / k, z / k);
+        walkYaw = yaw; walkPitch = pitch;
+        camera.rotation.order = "YXZ";
+        camera.rotation.set(walkPitch, walkYaw, 0);
+        return true;
+      },
+    };
     $("view34Btn").onclick = () => { exitWalkthrough(); setCameraView("34"); };
     $("viewTopBtn").onclick = () => { exitWalkthrough(); setCameraView("top"); };
     $("viewInsideBtn").onclick = () => { exitWalkthrough(); setCameraView("inside"); };

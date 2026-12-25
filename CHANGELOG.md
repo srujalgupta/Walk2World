@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-25 - Engine V2.4: Walkthrough spawn fix, bedsheet recovery, Microwave_01 fix, honest support audit & 70/30 PnP validation (Antigravity)
+
+- `viewer/editor.mjs` & `viewer/index.html`: added `selectWalkthroughSpawn`,
+  `measureForwardSightline`, `window.__walk2worldDebug`, and Engine V2.4 discovery.
+- `src/texture_extractor.py`: strict non-wood fabric tier priority recovers
+  `Bed_01_bedcover_albedo.png` blue floral bedsheet.
+- `src/scene_reconstructor.py`: guarded all countertop fixtures against tall
+  `>1.25 m` shelf jumps (`Microwave_01` `unmatched_entities=[]`).
+- `src/object_relations.py`: honest physical-support sub-classification
+  (`resting_on_counter`, `embedded_sink_in_counter`,
+  `partially_embedded_appliance_review`, `invalid_appliance_interpenetration`).
+- `src/reprojection.py`: 70/30 held-out PnP validation, separated
+  `unique_matched_detections` vs `matched_projections`, `p90` error,
+  `observation_key`, and `compare_reprojection_reports`.
+- Added `tests/test_engine_v2_4.py` (4 tests), JS walkthrough spawn test (19th
+  JS test), and `docs/engine_v2_4_report.md`.
+
 ## 2026-12-25 - Engine V2.3: PnP pose repair, context-aware semantics, split-storage dedup, guarded counter continuity & Studio migration (Antigravity)
 
 - `src/reprojection.py`: `audit_and_repair_camera_poses`, near-plane box clipping,

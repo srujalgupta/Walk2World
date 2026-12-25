@@ -285,6 +285,86 @@ export function isWalkPositionClear(m, x, z, radiusM = 0.28, { playerHeightM = 1
   return { clear: true, reason: null };
 }
 
+/** Raymarch distance along camera forward vector (-sin(yaw), -cos(yaw)) until hitting wall, prop, or outside floor. */
+export function measureForwardSightline(m, x, z, yawRad, { maxDistM = 6.0, stepM = 0.12, radiusM = 0.06, playerHeightM = 1.75 } = {}) {
+  const dx = -Math.sin(yawRad), dz = -Math.cos(yawRad);
+  let d = stepM;
+  while (d <= maxDistM) {
+    const chk = isWalkPositionClear(m, x + dx * d, z + dz * d, radiusM, { playerHeightM });
+    if (!chk.clear) return d - stepM;
+    d += stepM;
+  }
+  return maxDistM;
+}
+
+/**
+ * Select a guaranteed-clear interior walkthrough spawn point & viewing yaw for any room shape
+ * (including concave L-shaped / U-shaped rooms where the naive vertex-average centroid lands in a wall).
+ */
+export function selectWalkthroughSpawn(m, { radiusM = 0.28, playerHeightM = 1.75, preferExisting = true } = {}) {
+  const poly = m?.floor?.polygon_xz ?? [];
+  if (poly.length < 3) {
+    return { x: 0, y: Number(m?.floor?.y ?? 0), z: 0, yaw: 0, clear: false, sightline_m: 0, source: "empty_polygon" };
+  }
+  const fy = Number(m?.floor?.y ?? 0);
+  const pickBestYaw = (cx, cz) => {
+    let bestYaw = 0, bestSight = -1;
+    for (let i = 0; i < 8; i++) {
+      const y = (i * Math.PI) / 4;
+      const sight = measureForwardSightline(m, cx, cz, y, { playerHeightM });
+      if (sight > bestSight) {
+        bestSight = sight;
+        bestYaw = y;
+      }
+    }
+    return { yaw: bestYaw, sightline_m: Number(bestSight.toFixed(3)) };
+  };
+
+  if (preferExisting && Array.isArray(m.spawn_xyz) && m.spawn_xyz.length >= 3) {
+    const sx = Number(m.spawn_xyz[0]), sz = Number(m.spawn_xyz[2]);
+    if (Number.isFinite(sx) && Number.isFinite(sz) && isWalkPositionClear(m, sx, sz, radiusM, { playerHeightM }).clear) {
+      const { yaw, sightline_m } = pickBestYaw(sx, sz);
+      if (sightline_m >= 0.8) {
+        return { x: sx, y: fy, z: sz, yaw, clear: true, sightline_m, source: "manifest_spawn_verified" };
+      }
+    }
+  }
+
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [px, pz] of poly) {
+    if (px < x0) x0 = px; if (px > x1) x1 = px;
+    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+  }
+  const span = Math.max(x1 - x0, z1 - z0, 0.5);
+  const step = Math.max(0.18, Math.min(0.35, span / 18));
+
+  let best = null;
+  for (const radTry of [radiusM, 0.22, 0.14]) {
+    for (let x = x0 + 0.18; x <= x1 - 0.18; x += step) {
+      for (let z = z0 + 0.18; z <= z1 - 0.18; z += step) {
+        const chk = isWalkPositionClear(m, x, z, radTry, { playerHeightM });
+        if (!chk.clear) continue;
+        let minWall = 3.0;
+        for (const w of m.walls ?? []) {
+          const [ax, az] = w.start_xz, [bx, bz] = w.end_xz;
+          minWall = Math.min(minWall, pointToSegDist(x, z, ax, az, bx, bz));
+        }
+        const { yaw, sightline_m } = pickBestYaw(x, z);
+        const wideBonus = isWalkPositionClear(m, x, z, radTry + 0.18, { playerHeightM }).clear ? 0.8 : 0.0;
+        const score = Math.min(minWall, 1.5) * 1.4 + sightline_m * 0.65 + wideBonus;
+        if (!best || score > best.score) {
+          best = { x: Number(x.toFixed(4)), y: fy, z: Number(z.toFixed(4)), yaw, clear: true, sightline_m, min_wall_m: Number(minWall.toFixed(3)), score: Number(score.toFixed(3)), source: "interior_grid_search" };
+        }
+      }
+    }
+    if (best) break;
+  }
+  if (best) return best;
+  const fx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
+  const fz = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+  return { x: fx, y: fy, z: fz, yaw: 0, clear: false, sightline_m: 0, source: "fallback_centroid" };
+}
+
 export function createProjectEnvelope(scene, { label = "autosave" } = {}) {
   return {
     walk2world_studio_project: true,

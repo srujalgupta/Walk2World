@@ -1200,8 +1200,11 @@ def extract_realistic_textures(
                                 break
 
             elif pcat == "bed":
-                # Search across all bed frames so split detections (wood frame + patterned bedspread) both contribute
+                # Search across all bed frames so split detections (wood frame + patterned bedspread) both contribute.
+                # Strictly prioritize non-wood fabric regions over warm-wood fallback so a close-up wooden footboard
+                # can never overwrite a genuine patterned bedsheet from another view.
                 best_wood_rgba: list[int] | None = None
+                best_cov_tier = -1  # 2 = cool/blue fabric, 1 = non-warm-wood fabric, 0 = fallback chroma
                 best_cov_area = -1
                 best_cov_patch: np.ndarray | None = None
                 best_cov_rgba: list[int] | None = None
@@ -1210,25 +1213,33 @@ def extract_realistic_textures(
                     if (fd_idx, "bed") not in frame_cat_masks:
                         continue
                     f_bed = frame_cat_masks[(fd_idx, "bed")]
-                    for oc_cat in ("tv", "chair"):
+                    for oc_cat in ("tv", "laptop", "chair"):
                         if (fd_idx, oc_cat) in frame_cat_masks:
                             f_bed = f_bed & (~frame_cat_masks[(fd_idx, oc_cat)])
                     ys_b, _ = np.where(f_bed)
                     if len(ys_b) < 60:
                         continue
 
-                    sat_px = f_img[:, :, [2, 1, 0]].astype(np.float32)
+                    sat_px = f_img[:, :, [2, 1, 0]].astype(np.float32)  # RGB
                     sat_chr = sat_px.max(axis=2) - sat_px.min(axis=2)
-                    # Check blue/rich fabric pixels separate from warm tan wood frame
-                    sat_mask = f_bed & (sat_chr >= 28.0)
                     b_dom_mask = f_bed & ((sat_px[:, :, 2] - sat_px[:, :, 0]) >= 18.0)
-                    raw_cov = b_dom_mask if int(np.count_nonzero(b_dom_mask)) >= 300 else sat_mask
+                    nonwood_mask = f_bed & (sat_chr >= 24.0) & ((sat_px[:, :, 0] - sat_px[:, :, 2]) < 16.0)
+                    sat_mask = f_bed & (sat_chr >= 28.0)
+
+                    if int(np.count_nonzero(b_dom_mask)) >= 300:
+                        raw_cov, tier = b_dom_mask, 2
+                    elif int(np.count_nonzero(nonwood_mask)) >= 300:
+                        raw_cov, tier = nonwood_mask, 1
+                    else:
+                        raw_cov, tier = sat_mask, 0
+
                     target_cov_mask = (cv2.morphologyEx(raw_cov.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), dtype=np.uint8)) > 0) & f_bed
                     cov_cnt = int(np.count_nonzero(target_cov_mask))
-                    if cov_cnt > best_cov_area and cov_cnt >= 250:
+                    if (tier, cov_cnt) > (best_cov_tier, best_cov_area) and cov_cnt >= 250:
                         cov_crop = _largest_clean_mask_crop(f_img, target_cov_mask, min_side=18)
                         cov_rgb_vals = f_img[target_cov_mask][:, [2, 1, 0]].astype(np.float32)
                         cov_med = np.median(cov_rgb_vals, axis=0)
+                        best_cov_tier = tier
                         best_cov_area = cov_cnt
                         best_cov_rgba = [int(np.clip(round(float(v)), 28, 235)) for v in cov_med] + [255]
                         if cov_crop is not None:

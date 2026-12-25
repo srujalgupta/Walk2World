@@ -195,12 +195,13 @@ def audit_and_repair_camera_poses(
     min_inliers: int = 24,
     grid_step: int = 24,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
-    """Audit per-frame VGGT camera pose vs `world_points` and repair via PnP RANSAC when divergent.
+    """Audit per-frame VGGT camera pose vs `world_points` and repair via PnP RANSAC with 70/30 held-out validation.
 
     Only replaces a frame's extrinsic if:
       - raw median reprojection error > `repair_threshold_px`, AND
-      - PnP finds >= `min_inliers` consistent correspondences, AND
-      - repaired median error < 0.5 * raw median error AND <= 25.0 px.
+      - PnP finds >= `min_inliers` consistent correspondences on the 70% fit split, AND
+      - rotation is valid (orthonormal, det = +1) and >= 85% of held-out points have positive depth, AND
+      - **held-out 30%** median error < 0.5 * raw median error AND <= 30.0 px.
     """
     n_frames, h_v, w_v, _ = world_points.shape
     repaired = np.array(extrinsic, dtype=np.float64, copy=True)
@@ -217,15 +218,23 @@ def audit_and_repair_camera_poses(
         uv = np.stack([xs.ravel(), ys.ravel()], axis=1).astype(np.float64)
         ok = np.isfinite(p3).all(axis=1)
         p3, uv = p3[ok], uv[ok]
-        if len(p3) < min_inliers:
+        if len(p3) < max(min_inliers + 8, 32):
             diagnostics.append({
                 "frame_idx": fi,
                 "status": "insufficient_points",
                 "raw_median_px": None,
                 "repaired_median_px": None,
+                "held_out_median_px": None,
                 "was_repaired": False,
             })
             continue
+
+        # Deterministic spatially interleaved 70/30 fit / held-out split
+        order = np.arange(len(p3))
+        hold_mask = (order % 10) >= 7
+        fit_mask = ~hold_mask
+        p3_fit, uv_fit = p3[fit_mask], uv[fit_mask]
+        p3_val, uv_val = p3[hold_mask], uv[hold_mask]
 
         pc = p3 @ E[:3, :3].T + E[:3, 3]
         front = pc[:, 2] > NEAR_Z
@@ -238,40 +247,55 @@ def audit_and_repair_camera_poses(
 
         was_repaired = False
         rep_err = raw_err
+        hold_err: float | None = None
         rot_diff_deg = 0.0
         inlier_count = 0
-        if raw_err > repair_threshold_px:
+        pos_depth_ratio = 0.0
+        if raw_err > repair_threshold_px and len(p3_fit) >= min_inliers and len(p3_val) >= 6:
             succ, rvec, tvec, inl = cv2.solvePnPRansac(
-                p3, uv, K, None, reprojectionError=5.0, iterationsCount=200, confidence=0.99
+                p3_fit, uv_fit, K, None, reprojectionError=5.0, iterationsCount=200, confidence=0.99
             )
             if succ and inl is not None and len(inl) >= min_inliers:
-                proj_pnp, _ = cv2.projectPoints(p3, rvec, tvec, K, None)
-                errs = np.linalg.norm(proj_pnp.reshape(-1, 2) - uv, axis=1)
-                cand_err = float(np.median(errs))
-                inlier_count = int(len(inl))
-                if cand_err < 0.5 * raw_err and cand_err <= 25.0:
-                    R_pnp, _ = cv2.Rodrigues(rvec)
-                    t_pnp = tvec.reshape(3)
-                    rot_diff_deg = float(math.degrees(math.acos(np.clip(
-                        (np.trace(R_pnp.T @ E[:3, :3]) - 1.0) * 0.5, -1.0, 1.0
-                    ))))
-                    if repaired.shape[1:] == (3, 4):
-                        repaired[fi, :3, :3] = R_pnp
-                        repaired[fi, :3, 3] = t_pnp
-                    else:
-                        repaired[fi] = np.eye(4, dtype=np.float64)
-                        repaired[fi, :3, :3] = R_pnp
-                        repaired[fi, :3, 3] = t_pnp
-                    rep_err = cand_err
-                    was_repaired = True
+                R_pnp, _ = cv2.Rodrigues(rvec)
+                t_pnp = tvec.reshape(3)
+                rot_valid = (
+                    np.isfinite(R_pnp).all()
+                    and np.allclose(R_pnp @ R_pnp.T, np.eye(3), atol=1e-4)
+                    and math.isclose(float(np.linalg.det(R_pnp)), 1.0, abs_tol=1e-3)
+                )
+                pc_val = p3_val @ R_pnp.T + t_pnp
+                pos_depth_ratio = float(np.mean(pc_val[:, 2] > NEAR_Z))
+                if rot_valid and pos_depth_ratio >= 0.85:
+                    proj_val, _ = cv2.projectPoints(p3_val, rvec, tvec, K, None)
+                    hold_err = float(np.median(np.linalg.norm(proj_val.reshape(-1, 2) - uv_val, axis=1)))
+                    proj_all, _ = cv2.projectPoints(p3, rvec, tvec, K, None)
+                    cand_err = float(np.median(np.linalg.norm(proj_all.reshape(-1, 2) - uv, axis=1)))
+                    inlier_count = int(len(inl))
+                    if hold_err < 0.5 * raw_err and hold_err <= 30.0:
+                        rot_diff_deg = float(math.degrees(math.acos(np.clip(
+                            (np.trace(R_pnp.T @ E[:3, :3]) - 1.0) * 0.5, -1.0, 1.0
+                        ))))
+                        if repaired.shape[1:] == (3, 4):
+                            repaired[fi, :3, :3] = R_pnp
+                            repaired[fi, :3, 3] = t_pnp
+                        else:
+                            repaired[fi] = np.eye(4, dtype=np.float64)
+                            repaired[fi, :3, :3] = R_pnp
+                            repaired[fi, :3, 3] = t_pnp
+                        rep_err = cand_err
+                        was_repaired = True
 
         diagnostics.append({
             "frame_idx": fi,
             "status": "repaired_pnp" if was_repaired else ("consistent" if raw_err <= repair_threshold_px else "divergent_unrepaired"),
             "raw_median_px": round(raw_err, 2) if math.isfinite(raw_err) else None,
             "repaired_median_px": round(rep_err, 2) if math.isfinite(rep_err) else None,
+            "held_out_median_px": round(hold_err, 2) if hold_err is not None else None,
+            "positive_depth_ratio_val": round(pos_depth_ratio, 3) if hold_err is not None else None,
             "rotation_diff_deg": round(rot_diff_deg, 2),
             "inliers": inlier_count,
+            "fit_samples": int(len(p3_fit)),
+            "held_out_samples": int(len(p3_val)),
             "samples": int(len(p3)),
             "was_repaired": was_repaired,
         })
@@ -414,7 +438,9 @@ def evaluate_reprojection_consistency(
                 matched_entities.add(eid)
                 frame_matched_det_indices.add(best_di)
                 records.append({
+                    "observation_key": f"f{s_idx:02d}:d{best_di:02d}:{eid}",
                     "frame_idx": s_idx,
+                    "det_idx": best_di,
                     "entity_id": eid,
                     "category": ecat,
                     "raw_label": best_raw,
@@ -442,6 +468,7 @@ def evaluate_reprojection_consistency(
         "poses_repaired_count": repaired_count,
         "camera_consistency": camera_diag,
         "eligible_detections": eligible_dets,
+        "unique_matched_detections": matched_dets,
         "matched_detections": matched_dets,
         "matched_projections": len(records),
         "match_coverage": round(matched_dets / max(1, eligible_dets), 4) if eligible_dets else 0.0,
@@ -450,9 +477,44 @@ def evaluate_reprojection_consistency(
         "mean_iou": round(float(np.mean(ious)), 4) if ious else None,
         "median_iou": round(float(np.median(ious)), 4) if ious else None,
         "mean_center_error_rel_diag": round(float(np.mean(center_errs_rel)), 4) if center_errs_rel else None,
+        "median_center_error_rel_diag": round(float(np.median(center_errs_rel)), 4) if center_errs_rel else None,
+        "p90_center_error_rel_diag": round(float(np.percentile(center_errs_rel, 90)), 4) if center_errs_rel else None,
         "per_class_iou": {k: round(float(np.mean(v)), 4) for k, v in sorted(per_class.items())},
         "per_frame_iou": {str(k): round(float(np.mean(v)), 4) for k, v in sorted(per_frame.items())},
         "items": records,
+    }
+
+
+def compare_reprojection_reports(report_a: dict[str, Any], report_b: dict[str, Any]) -> dict[str, Any]:
+    """Compare two reprojection reports cleanly across identical common, new, and lost observations."""
+    def _pair_key(it: dict[str, Any]) -> tuple[Any, ...]:
+        return (it["frame_idx"], it["entity_id"], tuple(round(float(v), 1) for v in it["detected_box_xyxy"]))
+
+    map_a = {_pair_key(it): it for it in (report_a.get("items") or [])}
+    map_b = {_pair_key(it): it for it in (report_b.get("items") or [])}
+    common = sorted(set(map_a) & set(map_b))
+    new_only = sorted(set(map_b) - set(map_a))
+    lost = sorted(set(map_a) - set(map_b))
+
+    def _agg(items: list[dict[str, Any]]) -> dict[str, Any]:
+        if not items:
+            return {"count": 0, "mean_iou": None, "median_iou": None, "mean_center_err": None, "p90_center_err": None}
+        ious = [float(x["iou"]) for x in items]
+        cerr = [float(x["center_error_rel_diag"]) for x in items]
+        return {
+            "count": len(items),
+            "mean_iou": round(float(np.mean(ious)), 4),
+            "median_iou": round(float(np.median(ious)), 4),
+            "mean_center_err": round(float(np.mean(cerr)), 4),
+            "p90_center_err": round(float(np.percentile(cerr, 90)), 4),
+        }
+
+    return {
+        "common_count": len(common),
+        "common_a": _agg([map_a[k] for k in common]),
+        "common_b": _agg([map_b[k] for k in common]),
+        "newly_matched_b": _agg([map_b[k] for k in new_only]),
+        "lost_from_a": _agg([map_a[k] for k in lost]),
     }
 
 
