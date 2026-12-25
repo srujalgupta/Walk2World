@@ -1603,11 +1603,21 @@
           } catch {}
         }
         if (request !== sequence) return;
-        const gltf = await loader.loadAsync(preset[modeKey]);
+        const glbUrl = preset[modeKey];
+        const glbResp = await fetch(glbUrl, {cache: "no-store"});
+        if (!glbResp.ok) throw Error(`Missing room GLB (${glbResp.status}).`);
+        const glbBlobUrl = URL.createObjectURL(await glbResp.blob());
+        let gltf;
+        try {
+          gltf = await loader.loadAsync(glbBlobUrl);
+        } finally {
+          URL.revokeObjectURL(glbBlobUrl);
+        }
         if (request !== sequence) { disposeNodeTree(gltf.scene); return; }
-        if (next.base.props.some(p => !gltf.scene.children.some(c => c.name === p.id))) {
+        const missingProps = next.base.props.filter(p => !gltf.scene.children.some(c => c.name === p.id)).map(p => p.id);
+        if (missingProps.length) {
           disposeNodeTree(gltf.scene);
-          throw Error("GLB and room manifest disagree. Rebuild the room.");
+          throw Error(`GLB and room manifest disagree (missing: ${missingProps.join(", ")}). Rebuild the room.`);
         }
         let message = "Project ready. Changes save locally.";
         if (next !== project) {
