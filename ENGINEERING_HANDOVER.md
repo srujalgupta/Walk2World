@@ -1,5 +1,32 @@
 # Engineering handover
 
+## 2026-12-25 - Continuation from e7efd3c verified (Antigravity)
+
+CI `51760460676` (`e7efd3c`) passed. Delivered & verified:
+- Phase 2/10 failure taxonomy (`outputs/realistic_benchmark_20261225/failure_and_bc_analysis.json`):
+  `27/72` Mode A failures dominated by `low_boundary_iou` (`23`) &
+  `high_global_or_aniso_scale_error` (`22`); Mode C worse than Mode B on
+  `29/72` scenes (`19` with `>5%` ref spread) from anisotropic distortion.
+- Phase 11 local-only private eval (`private_eval/bedroom.private.json` &
+  `outputs/private_eval_reports/`, strictly gitignored; zero private values in
+  Git or tracked docs): froze Mode A before loading GT; identified boundary
+  elongation and underestimated ceiling crop as primary real-world error modes.
+- `src/capture_assistant.py`, `best_sequence_v2` in `src/capture_motion.py`,
+  `docs/capture_quality_report.md`.
+- `src/metric_depth.py`, `docs/metric_depth_integration.md` (verified AMLR /
+  CC-BY-NC-4.0 / academic non-commercial licenses; zero weights downloaded).
+- `calibrate_with_leave_one_out` in `src/calibration.py`.
+- `src/multi_room.py`, `docs/multi_room_architecture.md`,
+  `src/processing_profiles.py`.
+- Tests: `test_capture_assistant.py`, `test_metric_depth.py`,
+  `test_multi_room.py`, `test_loo_and_profiles.py`.
+
+Clean single-run receipt `outputs/test_suite_knqbpgxi/receipt.json` (exit `0`):
+Python **`291 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports;
+`231/231` original hashes matched; privacy scan `0` flagged.
+Next: push & verify CI; improve boundary over-extension & ceiling-height
+estimation generally across both cached rooms + synthetic point-cloud tests.
+
 ## 2026-12-25 - Continuation from 430b29e verified (Antigravity)
 
 CI `51758019798` (`430b29e`) passed. Delivered & verified:

@@ -1,5 +1,69 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Continuation from e7efd3c verified (CI 51760460676 passed): Failure taxonomy, private eval harness (local only), capture assistant, selection v2, metric depth interface, LOO calibration, multi-room foundation & processing profiles (Antigravity)
+
+GitHub Actions CI `51760460676` (`e7efd3c`) **completed / success** (including
+`--offline` Chromium Studio + `test_studio_editor.mjs`).
+
+Completed & verified on `checkpoint/colab-validation-20261223` (`main` untouched
+at `3515e5d`):
+1. **Failure taxonomy & Mode B vs C analysis (Phases 2 & 10)**: analyzed all
+   `27/72` Mode A failures in `outputs/realistic_benchmark_20261225/failure_and_bc_analysis.json`.
+   Top failure contributors: `low_boundary_iou` (`23/27`),
+   `high_global_or_aniso_scale_error` (`22/27`), `misclassified_object` (`18/27`),
+   `wall_angle_skew` (`16/27`), `duplicate_furniture` (`15/27`),
+   `anisotropic_depth_distortion` (`14/27`), `missing_or_occluded_window`
+   (`12/27`). Proved Mode C (`4.52%`) regressed vs Mode B (`3.66%`) on `29/72`
+   scenes (`19` with `>5%` ref spread) due to **anisotropic distortion** when
+   averaging horizontal length and vertical height references.
+2. **Private physical evaluation (Phase 11, local gitignored only)**: stored
+   user measurements in gitignored `private_eval/bedroom.private.json` and
+   froze Mode A predictions *before* loading GT into
+   `outputs/private_eval_reports/bedroom_private_eval_report.json` (zero
+   private values committed to Git). Key qualitative finding: boundary
+   over-extension along the room's longest axis (not global scale alone) and
+   slightly underestimated ceiling crops drove the largest discrepancies; single
+   unverified boundary-length calibration degrades global scale when boundary
+   geometry is distorted.
+3. **CPU capture quality assistant & adaptive selection v2 (Phases 3 & 4)**:
+   added `src/capture_assistant.py` (`ready_for_reconstruction`,
+   `usable_with_warnings`, `additional_capture_recommended`,
+   `insufficient_evidence`, timeline + actionable tips, honest `unverified`
+   semantic markers) and opt-in `best_sequence_v2` in `src/capture_motion.py`.
+   Documented in `docs/capture_quality_report.md`.
+4. **Metric depth provider interface & research audit (Phase 5)**: added
+   `src/metric_depth.py` (`DisabledMetricDepthProvider`,
+   `CachedNpzDepthProvider`, `align_metric_depth_to_raw_scale` with MAD
+   outlier rejection; zero downloads) and `docs/metric_depth_integration.md`
+   noting non-commercial weight licenses (AMLR / CC-BY-NC-4.0 / academic) for
+   Depth Pro, UniDepth, and Metric3D v2.
+5. **Leave-one-out multi-reference calibration (Phase 10)**: added
+   `calibrate_with_leave_one_out` in `src/calibration.py` flagging outlier
+   references and 2-ref non-majority conflicts using only observable agreement.
+6. **Multi-room foundation (Phase 13) & processing profiles (Phase 15)**:
+   added `src/multi_room.py` (`BuildingManifest`, adjacency graph, doorway
+   camera-transition detector; `docs/multi_room_architecture.md`) and
+   `src/processing_profiles.py` (`fast_preview`, `balanced`, `high_quality`).
+7. **New tests**: `tests/test_capture_assistant.py`,
+   `tests/test_metric_depth.py`, `tests/test_multi_room.py`,
+   `tests/test_loo_and_profiles.py`.
+
+Verification (clean frozen-tree single-run receipt):
+- **`outputs/test_suite_knqbpgxi/receipt.json` (exit `0`)**: Python
+  **`291 passed, 2 skipped`** (`87.45 s`, process `90.846 s`), Node
+  **`17 passed`** (`362.73 ms`, process `0.518 s`), `6/6` strict saved-GLB
+  exports (`57.926 s`).
+- Original artifacts: **`231/231` SHA-256 matched, `0` mismatched**.
+- Privacy review (`python -m tools.review_changes`): `0` flagged (`private_eval/`
+  and `outputs/private_eval_reports/` strictly gitignored).
+
+Exact next task: verify GitHub Actions CI after pushing; target **boundary
+over-extension & ceiling-crop estimation** in `src/boundary_estimation.py` /
+`src/scene_reconstructor.py` across both real cached rooms and production-path
+synthetic point-cloud tests; authorize optional research-only UniDepth V2 /
+Depth Pro T4 test or ARKitScenes/Structured3D held-out subset; Unity 6 runtime
+tests when Editor is installed.
+
 ## 2026-12-25 - Continuation from 430b29e verified: Benchmark audit, 72-room realistic suite, 4-method scale audit, offline Studio, v2 GLB cutout export, real dataset adapters & multi-project workspace (Antigravity)
 
 GitHub CI `51758019798` (`430b29e`) passed (`completed / success`). Completed

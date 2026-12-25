@@ -1,5 +1,19 @@
 # Walk2World development status
 
+## 2026-12-25 - Capture assistant, selection v2, metric depth interface, LOO calibration, multi-room foundation & clean 291/2 suite (Antigravity)
+
+- **CI**: `e7efd3c` (`51760460676`) **completed / success** (including
+  `--offline` Chromium Studio + `test_studio_editor.mjs`).
+- **Clean single-run suite (`outputs/test_suite_knqbpgxi/receipt.json`, exit `0`)**:
+  Python **`291 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports,
+  `231/231` original hashes matched.
+- **Delivered**: Phase 2/10 failure taxonomy & Mode B vs C paired analysis,
+  local-only gitignored private eval harness, `src/capture_assistant.py`,
+  `best_sequence_v2`, `src/metric_depth.py` + license audit,
+  `calibrate_with_leave_one_out`, `src/multi_room.py`,
+  `src/processing_profiles.py`, and 3 new docs (`capture_quality_report.md`,
+  `metric_depth_integration.md`, `multi_room_architecture.md`).
+
 ## 2026-12-25 - Offline Studio, realistic 72-room synthetic suite, scale audit, v2 GLB export & adapters (Antigravity)
 
 - **Offline Studio**: vendored pinned `three@0.169.0` (7 files, `907 kB`, MIT

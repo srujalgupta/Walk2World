@@ -551,3 +551,51 @@ def evaluate_interval_coverage(samples: list[dict[str, float]], *, nominal_cover
         "nominal_coverage": nominal_coverage,
         "mean_relative_interval_width": round(mean_width_rel, 4),
     }
+
+
+def calibrate_with_leave_one_out(references: list[dict[str, Any]]) -> dict[str, Any]:
+    """Robust multi-reference calibration with leave-one-reference-out consistency (Phase 10).
+
+    Uses ONLY observable internal agreement (never hidden ground truth) to flag
+    inconsistent/outlier references, report per-reference LOO scale shifts, and
+    recommend whether single-ref fallback or multi-ref fusion is safer.
+    """
+    base = calibrate_from_references(references)
+    if len(references) < 2:
+        base["loo_analysis"] = []
+        base["recommended_strategy"] = "single_reference"
+        base["consistency_note"] = "Only one reference provided; add a second independent measurement to cross-check."
+        return base
+
+    full_scale = float(base["scale_m_per_unit"])
+    loo_rows: list[dict[str, Any]] = []
+    for i, ref in enumerate(references):
+        subset = [r for j, r in enumerate(references) if j != i]
+        sub_cal = calibrate_from_references(subset)
+        sub_scale = float(sub_cal["scale_m_per_unit"])
+        shift_rel = (sub_scale - full_scale) / max(full_scale, 1e-9)
+        resid = base["residuals"][i]
+        loo_rows.append({
+            "id": ref.get("id", f"ref_{i}"),
+            "kind": ref.get("kind", "distance"),
+            "scale_if_removed": round(sub_scale, 6),
+            "loo_scale_shift_rel": round(shift_rel, 5),
+            "residual_rel": resid["relative_error"],
+            "potential_outlier": abs(resid["relative_error"]) > 0.10 or abs(shift_rel) > 0.10,
+        })
+
+    outlier_count = sum(1 for r in loo_rows if r["potential_outlier"])
+    if len(references) == 2 and base["conflict_detected"]:
+        rec = "conflict_review_required_no_majority"
+        note = "Two references disagree (>18%); neither can outvote the other without a 3rd reference or user review."
+    elif outlier_count >= 1 and len(references) >= 3:
+        rec = "downweight_outlier_reference"
+        note = f"LOO identified {outlier_count} inconsistent reference(s); review endpoints or anisotropic drift."
+    else:
+        rec = "multi_reference_consistent"
+        note = "References agree within tolerance."
+
+    base["loo_analysis"] = loo_rows
+    base["recommended_strategy"] = rec
+    base["consistency_note"] = note
+    return base

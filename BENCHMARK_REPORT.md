@@ -1,5 +1,30 @@
 # Benchmark report
 
+## 2026-12-25 - Clean single-run suite (`291/2`), failure taxonomy & Mode B vs C analysis
+
+- **Clean frozen-tree regression suite (`outputs/test_suite_knqbpgxi/receipt.json`,
+  exit `0`)**: Python **`291 passed, 2 skipped`** (`87.45 s`, process `90.846 s`),
+  Node **`17 passed`** (`362.73 ms`, process `0.518 s`), `6/6` strict saved-GLB
+  exports (`57.926 s`).
+- **Original artifacts**: **`231/231` SHA-256 matched, `0` mismatched**.
+- **Phase 2 Mode A failure taxonomy (`72`-room `synthetic_geometry` suite,
+  `outputs/realistic_benchmark_20261225/failure_and_bc_analysis.json`)**:
+  `27/72` failures (`37.5%`). Co-occurring failure flags: `low_boundary_iou`
+  (`23`), `high_global_or_aniso_scale_error` (`22`), `misclassified_object` (`18`),
+  `wall_angle_skew` (`16`), `duplicate_furniture` (`15`),
+  `anisotropic_depth_distortion` (`14`), `missing_or_occluded_window` (`12`),
+  `false_positive_door` (`6`), `missing_door` (`5`), `adjacent_room_leakage` (`2`).
+- **Phase 10 Mode B vs Mode C paired analysis (same `72`-room suite)**:
+  Mode B mean room dim **`3.66%`** vs Mode C **`4.52%`** (`mean C-B = +0.87%`);
+  Mode C worse on `29/72` scenes, better on `15`, tied on `28`. **`19/29`**
+  regressions had ref spread `> 5%` due to anisotropic distortion across
+  horizontal vs vertical references.
+- **Private physical evaluation (`room_01`)**: executed strictly locally into
+  gitignored `outputs/private_eval_reports/bedroom_private_eval_report.json`
+  (zero personal dimensions published in Git).
+- **CI**: `e7efd3c` (`51760460676`), `430b29e` (`51758019798`), and `4c60a04`
+  (`51740223839`) all **completed / success**.
+
 ## 2026-12-25 - Realistic 72-room synthetic suite, 4-method scale audit, offline Studio & v2 GLB export
 
 - **Full regression suite**: `outputs/test_suite_ex5e2izk/receipt.json` (`282 passed,

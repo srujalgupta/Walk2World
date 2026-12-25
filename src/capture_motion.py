@@ -119,3 +119,79 @@ def best_sequence(bins: list[list[dict]], *, hybrid=False) -> tuple[list[dict], 
                     continue
             selected.append(item)
     return selected, rejected
+
+
+def best_sequence_v2(
+    bins: list[list[dict]],
+    *,
+    min_sharpness_ratio: float = 0.72,
+    target_overlap: float = 0.14,
+    novelty_weight: float = 0.30,
+    exposure_weight: float = 0.20,
+    sharpness_weight: float = 0.35,
+    continuity_weight: float = 0.40,
+) -> tuple[list[dict], int]:
+    """Multi-objective keyframe selection v2 balancing sharpness, exposure, novelty & overlap.
+
+    Improves on v1 `best_sequence` by keeping sharper candidates, explicitly
+    penalizing near-identical repeats, rewarding translational baseline/parallax,
+    and preserving temporal diversity across architectural transitions.
+    """
+    paths: list[tuple[float, list[dict]]] = []
+    rejected = 0
+
+    for candidates in bins:
+        if not candidates:
+            continue
+        usable = [c for c in candidates if 32 <= c["brightness"] <= 238] or candidates
+        max_sharp = max(1e-6, max(c["sharpness"] for c in usable))
+        filtered = [c for c in usable if c["sharpness"] >= min_sharpness_ratio * max_sharp] or usable
+        max_rich = max(1.0, max(c["richness"] for c in filtered))
+        next_paths: list[tuple[float, list[dict]]] = []
+
+        for item in filtered:
+            sharp_n = min(1.0, item["sharpness"] / max_sharp)
+            rich_n = min(1.0, item["richness"] / max_rich)
+            b = float(item["brightness"])
+            exp_n = 1.0 if 65 <= b <= 200 else max(0.25, 1.0 - min(abs(b - 65), abs(b - 200)) / 120.0)
+            unary = sharpness_weight * (0.6 * sharp_n + 0.4 * rich_n) + exposure_weight * exp_n
+
+            if not paths:
+                next_paths.append((unary, [dict(item, motion=None)]))
+                continue
+
+            options = []
+            for score, path in paths:
+                pair = compare(path[-1]["features"], item["features"])
+                if pair["repeat"]:
+                    continue
+                ov = float(pair["overlap"])
+                disp = float(pair["displacement"] or 0.0)
+                planar = float(pair["planar_inlier_fraction"] or 0.5)
+                cont_n = min(1.0, ov / max(target_overlap, 0.05))
+                # Reward moderate baseline displacement and non-planar parallax
+                parallax_bonus = 0.25 * (1.0 - min(1.0, planar)) if disp >= 0.015 else 0.0
+                novelty_n = min(1.0, disp / 0.08) + parallax_bonus
+                weak_pen = 0.55 if ov < 0.025 else 0.0
+                total = score + unary + continuity_weight * cont_n + novelty_weight * novelty_n - weak_pen
+                options.append((total, path + [dict(item, motion=pair)]))
+            if options:
+                next_paths.append(max(options, key=lambda x: x[0]))
+            else:
+                rejected += 1
+        if next_paths:
+            paths = next_paths
+
+    selected: list[dict] = []
+    if paths:
+        for item in max(paths, key=lambda p: p[0])[1]:
+            if any(cv2.absdiff(p["features"].tiny, item["features"].tiny).mean() < 3.5 for p in selected):
+                rejected += 1
+                continue
+            if selected:
+                item["motion"] = compare(selected[-1]["features"], item["features"])
+                if item["motion"]["repeat"]:
+                    rejected += 1
+                    continue
+            selected.append(item)
+    return selected, rejected

@@ -1,5 +1,16 @@
 # Development roadmap
 
+## 2026-12-25 - Continuation from e7efd3c verified (Antigravity)
+
+Completed failure taxonomy & Mode B/C paired analysis, local-only private eval
+workflow (gitignored), CPU capture assistant & adaptive keyframe selection v2,
+metric depth provider interface & license audit, leave-one-out multi-ref
+calibration, multi-room building foundation, and processing quality profiles.
+Clean single-run receipt: `291 passed, 2 skipped` Python, `17/17` Node, `6/6`
+strict GLB exports, `231/231` original hashes (`outputs/test_suite_knqbpgxi`).
+Next: verify CI, reduce boundary elongation & ceiling-crop bias generally, run
+authorized metric-depth / public dataset evaluations, Unity 6 runtime tests.
+
 ## 2026-12-25 - Continuation from 430b29e verified (Antigravity)
 
 Completed benchmark audit, 72-room independent-error realistic synthetic suite,

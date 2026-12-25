@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-25 - Capture assistant, selection v2, metric depth interface, LOO calibration, multi-room foundation & failure taxonomy (Antigravity)
+
+- `src/capture_assistant.py`, `src/capture_motion.py` (`best_sequence_v2`),
+  `docs/capture_quality_report.md`: lightweight CPU pre-flight assistant with
+  readiness states, timeline diagnostics, honest `unverified` semantic markers,
+  and opt-in multi-objective keyframe selection v2.
+- `src/metric_depth.py`, `docs/metric_depth_integration.md`: modular metric
+  depth provider protocol, cached `.npz` loader, MAD multi-frame scale
+  alignment, and verified licensing/T4 audit (no weights downloaded).
+- `src/calibration.py`: added `calibrate_with_leave_one_out` for observable
+  multi-reference consistency & conflict explanation.
+- `src/multi_room.py`, `docs/multi_room_architecture.md`: foundational
+  `BuildingManifest` graph, shared walls/doors, and doorway transition detector.
+- `src/processing_profiles.py`: explicit `fast_preview`, `balanced`, and
+  `high_quality` quality profiles with documented trade-offs.
+- Added `tests/test_capture_assistant.py`, `tests/test_metric_depth.py`,
+  `tests/test_multi_room.py`, `tests/test_loo_and_profiles.py`.
+- Verified: clean single-run `outputs/test_suite_knqbpgxi/receipt.json`
+  (`291 passed, 2 skipped` Python, `17/17` Node, `6/6` strict GLB exports, all
+  exit `0`), `231/231` original hashes matched, privacy scan `0` flagged.
+
 ## 2026-12-25 - Offline Studio, realistic benchmark, scale audit, v2 GLB export & dataset adapters (Antigravity)
 
 - `viewer/vendor/three/` + `viewer/index.html` + `tools/review_changes.py` +
