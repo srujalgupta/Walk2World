@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-25 - Milestone D verified (Antigravity)
+
+- Aligned `src/validation/quality_gates.py` and `viewer/diagnostics.mjs` to 10
+  canonical quality gates (`boundary_uncertainty`, `floor_area_drift`,
+  `export_integrity`).
+- Auto-loaded sibling `opening_diagnostics.json` & `scene_quality_report.json`
+  in `viewer/index.html` with stale-diagnostic reset on room switches.
+- Added `tests/test_py_js_parity.py` (`11/11` focused pytest, `10/10` Node).
+
+## 2026-12-25 - Batch 4 started from b405905 (Antigravity)
+
+Started Milestones D–K from `b405905` (sibling diagnostics, Py/JS parity,
+interactive multi-ref calibration, live 3D wall cutouts, nested parent-child,
+semantic editing, hinge/walkthrough, recovery, UX, and full E2E verification).
+
 ## 2026-12-25 - Milestone C (Phases 2–9, 16) verified (Antigravity)
 
 - Added `src/reflection_diagnostics.py` and `tests/test_reflection_diagnostics.py`.

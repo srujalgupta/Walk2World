@@ -1,5 +1,31 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone D verified: 10-gate Python/JS parity & sibling diagnostics (Antigravity)
+
+Previous `b405905` passed GitHub CI `51733783946`. Aligned both Python
+(`src/validation/quality_gates.py`) and Studio (`viewer/diagnostics.mjs`) to the
+exact same **10 canonical gates** (adding `boundary_uncertainty` to Python and
+`floor_area_drift` + `export_integrity` to Studio). Studio (`viewer/index.html`)
+now auto-loads sibling `opening_diagnostics.json` and `scene_quality_report.json`
+guarded by `request === sequence`, clearing stale diagnostics on room switches
+or custom GLBs. Added automated parity test `tests/test_py_js_parity.py`.
+Verified: `test_py_js_parity.py` + `test_generalization_suite.py` `11/11` passed
+(`1.17 s`, exit `0`); `node --test tests/test_studio.mjs` `10/10` passed
+(`143 ms`, exit `0`). Next: Milestones E–K.
+
+## 2026-12-25 - Batch 4 started from b405905: Milestones D–K Studio & consistency push (Antigravity)
+
+Verifying CI for `b405905` on `checkpoint/colab-validation-20261223` (`main`
+untouched at `3515e5d`). Proceeding directly into Milestone D (auto-load sibling
+`opening_diagnostics.json`, stale-diagnostic prevention, 9-gate Python-JS
+parity), Milestone E (multi-reference + unit conversion + 2-point calibration
+UI), Milestone F (live 3D wall cutouts + move/resize/remove openings), Milestone
+G (nested parent-child + semantic reclassification + duplicate merge review),
+Milestone H (hinge/swing editing + collision-aware walkthrough), Milestone I
+(autosave/backup/recovery/versioning), Milestone J (shortcuts, comparison toggle,
+UX), and Milestone K (full E2E Playwright + Python/Node/GLB/hash verification).
+Legacy defaults stay preserved.
+
 ## 2026-12-25 - Milestone C (Phases 2–9, 16) verified: Reflection audit & Studio integration (Antigravity)
 
 Previous `fc6f7d6` passed GitHub CI `51731806689`.

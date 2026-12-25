@@ -223,16 +223,34 @@ export function inferSupportRelations(props, walls = []) {
   });
 }
 
-export function evaluateQualityGates(m, { openingDiagnostics = null } = {}) {
+export function evaluateQualityGates(m, { baselineManifest = null, qualityReport = null, openingDiagnostics = null, maxAreaDriftWarningPct = 15.0, maxAreaDriftFailPct = 65.0 } = {}) {
   const gates = [];
   const add = (gate, status, detail, affected = []) => gates.push({ gate, status, detail, affected });
   const a = area(m.floor.polygon_xz);
   add("floor_geometry", a > 0.5 ? "passed" : "failed", `Floor area ${a.toFixed(2)} m²`, ["Floor"]);
+  if (!baselineManifest) {
+    add("floor_area_drift", "unverified", "No baseline manifest supplied.", []);
+  } else {
+    const ba = area(baselineManifest.floor.polygon_xz);
+    const pct = ((a - ba) / Math.max(ba, 1e-6)) * 100.0;
+    const st = Math.abs(pct) > maxAreaDriftFailPct ? "failed" : Math.abs(pct) > maxAreaDriftWarningPct ? "warning" : "passed";
+    add("floor_area_drift", st, `Area changed by ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% vs baseline.`, ["Floor"]);
+  }
   const ops = openings(m);
   const doors = ops.filter(o => o.type === "door");
   const wins = ops.filter(o => o.type === "window");
-  add("opening_retention", doors.length || wins.length ? "passed" : "warning",
-    `${doors.length} door(s), ${wins.length} window(s)`, ops.map(o => o.id));
+  if (!baselineManifest) {
+    add("opening_retention", doors.length || wins.length ? "passed" : "warning",
+      `${doors.length} door(s), ${wins.length} window(s)`, ops.map(o => o.id));
+  } else {
+    const bOps = openings(baselineManifest);
+    const bd = bOps.filter(o => o.type === "door").length;
+    const bw = bOps.filter(o => o.type === "window").length;
+    const lost = doors.length < bd || wins.length < bw;
+    add("opening_retention", lost ? "failed" : "passed",
+      `${lost ? "Lost" : "Retained"} openings: doors ${bd}->${doors.length}, windows ${bw}->${wins.length}.`,
+      ops.map(o => o.id));
+  }
   const meas = m.studio?.measurement || m.studio?.calibration_references?.length;
   add("metric_scale", meas ? "passed" : "manual_review_required",
     meas ? `User-confirmed (${m.calibration_source})` : `Inferred prior (${m.calibration_source ?? "unknown"}) — measure a reference length`, []);
@@ -255,14 +273,22 @@ export function evaluateQualityGates(m, { openingDiagnostics = null } = {}) {
     hints.length ? `${hints.length} curtained window hint(s) (manual review)` : "No pending occluded window hints",
     hints.map(h => h.wall_id));
   const bd = openingDiagnostics?.boundary_diagnostics;
-  const unc = bd ? bd.cells.filter(c => c.status.startsWith("borderline_")).length : 0;
+  const unc = bd ? (bd.cells ?? []).filter(c => String(c.status ?? "").startsWith("borderline_")).length : 0;
   add("boundary_uncertainty", bd ? (unc ? "warning" : "passed") : "unverified",
     bd ? `${unc} borderline cell(s) promoted by evidence` : "No boundary diagnostics loaded", []);
+  if (!qualityReport) {
+    add("export_integrity", "unverified", "No quality report / GLB export check supplied.", []);
+  } else {
+    const crit = qualityReport.critical_errors ?? [];
+    add("export_integrity", crit.length ? "failed" : "passed",
+      crit.length ? `${crit.length} critical validation/export error(s).` : "Zero critical validation/export errors.",
+      crit.flatMap(c => c.affected_ids ?? []));
+  }
   const overall = gates.some(g => g.status === "failed") ? "failed"
     : gates.some(g => g.status === "manual_review_required") ? "manual_review_required"
     : gates.some(g => g.status === "warning") ? "warning"
     : gates.some(g => g.status === "unverified") ? "unverified" : "passed";
-  return { overall_status: overall, gates, sweeps, duplicates: dups, supports: rels };
+  return { overall_status: overall, gate_count: gates.length, gates, sweeps, duplicates: dups, supports: rels, window_hints: hints };
 }
 
 export function weightedMedian(values, weights) {

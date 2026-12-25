@@ -952,6 +952,8 @@
     }
 
     let qualityIssuesOnly = false;
+    let activeOpeningDiagnostics = null;
+    let activeQualityReport = null;
     function renderDiagnosticsUI() {
       const m = project?.scene;
       $("openingEditorCard").hidden = !m;
@@ -963,7 +965,11 @@
         $("bottomRight").textContent = "";
         return;
       }
-      const q = evaluateQualityGates(m);
+      const q = evaluateQualityGates(m, {
+        baselineManifest: project.base,
+        qualityReport: activeQualityReport,
+        openingDiagnostics: activeOpeningDiagnostics,
+      });
       $("qualitySummary").textContent = `Overall: ${q.overall_status.replaceAll("_", " ").toUpperCase()} (${q.gates.length} live gates)`;
       const shown = qualityIssuesOnly ? q.gates.filter(g => g.status !== "passed") : q.gates;
       $("qualityList").replaceChildren(...shown.map(g => {
@@ -1241,6 +1247,19 @@
           next = new Project(await response.json());
         }
         if (request !== sequence) return;
+        let nextOpeningDiag = null, nextQualityRep = null;
+        if (roomKey !== "sample") {
+          const baseFolder = "../outputs/" + roomKey + "/";
+          try {
+            const dr = await fetch(baseFolder + "opening_diagnostics.json", {cache:"no-store"});
+            if (dr.ok) nextOpeningDiag = await dr.json();
+          } catch {}
+          try {
+            const qr = await fetch(baseFolder + "scene_quality_report.json", {cache:"no-store"});
+            if (qr.ok) nextQualityRep = await qr.json();
+          } catch {}
+        }
+        if (request !== sequence) return;
         const gltf = await loader.loadAsync(preset[modeKey]);
         if (request !== sequence) { disposeNodeTree(gltf.scene); return; }
         if (next.base.props.some(p => !gltf.scene.children.some(c => c.name === p.id))) {
@@ -1255,6 +1274,8 @@
           } catch { message = "Saved edits unavailable or incompatible. Showing original room."; }
         }
         project = next;
+        activeOpeningDiagnostics = nextOpeningDiag;
+        activeQualityReport = nextQualityRep;
         $("template").replaceChildren(...next.base.props.map(p => new Option(p.id,p.id)));
         activeRoomKey = roomKey;
         activeMode = modeKey;
@@ -1294,6 +1315,8 @@
           throw Error("No mesh in GLB.");
         }
         project=null;
+        activeOpeningDiagnostics = null;
+        activeQualityReport = null;
         activeRoomKey="custom";
         $("viewDiagramBtn").disabled=true;
         $("diagramOverlay").classList.remove("open");

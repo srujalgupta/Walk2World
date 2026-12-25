@@ -1,5 +1,17 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone D verified (Antigravity)
+
+Completed 10-gate Python/JS parity, sibling `opening_diagnostics.json` +
+`scene_quality_report.json` auto-load with stale-state reset, and
+`tests/test_py_js_parity.py`. Verified `11/11` pytest, `10/10` Node, exit `0`.
+
+## 2026-12-25 - Batch 4 started from b405905 (Antigravity)
+
+Starting Milestones D–K: sibling diagnostics & 9-gate Py/JS parity, multi-ref
+calibration UI, live 3D wall cutouts, nested parent-child & semantics, hinge
+editing & walkthrough collision, project recovery, UX/shortcuts, and full E2E.
+
 ## 2026-12-25 - Milestone C (Phases 2–9, 16) verified (Antigravity)
 
 Completed conservative mirror/reflection audit (`room_01 (1,1)` flagged

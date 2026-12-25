@@ -130,7 +130,18 @@ def evaluate_quality_gates(
     else:
         add("occluded_window_review", "passed", "No pending curtained-window review hints.", count=0)
 
-    # 9. Export integrity (when quality_report supplied)
+    # 9. Boundary uncertainty (from optional opening_diagnostics.boundary_diagnostics)
+    bd = (opening_diagnostics or {}).get("boundary_diagnostics")
+    if not isinstance(bd, dict):
+        add("boundary_uncertainty", "unverified", "No boundary diagnostics loaded.")
+    else:
+        cells = bd.get("cells") or []
+        borderline = [c for c in cells if str(c.get("status", "")).startswith("borderline_")]
+        add("boundary_uncertainty", "warning" if borderline else "passed",
+            f"{len(borderline)} borderline cell(s) promoted by evidence." if borderline else "All accepted cells exceeded core occupancy threshold.",
+            borderline_count=len(borderline), total_cells=len(cells))
+
+    # 10. Export integrity (when quality_report supplied)
     if quality_report is None:
         add("export_integrity", "unverified", "No quality report / GLB export check supplied.")
     else:

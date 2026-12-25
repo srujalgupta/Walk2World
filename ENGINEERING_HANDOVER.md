@@ -1,5 +1,19 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone D verified: 10-gate Python/JS parity & sibling diagnostics (Antigravity)
+
+Aligned `src/validation/quality_gates.py` and `viewer/diagnostics.mjs` to 10
+canonical gates; wired sibling `opening_diagnostics.json` /
+`scene_quality_report.json` fetch in `viewer/index.html` with stale-diagnostic
+reset on room switch/custom GLB. Added `tests/test_py_js_parity.py`. Verified
+`11/11` pytest (`1.17 s`) and `10/10` Node (`143 ms`), exit `0`. CI `51733783946`
+(`b405905`) passed. Next: Milestones E–K.
+
+## 2026-12-25 - Batch 4 started from b405905 (Antigravity)
+
+Verifying CI for `b405905`, then executing Milestones D–K sequentially with
+continuous tests, docs, commits, and branch pushes. Legacy defaults preserved.
+
 ## 2026-12-25 - Milestone C (Phases 2–9, 16) verified (Antigravity)
 
 CI `51731806689` (`fc6f7d6`) passed. Added `src/reflection_diagnostics.py`,
