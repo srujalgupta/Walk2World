@@ -370,3 +370,114 @@ export class Project {
     this.commit(m);
   }
 }
+
+/**
+ * Plan a non-destructive migration from a saved Studio envelope/scene onto a newer
+ * revision of the same room. Matches props by exact ID first, then by same category
+ * within `maxMatchDistM`. Never mutates inputs.
+ */
+export function planSaveMigration(rawSaved, targetManifest, { maxMatchDistM = 0.75 } = {}) {
+  const srcScene = rawSaved && typeof rawSaved === "object"
+    ? (rawSaved.scene && typeof rawSaved.scene === "object" ? rawSaved.scene : rawSaved)
+    : null;
+  if (!srcScene || !Array.isArray(srcScene.props)) {
+    return { status: "unrecoverable", reason: "Saved payload has no props list.", recoverable: [], unresolved: [], scale_factor: null };
+  }
+  const targetProps = targetManifest?.props ?? [];
+  const usedTargets = new Set();
+  const recoverable = [];
+  const unresolved = [];
+
+  for (const sp of srcScene.props) {
+    if (!sp || !sp.id || !Array.isArray(sp.center_xyz) || !Array.isArray(sp.size_whd)) {
+      unresolved.push({ id: sp?.id ?? "unknown", reason: "malformed_saved_prop" });
+      continue;
+    }
+    let match = targetProps.find(tp => tp.id === sp.id && !usedTargets.has(tp.id));
+    let matchMode = "exact_id";
+    if (!match) {
+      let bestDist = maxMatchDistM;
+      for (const tp of targetProps) {
+        if (usedTargets.has(tp.id)) continue;
+        if (String(tp.category).toLowerCase() !== String(sp.category).toLowerCase()) continue;
+        const dist = Math.hypot(
+          Number(tp.center_xyz[0]) - Number(sp.center_xyz[0]),
+          Number(tp.center_xyz[2]) - Number(sp.center_xyz[2]),
+        );
+        if (dist <= bestDist) {
+          bestDist = dist;
+          match = tp;
+          matchMode = `category_proximity_${dist.toFixed(2)}m`;
+        }
+      }
+    }
+    if (!match) {
+      unresolved.push({ id: sp.id, category: sp.category, reason: "no_matching_entity_in_target_revision" });
+      continue;
+    }
+    usedTargets.add(match.id);
+    const changes = [];
+    const moved = Math.hypot(
+      Number(match.center_xyz[0]) - Number(sp.center_xyz[0]),
+      Number(match.center_xyz[2]) - Number(sp.center_xyz[2]),
+    );
+    if (moved > 0.02) changes.push("position");
+    const resized = [0, 1, 2].some(i => Math.abs(Number(match.size_whd[i]) - Number(sp.size_whd[i])) > 0.02);
+    if (resized) changes.push("size");
+    if (Math.abs((Number(match.yaw_deg) || 0) - (Number(sp.yaw_deg) || 0)) > 1.0) changes.push("yaw");
+    if (Math.abs((Number(match.elevation_m) || 0) - (Number(sp.elevation_m) || 0)) > 0.02) changes.push("elevation");
+    if (String(match.category) !== String(sp.category)) changes.push("category");
+    if (changes.length > 0) {
+      recoverable.push({
+        source_id: sp.id,
+        target_id: match.id,
+        match_mode: matchMode,
+        changes,
+        pose: {
+          x: Number(sp.center_xyz[0]),
+          z: Number(sp.center_xyz[2]),
+          elevation: Number(sp.elevation_m ?? 0),
+          size: sp.size_whd.map(Number),
+          yaw: Number(sp.yaw_deg ?? 0),
+        },
+        category: String(sp.category),
+      });
+    }
+  }
+  const srcScale = Number(srcScene.scale_meters_per_unit);
+  const tgtScale = Number(targetManifest?.scale_meters_per_unit);
+  const scaleDiff = (Number.isFinite(srcScale) && Number.isFinite(tgtScale) && tgtScale > 0)
+    ? Math.abs(srcScale - tgtScale) / tgtScale
+    : null;
+  return {
+    status: recoverable.length > 0 ? "migratable" : (unresolved.length > 0 ? "partial_unresolved" : "no_changes"),
+    recoverable,
+    unresolved,
+    source_scale: Number.isFinite(srcScale) ? srcScale : null,
+    target_scale: Number.isFinite(tgtScale) ? tgtScale : null,
+    scale_rel_diff: scaleDiff !== null ? Number(scaleDiff.toFixed(4)) : null,
+  };
+}
+
+/** Apply a `planSaveMigration` plan onto a Studio `Project` instance atomically (single undo step). */
+export function applySaveMigration(projectInstance, plan) {
+  if (!plan || !Array.isArray(plan.recoverable) || plan.recoverable.length === 0) return 0;
+  const next = copy(projectInstance.scene);
+  let applied = 0;
+  for (const r of plan.recoverable) {
+    const p = next.props.find(x => x.id === r.target_id);
+    if (!p) continue;
+    try {
+      transform(next, p.id, r.pose);
+      if (r.changes.includes("category") && r.category) {
+        p.original_category = p.original_category ?? p.category;
+        p.category = r.category;
+      }
+      applied++;
+    } catch {
+      // Skip individual out-of-bounds migrated edits safely without corrupting the project
+    }
+  }
+  if (applied > 0) projectInstance.commit(next);
+  return applied;
+}

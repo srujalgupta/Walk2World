@@ -1,5 +1,17 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2.3 verified (Antigravity)
+
+Repaired divergent VGGT camera poses via PnP RANSAC (`room_01` `14/16` frames,
+reprojection matches `5→34`, IoU `0.375→0.607`; `room_02` matches `44→71`, IoU
+`0.397→0.466`), eliminated remaining bedroom problematic overlaps (`3→0`,
+mirrored `Wardrobe_01 × Refrigerator_01` merged losslessly), added context-aware
+semantics (`Tv_01` `tv→laptop`), guarded kitchen counter continuity with
+reversible provenance, added Studio migration preview/recovery, and fixed
+dimension-only `None` height handling. Next: CI verification, authorized metric
+depth / public dataset evaluation, real continuous multi-room video, Unity 6
+Editor testing.
+
 ## 2026-12-25 - Engine V2.2 verified (Antigravity)
 
 Eliminated overlapping kitchen upper cupboards, unified fragmented window-wall

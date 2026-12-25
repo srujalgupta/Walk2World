@@ -1,5 +1,22 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2.3 verified: PnP pose repair, semantics, split-storage dedup, guarded counter continuity & migration (Antigravity)
+
+- **CI baseline**: `75ef530` **completed / success** via GitHub Actions API.
+- **Opt-in Engine V2.3 (`relation_policy="v2_3_clean"`, `repair_camera_poses=True`)**:
+  - `room_01`: `14/16` divergent poses repaired, reprojection matches **`5→34`**
+    (`38.64%` cov), mean IoU **`0.5777` (`0.6066` post-ref)**, problematic
+    overlaps **`3→0`** (`1` grazing), `Tv_01` **`tv→laptop`**.
+  - `room_02`: `1/16` pose repaired, matches **`44→71`** (`35.19%` cov),
+    mean IoU **`0.4497` (`0.4663` post-ref)**, problematic overlaps **`0`**,
+    `Counter_01 + Counter_03` merged with confidence `0.675`.
+- **Studio**: `planSaveMigration`/`applySaveMigration` preview & backup UI,
+  Engine V2.3 selector auto-discovery (`?room=sample` guarded), `Laptop` label.
+- **Final verification (`outputs/test_suite_w9c53yvj/receipt.json`, exit `0`)**:
+  Python **`316 passed, 2 skipped`**, Node **`18/18`**, `6/6` strict GLB exports,
+  offline Chromium (`outputs/webgl_uqmv65vc`, exit `0`), **`231/231`** hashes.
+- **Report**: `docs/engine_v2_3_report.md`.
+
 ## 2026-12-25 - Engine V2.2 verified: Kitchen overlap cleanup, PBR fix, Studio version selector & `310/2` suite (Antigravity)
 
 - **Opt-in Engine V2.2 (`relation_policy="v2_2_clean"`)**: `room_02` kitchen

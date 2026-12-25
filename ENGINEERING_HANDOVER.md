@@ -1,5 +1,31 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2.3 verified (Antigravity)
+
+Built & verified opt-in Engine V2.3 on `checkpoint/colab-validation-20261223`
+(`origin` synced at `75ef530`, CI **success**; `main` untouched at `3515e5d`):
+- `src/reprojection.py` + `src/multiview_refinement.py`: PnP RANSAC pose repair
+  (fixed `14/16` divergent `room_01` frames, `11.5°–50.3°`), near-plane box
+  clipping, coverage/per-class metrics, `cv2.clipLine` overlays, and bounded
+  no-regression refinement (`room_01` matches `5→34`, IoU `0.375→0.578→0.607`;
+  `room_02` matches `44→71`, IoU `0.397→0.450→0.466`).
+- `src/semantic_classification.py` + `src/asset_library.py` + `src/room_builder.py`:
+  context-aware refinement (`Tv_01`: `tv→laptop` using `kenney/laptop`, low
+  range-hood downgrade + `manual_review_required` flags).
+- `src/object_relations.py` + `src/scene_reconstructor.py` (`relation_policy="v2_3_clean"`):
+  split-storage dedup (`Wardrobe_01 × Refrigerator_01`, `room_01` problematic
+  overlaps `3→0`), `_connect_collinear_counters_v23` with contradiction checks
+  & reversible provenance (`Counter_01 + Counter_03`, conf `0.675`, `room_02`
+  problematic overlaps `0`).
+- `viewer/project.mjs` + `viewer/index.html`: `planSaveMigration` /
+  `applySaveMigration`, migration preview UI, Engine V2.3 selector discovery.
+- `src/evaluation/metrics.py`: fixed `None` height in dimension-only eval.
+- Final receipt `outputs/test_suite_w9c53yvj/receipt.json` (exit `0`): Python
+  **`316 passed, 2 skipped`**, Node **`18/18`**, `6/6` strict GLB exports,
+  offline Chromium (`outputs/webgl_uqmv65vc`, exit `0`), **`231/231`** hashes.
+- Report: `docs/engine_v2_3_report.md`. Review package:
+  `outputs/engine_v2_3_review_package_20261225` (gitignored).
+
 ## 2026-12-25 - Engine V2.2 verified (Antigravity)
 
 Completed & visually verified opt-in Engine V2.2 on

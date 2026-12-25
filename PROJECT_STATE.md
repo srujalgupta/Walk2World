@@ -1,5 +1,56 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2.3 verified: PnP pose repair, laptop semantics, split-storage dedup, guarded counter continuity & Studio migration (Antigravity)
+
+Completed & verified opt-in Reconstruction Engine V2.3 on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`; legacy
+defaults & all `231` archived artifacts preserved):
+
+1. **P0 Camera Pose Self-Consistency & Multi-View Reprojection (`src/reprojection.py`, `src/multiview_refinement.py`)**:
+   - Discovered VGGT `pose_head` (`extrinsic`) diverged from `world_points` by
+     `11.5°–50.3°` (`142–523 px`) on frames `02–11` of `room_01` (vs clean
+     `0.18°–2.07°` on `room_02`).
+   - Added `audit_and_repair_camera_poses` (PnP RANSAC repair when divergent),
+     true 3D near-plane (`z=0.05`) edge clipping, full coverage/per-class/
+     per-frame metrics, `cv2.clipLine` overlays, and opt-in bounded
+     `refine_props_multiview` with strict no-regression guard.
+   - **`room_01`**: `14/16` poses repaired; reprojection matches **`5 → 34`**
+     (`6.41% → 38.64%` coverage); mean IoU **`0.3746 → 0.5777` (`0.6066` post-ref)**;
+     `door=0.7398`, `bed=0.7304`, `wardrobe=0.6702`, `center err 9.13% → 5.45%`.
+   - **`room_02`**: `1/16` pose repaired; matches **`44 → 71`**
+     (`28.57% → 35.19%`); mean IoU **`0.3968 → 0.4497` (`0.4663` post-ref)**.
+2. **P0 Bedroom Overlap Resolution & Context-Aware Semantics (`src/object_relations.py`, `src/semantic_classification.py`, `src/asset_library.py`, `src/room_builder.py`)**:
+   - Added `analyze_split_storage_duplicates` & `grazing_contact_review`;
+     merged mirrored `Wardrobe_01 × Refrigerator_01` losslessly (`room_01`
+     problematic overlaps **`3 → 0`**, `1` grazing contact retained).
+   - Stopped flattening raw multi-view `'laptop'` detections into `"tv"` via
+     context-aware classification: `Tv_01` refined **`tv → laptop`** (`kenney/laptop`
+     mapped & mattress-seated); `Appliance_01` (unlikely low-elevation range
+     hood), `Desk_01`, and `Wardrobe_01` flagged `manual_review_required`.
+3. **P0 Generalizable Kitchen Counter Continuity & Studio Migration (`src/scene_reconstructor.py`, `viewer/project.mjs`, `viewer/index.html`)**:
+   - Added opt-in `relation_policy="v2_3_clean"` & `_connect_collinear_counters_v23`
+     (depth/height/wall alignment, contradictory appliance/door/tall-cabinet
+     blocking, under-counter base-cabinet support, merge confidence `0.675`,
+     reversible `merged_counter_segments`). Kitchen `room_02` stays at **`0`**
+     problematic overlaps (`6W/1D/1W/14P`).
+   - Added `planSaveMigration` / `applySaveMigration`, Studio migration preview
+     & backup UI, Engine V2.3 auto-discovery (`?room=sample` guarded), and
+     dynamic `Laptop` label display.
+   - Fixed `src/evaluation/metrics.py::object_metrics` dimension-only `None` height handling.
+4. **Docs**: `docs/engine_v2_3_report.md`.
+5. **Final frozen verification (`outputs/test_suite_w9c53yvj/receipt.json`, exit `0`)**:
+   Python **`316 passed, 2 skipped`** (`91.00 s`), Node **`18/18`** (`160.3 ms`),
+   `6/6` strict GLB exports (`24.855 s`), offline Chromium
+   (`outputs/webgl_uqmv65vc`, exit `0`, `21 s`), **`231/231` original SHA-256
+   hashes matched, `0` mismatched**.
+   Local review package: `outputs/engine_v2_3_review_package_20261225/`
+   (`86` checksummed files, `17` Playwright WebGL shots, `review_lightweight.zip`
+   = `14.0 MB`).
+
+Exact next task: verify GitHub Actions CI after push; authorize optional metric
+depth weights or unseen public dataset evaluation; record continuous multi-room
+walkthrough video; Unity 6 Editor runtime tests when installed.
+
 ## 2026-12-25 - Engine V2.2 verified: Kitchen overlap cleanup, counter continuity, PBR roughness fix, Studio version selector, reprojection & `310/2` suite (Antigravity)
 
 Built, visually verified in live WebGL Studio, and passed full regression on

@@ -466,9 +466,15 @@ def object_metrics(
             idx_p, best_p = cands[0]
             used_p_only.add(idx_p)
             p_h = sorted([best_p["size_whd"][0], best_p["size_whd"][2]])
-            g_h = sorted([float(g["size_whd"][0]), float(g["size_whd"][2])])
-            for pv, gv in ((p_h[0], g_h[0]), (p_h[1], g_h[1]), (best_p["size_whd"][1], float(g["size_whd"][1]))):
-                err = abs_rel_error(pv, gv)
+            gw, gh, gd = g["size_whd"]
+            if gw is not None and gd is not None:
+                g_h = sorted([float(gw), float(gd)])
+                for pv, gv in ((p_h[0], g_h[0]), (p_h[1], g_h[1])):
+                    err = abs_rel_error(pv, gv)
+                    if err is not None:
+                        dim_errs_only.append(err)
+            if gh is not None:
+                err = abs_rel_error(best_p["size_whd"][1], float(gh))
                 if err is not None:
                     dim_errs_only.append(err)
         return {

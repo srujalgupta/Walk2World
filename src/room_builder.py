@@ -51,6 +51,7 @@ DEFAULT_PROP_COLORS: dict[str, list[int]] = {
     "microwave": [52, 56, 64, 255],
     "appliance": [180, 185, 192, 255],
     "tv": [38, 42, 52, 255],
+    "laptop": [46, 52, 66, 255],
     "lamp": [220, 200, 150, 255],
     "bookshelf": [140, 105, 72, 255],
     "rug": [160, 130, 110, 255],
@@ -1284,7 +1285,7 @@ def build_scene_from_manifest(
         prop_id = prop_cfg["id"]
         if (not manifest.get("gameplay") and not manifest.get("studio") and mode_l != "greybox"
                 and float(prop_cfg.get("elevation_m", 0.0)) >= 0.30
-                and str(prop_cfg.get("category", "")).lower() in {"tv", "monitor", "lamp"}):
+                and str(prop_cfg.get("category", "")).lower() in {"tv", "monitor", "lamp", "laptop"}):
             px, _, pz = [float(v) for v in prop_cfg["center_xyz"]]
             elev = float(prop_cfg.get("elevation_m", 0.0))
             for bed in beds:

@@ -2371,6 +2371,177 @@ def _connect_l_counters(props: list[dict[str, Any]]) -> None:
                 cz_p["size_whd"][0] = round(new_z2_max - new_z2_min, 3)
 
 
+def _connect_collinear_counters_v23(
+    props: list[dict[str, Any]],
+    walls: list[dict[str, Any]] | None = None,
+    *,
+    max_gap_m: float = 0.72,
+    max_height_diff_m: float = 0.12,
+    max_depth_diff_m: float = 0.25,
+    max_wall_offset_diff_m: float = 0.22,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Generalizable collinear kitchen countertop continuity with explicit contradiction checks (V2.3).
+
+    Merges adjacent collinear floor-standing countertop runs ONLY when:
+    - Orientation agrees within 15 deg and wall-normal offset within `max_wall_offset_diff_m`
+    - Countertop heights agree within `max_height_diff_m` and depths within `max_depth_diff_m`
+    - No freestanding/incompatible appliance (refrigerator, stove, dishwasher, washing machine,
+      wardrobe, cabinet, desk) occupies the gap between the two runs
+    - No door opening overlaps the gap span on the supporting wall
+
+    Preserves full reversible provenance (`merged_counter_segments`) and merge confidence.
+    """
+    from shapely.geometry import box as shapely_box
+    from src.validation.playability import footprint
+
+    counters = [p for p in props if p.get("category") == "counter" and float(p.get("elevation_m", 0.0)) <= 0.05]
+    blocking_cats = {"refrigerator", "wardrobe", "cabinet", "desk", "table", "chair", "sofa", "bed", "appliance"}
+    merged_ids: set[str] = set()
+    audit: list[dict[str, Any]] = []
+
+    def _gap_blocked_by_prop(gap_box, ignore_ids: set[str], max_counter_h: float) -> str | None:
+        gap_area = max(1e-6, float(gap_box.area))
+        for q in props:
+            if q["id"] in ignore_ids or q["id"] in merged_ids:
+                continue
+            qcat = str(q.get("category", "")).lower()
+            qelev = float(q.get("elevation_m", 0.0))
+            qh = float(q["size_whd"][1])
+            if qelev > 0.65:
+                continue
+            # An under-counter base cabinet shorter than the countertop SUPPORTS slab continuity;
+            # only tall cabinets/pantries break it.
+            if qcat == "cabinet" and qelev <= 0.05 and qh <= max_counter_h + 0.05:
+                continue
+            # Floor-standing appliances/storage/furniture inside a gap contradict slab continuity
+            if qcat in blocking_cats or (qcat in {"stove", "sink", "microwave"} and qelev <= 0.35):
+                qp = footprint(q)
+                inter = float(gap_box.intersection(qp).area)
+                if inter / gap_area >= 0.15 or inter / max(1e-6, float(qp.area)) >= 0.25:
+                    return q["id"]
+        return None
+
+    def _gap_blocked_by_door(gap_box) -> str | None:
+        if not walls:
+            return None
+        for w in walls:
+            ax, az = float(w["start_xz"][0]), float(w["start_xz"][1])
+            bx, bz = float(w["end_xz"][0]), float(w["end_xz"][1])
+            wl = math.hypot(bx - ax, bz - az)
+            if wl < 1e-4:
+                continue
+            ux, uz = (bx - ax) / wl, (bz - az) / wl
+            nx, nz = uz, -ux
+            for o in w.get("openings", []):
+                if o.get("type") != "door":
+                    continue
+                s0 = float(o["offset_m"])
+                s1 = s0 + float(o["width_m"])
+                xs = [ax + ux * s0, ax + ux * s1, ax + ux * s0 + nx * 0.55, ax + ux * s1 + nx * 0.55]
+                zs = [az + uz * s0, az + uz * s1, az + uz * s0 + nz * 0.55, az + uz * s1 + nz * 0.55]
+                dbox = shapely_box(min(xs), min(zs), max(xs), max(zs))
+                if float(gap_box.intersection(dbox).area) >= 0.04:
+                    return o["id"]
+        return None
+
+    for i in range(len(counters)):
+        ca = counters[i]
+        if ca["id"] in merged_ids:
+            continue
+        ya = float(ca.get("yaw_deg", 0.0))
+        a_along_x = abs(abs(ya) - 90.0) >= 15.0
+        for j in range(i + 1, len(counters)):
+            cb = counters[j]
+            if cb["id"] in merged_ids:
+                continue
+            yb = float(cb.get("yaw_deg", 0.0))
+            b_along_x = abs(abs(yb) - 90.0) >= 15.0
+            if a_along_x != b_along_x:
+                continue
+            if abs((ya - yb + 180.0) % 360.0 - 180.0) > 15.0:
+                continue
+            ha, hb = float(ca["size_whd"][1]), float(cb["size_whd"][1])
+            da_d, db_d = float(ca["size_whd"][2]), float(cb["size_whd"][2])
+            if abs(ha - hb) > max_height_diff_m or abs(da_d - db_d) > max_depth_diff_m:
+                continue
+            hxa, hza = _prop_half_extents_xz(ca)
+            hxb, hzb = _prop_half_extents_xz(cb)
+            if a_along_x:
+                offset_diff = abs(float(ca["center_xyz"][2]) - float(cb["center_xyz"][2]))
+                if offset_diff > max_wall_offset_diff_m:
+                    continue
+                x0_a, x1_a = float(ca["center_xyz"][0]) - hxa, float(ca["center_xyz"][0]) + hxa
+                x0_b, x1_b = float(cb["center_xyz"][0]) - hxb, float(cb["center_xyz"][0]) + hxb
+                gap = max(0.0, max(x0_a, x0_b) - min(x1_a, x1_b))
+                if gap > max_gap_m:
+                    continue
+                if gap > 0.02:
+                    gx0, gx1 = min(x1_a, x1_b), max(x0_a, x0_b)
+                    cz_m = 0.5 * (float(ca["center_xyz"][2]) + float(cb["center_xyz"][2]))
+                    hz_m = 0.5 * max(hza, hzb)
+                    gap_box = shapely_box(gx0, cz_m - hz_m, gx1, cz_m + hz_m)
+                    blocker = _gap_blocked_by_prop(gap_box, {ca["id"], cb["id"]}, max(ha, hb)) or _gap_blocked_by_door(gap_box)
+                    if blocker is not None:
+                        audit.append({"a": ca["id"], "b": cb["id"], "status": "rejected_gap_occupied", "blocker_id": blocker, "gap_m": round(gap, 3)})
+                        continue
+                snap_b = {"id": cb["id"], "center_xyz": list(cb["center_xyz"]), "size_whd": list(cb["size_whd"]), "yaw_deg": cb.get("yaw_deg", 0.0)}
+                nx0, nx1 = min(x0_a, x0_b), max(x1_a, x1_b)
+                nd = max(da_d, db_d)
+                nh = round(0.5 * (ha + hb), 3)
+                ca["center_xyz"] = [round(0.5 * (nx0 + nx1), 3), round(0.5 * nh, 3), round(0.5 * (float(ca["center_xyz"][2]) + float(cb["center_xyz"][2])), 3)]
+                ca["size_whd"] = [round(nx1 - nx0, 3), nh, round(nd, 3)]
+            else:
+                offset_diff = abs(float(ca["center_xyz"][0]) - float(cb["center_xyz"][0]))
+                if offset_diff > max_wall_offset_diff_m:
+                    continue
+                z0_a, z1_a = float(ca["center_xyz"][2]) - hza, float(ca["center_xyz"][2]) + hza
+                z0_b, z1_b = float(cb["center_xyz"][2]) - hzb, float(cb["center_xyz"][2]) + hzb
+                gap = max(0.0, max(z0_a, z0_b) - min(z1_a, z1_b))
+                if gap > max_gap_m:
+                    continue
+                if gap > 0.02:
+                    gz0, gz1 = min(z1_a, z1_b), max(z0_a, z0_b)
+                    cx_m = 0.5 * (float(ca["center_xyz"][0]) + float(cb["center_xyz"][0]))
+                    hx_m = 0.5 * max(hxa, hxb)
+                    gap_box = shapely_box(cx_m - hx_m, gz0, cx_m + hx_m, gz1)
+                    blocker = _gap_blocked_by_prop(gap_box, {ca["id"], cb["id"]}, max(ha, hb)) or _gap_blocked_by_door(gap_box)
+                    if blocker is not None:
+                        audit.append({"a": ca["id"], "b": cb["id"], "status": "rejected_gap_occupied", "blocker_id": blocker, "gap_m": round(gap, 3)})
+                        continue
+                snap_b = {"id": cb["id"], "center_xyz": list(cb["center_xyz"]), "size_whd": list(cb["size_whd"]), "yaw_deg": cb.get("yaw_deg", 0.0)}
+                nz0, nz1 = min(z0_a, z0_b), max(z1_a, z1_b)
+                nd = max(da_d, db_d)
+                nh = round(0.5 * (ha + hb), 3)
+                ca["center_xyz"] = [round(0.5 * (float(ca["center_xyz"][0]) + float(cb["center_xyz"][0])), 3), round(0.5 * nh, 3), round(0.5 * (nz0 + nz1), 3)]
+                ca["size_whd"] = [round(nz1 - nz0, 3), nh, round(nd, 3)]
+
+            # Reversible provenance & merge confidence
+            conf_gap = max(0.0, 1.0 - gap / max(1e-4, max_gap_m * 1.4))
+            conf_h = max(0.0, 1.0 - abs(ha - hb) / max(1e-4, max_height_diff_m * 1.4))
+            conf_d = max(0.0, 1.0 - abs(da_d - db_d) / max(1e-4, max_depth_diff_m * 1.4))
+            merge_conf = round(0.45 * conf_gap + 0.30 * conf_h + 0.25 * conf_d, 3)
+            ca.setdefault("merged_counter_segments", []).append(snap_b)
+            # Union supporting frames
+            ea = ca.setdefault("reconstruction_evidence", {})
+            eb = cb.get("reconstruction_evidence") or {}
+            fa = set(ea.get("supporting_frames") or [])
+            fb = set(eb.get("supporting_frames") or [])
+            if fa or fb:
+                ea["supporting_frames"] = sorted(fa | fb)
+            merged_ids.add(cb["id"])
+            audit.append({
+                "keep_id": ca["id"],
+                "merged_id": cb["id"],
+                "status": "merged",
+                "gap_m": round(gap, 3),
+                "height_diff_m": round(abs(ha - hb), 3),
+                "depth_diff_m": round(abs(da_d - db_d), 3),
+                "wall_offset_diff_m": round(offset_diff, 3),
+                "merge_confidence": merge_conf,
+            })
+    return [p for p in props if p["id"] not in merged_ids], audit
+
+
 def _connect_collinear_counters(props: list[dict[str, Any]], max_gap_m: float = 0.72, max_height_diff_m: float = 0.12) -> list[dict[str, Any]]:
     """Unify adjacent collinear wall-hugging kitchen countertop segments separated by a small gap.
 
@@ -2938,6 +3109,7 @@ def reconstruct_scene(
     scale_policy: str = "legacy",
     ceiling_policy: str = "legacy",
     relation_policy: str = "legacy",
+    repair_camera_poses: bool = False,
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -3070,6 +3242,12 @@ def reconstruct_scene(
             if canon_label == "floor":
                 floor_clusters_raw.append(pts_raw)
 
+    # Optional camera pose self-consistency repair (V2.3): fixes divergent VGGT pose_head frames
+    camera_pose_repair: list[dict[str, Any]] = []
+    if repair_camera_poses and extrinsic is not None and intrinsic is not None and len(extrinsic) > 0 and len(intrinsic) > 0:
+        from src.reprojection import audit_and_repair_camera_poses
+        extrinsic, camera_pose_repair = audit_and_repair_camera_poses(world_points, extrinsic, intrinsic)
+
     # Step 3: RANSAC floor plane fitting & leveling to Y=0
     floor_normal_up, floor_inliers, _ = fit_floor_plane_ransac(floor_clusters_raw, all_valid_points, extrinsic=extrinsic)
     R_level, floor_y_raw, floor_tilt_deg = compute_leveling_transform(floor_normal_up, floor_inliers)
@@ -3182,6 +3360,8 @@ def reconstruct_scene(
         props_m = kept_props
     props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
     merged_dup_audit: list[dict[str, Any]] = []
+    counter_merges_audit: list[dict[str, Any]] = []
+    semantic_audit: list[dict[str, Any]] = []
     overlap_audit: dict[str, Any] | None = None
     if relation_policy == "v2_2_clean":
         from src.object_relations import classify_scene_overlaps, merge_confirmed_duplicates
@@ -3192,13 +3372,35 @@ def reconstruct_scene(
         # Re-seat countertop fixtures onto any unified slab cleanly
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         overlap_audit = classify_scene_overlaps(props_final)
+    elif relation_policy == "v2_3_clean":
+        from src.object_relations import (
+            classify_scene_overlaps,
+            infer_support_relationships,
+            merge_confirmed_duplicates,
+        )
+        from src.semantic_classification import apply_context_aware_semantics
+        props_final, merged_dup_audit = merge_confirmed_duplicates(
+            props_final,
+            min_frame_overlap=0.5,
+            include_upper_cabinets=True,
+            include_split_storage=True,
+        )
+        props_final, counter_merges_audit = _connect_collinear_counters_v23(props_final, walls=walls_cfg)
+        props_final = _seat_counter_appliances_and_cleanup(props_final)
+        sup_rels = infer_support_relationships(props_final, walls_cfg)
+        props_final, semantic_audit = apply_context_aware_semantics(
+            props_final, sup_rels, apply_safe_refinements=True,
+        )
+        overlap_audit = classify_scene_overlaps(props_final)
     elif relation_policy != "legacy":
         raise ValueError(f"Unsupported relation_policy: {relation_policy!r}")
 
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_2_clean":
+    if relation_policy == "v2_3_clean":
+        engine_version = "2.3"
+    elif relation_policy == "v2_2_clean":
         engine_version = "2.2"
     elif boundary_policy == "v2_1_portal_anchored" or prop_bounds_policy == "visibility_aware":
         engine_version = "2.1"
@@ -3285,6 +3487,16 @@ def reconstruct_scene(
         manifest["reconstruction_meta"]["ceiling_diagnostics"] = calibration_diagnostics["ceiling_diagnostics"]
     if merged_dup_audit:
         manifest["reconstruction_meta"]["merged_duplicates_audit"] = merged_dup_audit
+    if counter_merges_audit:
+        manifest["reconstruction_meta"]["counter_merges_audit"] = counter_merges_audit
+    if semantic_audit:
+        manifest["reconstruction_meta"]["semantic_audit"] = semantic_audit
+    if camera_pose_repair:
+        manifest["reconstruction_meta"]["camera_pose_repair"] = {
+            "repaired_frames": sum(1 for d in camera_pose_repair if d.get("was_repaired")),
+            "total_frames": len(camera_pose_repair),
+            "frames": camera_pose_repair,
+        }
     if overlap_audit is not None:
         manifest["reconstruction_meta"]["overlap_audit"] = overlap_audit
     is_manual = manual_scale is not None and manual_scale > 0.0

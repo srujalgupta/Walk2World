@@ -1,5 +1,25 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2.3 PnP pose repair, multi-view reprojection, overlaps & semantics
+
+- **Final frozen-tree suite (`outputs/test_suite_w9c53yvj/receipt.json`, exit `0`)**:
+  Python **`316 passed, 2 skipped`** (`91.00 s`), Node **`18/18`** (`160.3 ms`),
+  `6/6` strict GLB exports (`24.855 s`), offline Chromium (`outputs/webgl_uqmv65vc`,
+  exit `0`, `21 s`), **`231/231` original SHA-256 hashes matched**.
+- **Baseline frozen-tree suite on `75ef530`** (`outputs/test_suite_4tgg0uik/receipt.json`, exit `0`; GitHub Actions **`success`**).
+- **Engine V2.3 reprojection, overlaps & runtime (Mode A, cached real T4 inputs)**:
+  - `room_01` Bedroom (`14.8516 m²`, `6W/2D/0W/6P`, `24.86 s`, `429 MB`):
+    `14/16` poses repaired; matches **`5 → 34`** (`38.64%` cov); mean IoU
+    **`0.3746 → 0.5777` (`0.6066` post-ref, `4` props accepted)**; center err
+    **`9.13% → 5.45%`**; problematic overlaps **`3 → 0`** (`1` grazing);
+    `door=0.7398`, `bed=0.7304`, `wardrobe=0.6702`, `desk=0.6549`,
+    `cabinet=0.5962`.
+  - `room_02` Kitchen (`22.9862 m²`, `6W/1D/1W/14P`, `34.77 s`, `397 MB`):
+    `1/16` pose repaired; matches **`44 → 71`** (`35.19%` cov); mean IoU
+    **`0.3968 → 0.4497` (`0.4663` post-ref, `7` props accepted)**; problematic
+    overlaps **`0`**; `Counter_01 + Counter_03` merge conf `0.675`;
+    `refrigerator=0.7084`, `stove=0.6093`, `cabinet=0.5953`, `window=0.3998`.
+
 ## 2026-12-25 - Engine V2.2 kitchen overlap cleanup, reprojection & `310/2` suite
 
 - **Full regression (`outputs/test_suite_0vha8s53/receipt.json`, exit `0`)**:

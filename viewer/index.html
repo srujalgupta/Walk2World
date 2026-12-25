@@ -139,6 +139,7 @@
       </div>
       <div id="versionBadge" class="hint" style="margin-top:4px;color:#93c5fd"></div>
       <button class="secondary" id="downloadIncompatibleBtn" hidden style="margin-top:4px;width:100%">Download Incompatible Save</button>
+      <button class="secondary" id="migrateIncompatibleBtn" hidden style="margin-top:4px;width:100%">Preview &amp; Migrate Compatible Edits</button>
       <label class="btn">
         Open Custom .GLB File
         <input id="fileInput" type="file" accept=".glb" />
@@ -354,7 +355,7 @@
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     import { TransformControls } from "three/addons/controls/TransformControls.js";
-    import { Project, prop, openings, transform, doorAngle, calibrate, measure, references, duplicate, remove, snapWall, area, replaceFromRoom } from "./project.mjs";
+    import { Project, prop, openings, transform, doorAngle, calibrate, measure, references, duplicate, remove, snapWall, area, replaceFromRoom, planSaveMigration, applySaveMigration } from "./project.mjs";
     import { evaluateQualityGates, analyseDoorSweeps, doorLeafSegment, addManualOpening, attachParent, calibrateMultiReference, summarizeScaleUncertainty } from "./diagnostics.mjs";
     import {
       parseToMeters, formatLength, applyMultiReferenceCalibration, resetCalibrationToBase,
@@ -484,7 +485,11 @@
     }
 
     function friendlyTag(name, node) {
+      const catHint = project?.scene?.props?.find(p => p.id === name)?.category;
+      const c = String(catHint || "").toLowerCase();
+      if (c === "laptop") return "Laptop";
       const n = (name || "").toLowerCase();
+      if (n.startsWith("laptop")) return "Laptop";
       if (n.startsWith("counter")) return "Slab";
       if (n.startsWith("cabinet") || n.startsWith("wardrobe")) {
         const box = new THREE.Box3().setFromObject(node);
@@ -1640,7 +1645,9 @@
         }
         let message = "Project ready. Changes save locally.";
         const dlIncompatBtn = $("downloadIncompatibleBtn");
+        const migIncompatBtn = $("migrateIncompatibleBtn");
         dlIncompatBtn.hidden = true;
+        migIncompatBtn.hidden = true;
         if (next !== project) {
           try {
             const stored = localStorage.getItem(key(roomKey));
@@ -1662,6 +1669,29 @@
                 a.click();
                 setTimeout(() => URL.revokeObjectURL(a.href), 1500);
               };
+              try {
+                const parsedRaw = JSON.parse(stored);
+                const plan = planSaveMigration(parsedRaw, next.base);
+                if (plan.recoverable.length > 0) {
+                  migIncompatBtn.hidden = false;
+                  migIncompatBtn.textContent = `Preview & Migrate (${plan.recoverable.length} edits, ${plan.unresolved.length} unresolved)`;
+                  migIncompatBtn.onclick = () => {
+                    const summary = [
+                      `Recoverable edits: ${plan.recoverable.length}`,
+                      ...plan.recoverable.slice(0, 8).map(r => `  - ${r.source_id} -> ${r.target_id} (${r.changes.join(", ")})`),
+                      `Unresolved entities: ${plan.unresolved.length}`,
+                      ...plan.unresolved.slice(0, 5).map(u => `  - ${u.id}: ${u.reason}`),
+                      plan.scale_rel_diff !== null ? `Scale delta vs revision: ${(plan.scale_rel_diff * 100).toFixed(1)}%` : "",
+                      "\nBackup is preserved. Apply recoverable edits?",
+                    ].filter(Boolean).join("\n");
+                    if (confirm(summary)) {
+                      const n = applySaveMigration(project, plan);
+                      rebuildScene();
+                      status(`Migrated ${n} edit(s) from backed-up save (${plan.unresolved.length} unresolved preserved in backup).`);
+                    }
+                  };
+                }
+              } catch {}
             }
             const why = compatErr?.message ? ` (${compatErr.message})` : "";
             message = `Saved edits backed up — incompatible with this room revision${why}. Showing original room.`;
@@ -1744,29 +1774,35 @@
         { key: "room_02", label: "Kitchen — Archived (room_02, 19.62 m²)" },
         { key: "sample", label: "Sample Room (synthetic fixture)" },
       ];
-      try {
-        const resp = await fetch("../outputs/engine_v2_2_20261225/v2_2_summary.json", { cache: "no-store" });
-        if (resp.ok) {
-          const sum = await resp.json();
-          for (const [rk, info] of Object.entries(sum)) {
-            if (!info || !info.export_dir) continue;
-            const pk = `${rk}_v2_2`;
-            const base = `../${info.export_dir}/`;
-            ROOM_PRESETS[pk] = {
-              label: `${rk} (Engine V2.2)`,
-              manifest: `${base}scene_manifest.json`,
-              baseFolder: base,
-              greybox: `${base}room_scene.glb`,
-              realistic: `${base}room_realistic.glb`,
-              stylized: `${base}room_stylized.glb`,
-              diagram: `${base}floorplan_diagram.png`,
-              hasDiagnostics: true,
-            };
-            const nice = rk === "room_01" ? "Bedroom" : (rk === "room_02" ? "Kitchen" : rk);
-            options.unshift({ key: pk, label: `${nice} — Engine V2.2 (${info.area_m2} m², ${info.doors}D/${info.windows}W, ${info.props}P)` });
+      const probes = [
+        { url: "../outputs/engine_v2_2_20261225/v2_2_summary.json", suffix: "v2_2", tag: "Engine V2.2" },
+        { url: "../outputs/engine_v2_3_20261225/v2_3_summary.json", suffix: "v2_3", tag: "Engine V2.3" },
+      ];
+      for (const probe of probes) {
+        try {
+          const resp = await fetch(probe.url, { cache: "no-store" });
+          if (resp.ok) {
+            const sum = await resp.json();
+            for (const [rk, info] of Object.entries(sum)) {
+              if (!info || !info.export_dir) continue;
+              const pk = `${rk}_${probe.suffix}`;
+              const base = `../${info.export_dir}/`;
+              ROOM_PRESETS[pk] = {
+                label: `${rk} (${probe.tag})`,
+                manifest: `${base}scene_manifest.json`,
+                baseFolder: base,
+                greybox: `${base}room_scene.glb`,
+                realistic: `${base}room_realistic.glb`,
+                stylized: `${base}room_stylized.glb`,
+                diagram: `${base}floorplan_diagram.png`,
+                hasDiagnostics: true,
+              };
+              const nice = rk === "room_01" ? "Bedroom" : (rk === "room_02" ? "Kitchen" : rk);
+              options.unshift({ key: pk, label: `${nice} — ${probe.tag} (${info.area_m2} m², ${info.doors}D/${info.windows}W, ${info.props}P)` });
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
       if (options.length > 3) {
         sel.replaceChildren(...options.map(o => new Option(o.label, o.key)));
         sel.value = activeRoomKey;

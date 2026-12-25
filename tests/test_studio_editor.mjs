@@ -9,7 +9,7 @@ import {
   isWalkPositionClear,
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
 } from "../viewer/editor.mjs";
-import { Project, doorAngle } from "../viewer/project.mjs";
+import { Project, doorAngle, planSaveMigration, applySaveMigration } from "../viewer/project.mjs";
 import { attachParent, addManualOpening, detectReconstructionMode, summarizeScaleUncertainty } from "../viewer/diagnostics.mjs";
 
 const sample = JSON.parse(readFileSync("schemas/sample_manifest.json", "utf8"));
@@ -182,4 +182,32 @@ test("detectReconstructionMode and summarizeScaleUncertainty distinguish Modes A
   const modeC = detectReconstructionMode(m);
   assert.equal(modeC.mode, "mode_c_precision");
   assert.equal(modeC.reference_count, 2);
+});
+
+test("planSaveMigration and applySaveMigration recover compatible edits safely", () => {
+  const target = structuredClone(sample);
+  const saved = structuredClone(sample);
+  const bed = saved.props[0];
+  bed.center_xyz[0] += 0.25;
+  bed.original_category = bed.category;
+  // Rename prop to verify category+proximity fallback matching, plus add an orphan prop
+  const origBedId = bed.id;
+  bed.id = "LegacyBed_99";
+  saved.props.push({ id: "DeletedProp_01", category: "lamp", center_xyz: [9, 0.5, 9], size_whd: [0.3, 0.8, 0.3], elevation_m: 0, yaw_deg: 0 });
+  saved.scale_meters_per_unit = (target.scale_meters_per_unit ?? 1) * 1.05;
+
+  const plan = planSaveMigration({ walk2world_studio_project: true, scene: saved }, target);
+  assert.equal(plan.status, "migratable");
+  assert.equal(plan.recoverable.length, 1);
+  assert.equal(plan.recoverable[0].target_id, origBedId);
+  assert.match(plan.recoverable[0].match_mode, /^category_proximity_/);
+  assert.equal(plan.unresolved.length, 1);
+  assert.equal(plan.unresolved[0].id, "DeletedProp_01");
+
+  const proj = new Project(target);
+  const applied = applySaveMigration(proj, plan);
+  assert.equal(applied, 1);
+  assert.ok(Math.abs(proj.scene.props.find(p => p.id === origBedId).center_xyz[0] - bed.center_xyz[0]) < 1e-3);
+  proj.undo();
+  assert.ok(Math.abs(proj.scene.props.find(p => p.id === origBedId).center_xyz[0] - target.props[0].center_xyz[0]) < 1e-3);
 });

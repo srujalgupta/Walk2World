@@ -1,22 +1,64 @@
-"""Generalized multi-view source-to-reconstruction reprojection evaluator (Phase 12).
+"""Generalized multi-view source-to-reconstruction reprojection & PnP audit (V2.3).
 
-Projects reconstructed 3D walls, doors, windows, and furniture corners back into
+Projects reconstructed 3D walls, doors, windows, and furniture boxes back into
 original source camera views using exact alignment parameters (`r_total`,
 `floor_y_raw`, `scale_meters_per_unit`), camera extrinsics/intrinsics, and
 preprocess mapping (`crop`, `pad`, `stretch`).
 
-Measures projected visibility coverage, bounding-box/centroid agreement against
-2D detections, and writes clean visual overlay PNGs when requested. Zero private
-measurements are ever read.
+Engine V2.3 additions:
+1. `audit_and_repair_camera_poses`: checks per-frame `(K, extrinsic)` against
+   `world_points`. When VGGT's pose head diverges from its point head (e.g.
+   >15 px median error), solves `cv2.solvePnPRansac` and accepts the repaired
+   pose ONLY when reprojection error drops substantially.
+2. True 3D near-plane (`z = 0.05`) segment clipping over all 12 box edges so
+   close-up cameras overlapping a large prop/wall never silently drop geometry.
+3. Complete coverage metrics (`eligible_detections`, `matched_projections`,
+   `unmatched_detections`, `unmatched_entities`, `match_coverage`,
+   `per_class_iou`, `per_frame_iou`, `visible_only_iou`, category aliasing).
+4. Optional visual overlay rendering (`render_reprojection_overlays`).
+
+Zero private measurements are ever read.
 """
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 
 from src.scene_reconstructor import compute_vggt_crop_params
+
+NEAR_Z = 0.05
+
+_BOX_EDGES = (
+    (0, 1), (1, 2), (2, 3), (3, 0),
+    (4, 5), (5, 6), (6, 7), (7, 4),
+    (0, 4), (1, 5), (2, 6), (3, 7),
+)
+
+_QUAD_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0))
+
+COMPATIBLE_CATEGORY_ALIASES: dict[str, set[str]] = {
+    "tv": {"tv", "laptop", "monitor", "screen"},
+    "laptop": {"laptop", "tv", "monitor", "screen"},
+    "cabinet": {"cabinet", "wardrobe", "bookshelf", "cupboard"},
+    "wardrobe": {"wardrobe", "cabinet", "bookshelf"},
+    "bookshelf": {"bookshelf", "cabinet", "shelf"},
+    "desk": {"desk", "counter", "table"},
+    "counter": {"counter", "desk", "table"},
+    "table": {"table", "desk", "counter"},
+    "refrigerator": {"refrigerator", "wardrobe", "appliance"},
+    "appliance": {"appliance", "microwave", "stove", "sink"},
+    "stove": {"stove", "appliance"},
+    "sink": {"sink", "appliance"},
+    "microwave": {"microwave", "appliance"},
+    "sofa": {"sofa", "chair"},
+    "chair": {"chair", "sofa"},
+    "door": {"door"},
+    "window": {"window"},
+}
 
 
 def _prop_box_corners_world(prop: dict[str, Any]) -> np.ndarray:
@@ -41,9 +83,35 @@ def _world_to_raw(pts_m: np.ndarray, alignment: dict[str, Any]) -> np.ndarray:
     R = np.asarray(alignment["r_total"], dtype=np.float64)
     floor_y = float(alignment["floor_y_raw"])
     scale = max(float(alignment["scale_meters_per_unit"]), 1e-6)
-    unscaled = pts_m / scale
+    unscaled = np.asarray(pts_m, dtype=np.float64) / scale
     unscaled[:, 1] += floor_y
     return unscaled @ R
+
+
+def _clip_segment_near_plane(p0: np.ndarray, p1: np.ndarray, near_z: float = NEAR_Z) -> tuple[np.ndarray, np.ndarray] | None:
+    """Clip a 3D segment in camera coordinates against z >= near_z."""
+    z0, z1 = float(p0[2]), float(p1[2])
+    if z0 < near_z and z1 < near_z:
+        return None
+    if z0 >= near_z and z1 >= near_z:
+        return p0, p1
+    t = (near_z - z0) / max(1e-9, (z1 - z0))
+    pi = p0 + t * (p1 - p0)
+    pi[2] = near_z
+    return (pi, p1) if z0 < near_z else (p0, pi)
+
+
+def _project_cam_pts_to_orig(
+    pts_cam: np.ndarray,
+    K: np.ndarray,
+    crop_params: dict[str, float],
+) -> np.ndarray:
+    proj = (K @ pts_cam.T).T
+    u_vggt = proj[:, 0] / np.maximum(proj[:, 2], 1e-6)
+    v_vggt = proj[:, 1] / np.maximum(proj[:, 2], 1e-6)
+    ox, oy = float(crop_params["offset_x"]), float(crop_params["offset_y"])
+    sx, sy = max(float(crop_params["scale_x"]), 1e-6), max(float(crop_params["scale_y"]), 1e-6)
+    return np.stack([(u_vggt + ox) / sx, (v_vggt + oy) / sy], axis=1)
 
 
 def _project_points_to_orig(
@@ -59,18 +127,155 @@ def _project_points_to_orig(
     t_cw = extrinsic_cw[:3, 3]
     pts_cam = pts_raw @ R_cw.T + t_cw
     z = pts_cam[:, 2]
-    front = z > 0.05
+    front = z > NEAR_Z
     u_v = np.zeros((len(pts_raw), 2), dtype=np.float64)
     if front.any():
-        proj = (K @ pts_cam[front].T).T
-        u_vggt = proj[:, 0] / proj[:, 2]
-        v_vggt = proj[:, 1] / proj[:, 2]
         params = compute_vggt_crop_params(orig_hw, vggt_hw, mode=preprocess_mode)
-        u_v[front, 0] = (u_vggt + params["offset_x"]) / max(params["scale_x"], 1e-6)
-        u_v[front, 1] = (v_vggt + params["offset_y"]) / max(params["scale_y"], 1e-6)
+        u_v[front] = _project_cam_pts_to_orig(pts_cam[front], K, params)
     h_orig, w_orig = orig_hw
     in_bounds = front & (u_v[:, 0] >= 0) & (u_v[:, 0] < w_orig) & (u_v[:, 1] >= 0) & (u_v[:, 1] < h_orig)
     return u_v, in_bounds
+
+
+def project_box_clipped(
+    pts_raw: np.ndarray,
+    K: np.ndarray,
+    extrinsic_cw: np.ndarray,
+    orig_hw: tuple[int, int],
+    vggt_hw: tuple[int, int],
+    preprocess_mode: str,
+) -> tuple[tuple[float, float, float, float] | None, list[tuple[tuple[float, float], tuple[float, float]]], int]:
+    """Project a 3D box (8 corners) or quad (4 corners) with near-plane clipping.
+
+    Returns `(clipped_bbox_xyxy, projected_segments_2d, visible_corner_count)`.
+    """
+    R_cw = extrinsic_cw[:3, :3]
+    t_cw = extrinsic_cw[:3, 3]
+    pts_cam = pts_raw @ R_cw.T + t_cw
+    params = compute_vggt_crop_params(orig_hw, vggt_hw, mode=preprocess_mode)
+    edges = _BOX_EDGES if len(pts_raw) == 8 else _QUAD_EDGES
+    h_orig, w_orig = orig_hw
+
+    clipped_pts: list[np.ndarray] = []
+    segs_2d: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    for i, j in edges:
+        seg = _clip_segment_near_plane(pts_cam[i], pts_cam[j], NEAR_Z)
+        if seg is None:
+            continue
+        uv = _project_cam_pts_to_orig(np.stack(seg, axis=0), K, params)
+        clipped_pts.append(uv)
+        segs_2d.append(((float(uv[0, 0]), float(uv[0, 1])), (float(uv[1, 0]), float(uv[1, 1]))))
+
+    if not clipped_pts:
+        return None, [], 0
+    all_uv = np.concatenate(clipped_pts, axis=0)
+    vis_corners = int(np.sum((pts_cam[:, 2] > NEAR_Z)))
+    x0, y0 = float(all_uv[:, 0].min()), float(all_uv[:, 1].min())
+    x1, y1 = float(all_uv[:, 0].max()), float(all_uv[:, 1].max())
+    # Reject completely off-screen projections
+    if x1 < 0 or x0 > w_orig or y1 < 0 or y0 > h_orig:
+        return None, [], vis_corners
+    bbox = (
+        float(np.clip(x0, 0.0, float(w_orig))),
+        float(np.clip(y0, 0.0, float(h_orig))),
+        float(np.clip(x1, 0.0, float(w_orig))),
+        float(np.clip(y1, 0.0, float(h_orig))),
+    )
+    if bbox[2] - bbox[0] < 2.0 or bbox[3] - bbox[1] < 2.0:
+        return None, [], vis_corners
+    return bbox, segs_2d, vis_corners
+
+
+def audit_and_repair_camera_poses(
+    world_points: np.ndarray,
+    extrinsic: np.ndarray,
+    intrinsic: np.ndarray,
+    *,
+    repair_threshold_px: float = 15.0,
+    min_inliers: int = 24,
+    grid_step: int = 24,
+) -> tuple[np.ndarray, list[dict[str, Any]]]:
+    """Audit per-frame VGGT camera pose vs `world_points` and repair via PnP RANSAC when divergent.
+
+    Only replaces a frame's extrinsic if:
+      - raw median reprojection error > `repair_threshold_px`, AND
+      - PnP finds >= `min_inliers` consistent correspondences, AND
+      - repaired median error < 0.5 * raw median error AND <= 25.0 px.
+    """
+    n_frames, h_v, w_v, _ = world_points.shape
+    repaired = np.array(extrinsic, dtype=np.float64, copy=True)
+    diagnostics: list[dict[str, Any]] = []
+
+    y_lo, y_hi = int(h_v * 0.10), int(h_v * 0.90)
+    x_lo, x_hi = int(w_v * 0.22), int(w_v * 0.78)
+    ys, xs = np.mgrid[y_lo:y_hi:grid_step, x_lo:x_hi:grid_step]
+
+    for fi in range(min(n_frames, len(extrinsic), len(intrinsic))):
+        K = np.asarray(intrinsic[fi], dtype=np.float64)
+        E = np.asarray(extrinsic[fi], dtype=np.float64)
+        p3 = world_points[fi][ys, xs].reshape(-1, 3).astype(np.float64)
+        uv = np.stack([xs.ravel(), ys.ravel()], axis=1).astype(np.float64)
+        ok = np.isfinite(p3).all(axis=1)
+        p3, uv = p3[ok], uv[ok]
+        if len(p3) < min_inliers:
+            diagnostics.append({
+                "frame_idx": fi,
+                "status": "insufficient_points",
+                "raw_median_px": None,
+                "repaired_median_px": None,
+                "was_repaired": False,
+            })
+            continue
+
+        pc = p3 @ E[:3, :3].T + E[:3, 3]
+        front = pc[:, 2] > NEAR_Z
+        if int(front.sum()) >= 8:
+            proj_raw = (K @ pc[front].T).T
+            uv_raw = proj_raw[:, :2] / np.maximum(proj_raw[:, 2:3], 1e-6)
+            raw_err = float(np.median(np.linalg.norm(uv_raw - uv[front], axis=1)))
+        else:
+            raw_err = float("inf")
+
+        was_repaired = False
+        rep_err = raw_err
+        rot_diff_deg = 0.0
+        inlier_count = 0
+        if raw_err > repair_threshold_px:
+            succ, rvec, tvec, inl = cv2.solvePnPRansac(
+                p3, uv, K, None, reprojectionError=5.0, iterationsCount=200, confidence=0.99
+            )
+            if succ and inl is not None and len(inl) >= min_inliers:
+                proj_pnp, _ = cv2.projectPoints(p3, rvec, tvec, K, None)
+                errs = np.linalg.norm(proj_pnp.reshape(-1, 2) - uv, axis=1)
+                cand_err = float(np.median(errs))
+                inlier_count = int(len(inl))
+                if cand_err < 0.5 * raw_err and cand_err <= 25.0:
+                    R_pnp, _ = cv2.Rodrigues(rvec)
+                    t_pnp = tvec.reshape(3)
+                    rot_diff_deg = float(math.degrees(math.acos(np.clip(
+                        (np.trace(R_pnp.T @ E[:3, :3]) - 1.0) * 0.5, -1.0, 1.0
+                    ))))
+                    if repaired.shape[1:] == (3, 4):
+                        repaired[fi, :3, :3] = R_pnp
+                        repaired[fi, :3, 3] = t_pnp
+                    else:
+                        repaired[fi] = np.eye(4, dtype=np.float64)
+                        repaired[fi, :3, :3] = R_pnp
+                        repaired[fi, :3, 3] = t_pnp
+                    rep_err = cand_err
+                    was_repaired = True
+
+        diagnostics.append({
+            "frame_idx": fi,
+            "status": "repaired_pnp" if was_repaired else ("consistent" if raw_err <= repair_threshold_px else "divergent_unrepaired"),
+            "raw_median_px": round(raw_err, 2) if math.isfinite(raw_err) else None,
+            "repaired_median_px": round(rep_err, 2) if math.isfinite(rep_err) else None,
+            "rotation_diff_deg": round(rot_diff_deg, 2),
+            "inliers": inlier_count,
+            "samples": int(len(p3)),
+            "was_repaired": was_repaired,
+        })
+    return repaired, diagnostics
 
 
 def _box_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
@@ -82,25 +287,8 @@ def _box_iou(a: tuple[float, float, float, float], b: tuple[float, float, float,
     return inter / max(1e-6, aa + ab - inter)
 
 
-def evaluate_reprojection_consistency(
-    manifest: dict[str, Any],
-    extrinsic: np.ndarray | None,
-    intrinsic: np.ndarray | None,
-    detections: dict[str, list[dict[str, Any]]],
-    orig_hw: tuple[int, int],
-    vggt_hw: tuple[int, int],
-) -> dict[str, Any]:
-    """Compute multi-view projected box IoU & center error between manifest props/doors and 2D detections."""
-    meta = manifest.get("reconstruction_meta") or {}
-    alignment = meta.get("alignment")
-    if alignment is None or extrinsic is None or intrinsic is None or len(extrinsic) == 0 or len(intrinsic) == 0:
-        return {"status": "unavailable", "reason": "missing_alignment_or_camera_parameters", "items": []}
-
-    mode = str(meta.get("vggt_preprocess_mode", "crop"))
-    h_orig, w_orig = orig_hw
-    diag_px = math.hypot(w_orig, h_orig)
-
-    # Collect target 3D boxes: props + doorway openings
+def collect_reprojection_entities(manifest: dict[str, Any]) -> list[tuple[str, str, np.ndarray]]:
+    """Collect 3D boxes/quads for all manifest props and wall openings."""
     entities: list[tuple[str, str, np.ndarray]] = []
     for p in manifest.get("props", []):
         entities.append((p["id"], str(p["category"]).lower(), _prop_box_corners_world(p)))
@@ -119,68 +307,231 @@ def evaluate_reprojection_consistency(
                 [ax + ux * s0, y1, az + uz * s0],
             ], dtype=np.float64)
             entities.append((o["id"], str(o["type"]).lower(), corners))
+    return entities
+
+
+def evaluate_reprojection_consistency(
+    manifest: dict[str, Any],
+    extrinsic: np.ndarray | None,
+    intrinsic: np.ndarray | None,
+    detections: dict[str, list[dict[str, Any]]],
+    orig_hw: tuple[int, int],
+    vggt_hw: tuple[int, int],
+    *,
+    world_points: np.ndarray | None = None,
+    repair_poses: bool = False,
+    min_det_score: float = 0.28,
+    min_match_iou: float = 0.05,
+    use_category_aliases: bool = False,
+) -> dict[str, Any]:
+    """Compute multi-view projected box IoU, center error, and full coverage metrics."""
+    meta = manifest.get("reconstruction_meta") or {}
+    alignment = meta.get("alignment")
+    if alignment is None or extrinsic is None or intrinsic is None or len(extrinsic) == 0 or len(intrinsic) == 0:
+        return {"status": "unavailable", "reason": "missing_alignment_or_camera_parameters", "items": []}
+
+    active_ext = np.asarray(extrinsic, dtype=np.float64)
+    camera_diag: list[dict[str, Any]] = []
+    repaired_count = 0
+    if repair_poses and world_points is not None:
+        active_ext, camera_diag = audit_and_repair_camera_poses(world_points, active_ext, intrinsic)
+        repaired_count = sum(1 for d in camera_diag if d.get("was_repaired"))
+
+    mode = str(meta.get("vggt_preprocess_mode", "crop"))
+    h_orig, w_orig = orig_hw
+    diag_px = math.hypot(w_orig, h_orig)
+    entities = collect_reprojection_entities(manifest)
+    entity_cats = {ecat for _, ecat, _ in entities}
 
     from src.scene_reconstructor import _parse_frame_index, normalize_label
     records: list[dict[str, Any]] = []
     ious: list[float] = []
     center_errs_rel: list[float] = []
+    per_class: dict[str, list[float]] = {}
+    per_frame: dict[int, list[float]] = {}
+    matched_entities: set[str] = set()
+    eligible_dets = 0
+    matched_dets = 0
+    unmatched_dets: list[dict[str, Any]] = []
 
     for fi_ord, (fname, items) in enumerate(detections.items()):
         s_idx = _parse_frame_index(fname, fi_ord)
-        if s_idx >= len(extrinsic) or s_idx >= len(intrinsic):
+        if s_idx >= len(active_ext) or s_idx >= len(intrinsic):
             continue
         K = intrinsic[s_idx]
-        ext = extrinsic[s_idx]
-        det_by_cat: dict[str, list[tuple[float, float, float, float]]] = {}
-        for it in items:
-            if float(it.get("score", 0.0)) < 0.28:
-                continue
-            cl = normalize_label(it.get("label", ""))
-            det_by_cat.setdefault(cl, []).append(tuple(float(v) for v in it["box_xyxy"]))
+        ext = active_ext[s_idx]
 
-        for eid, ecat, corners_m in entities:
-            cand_boxes = det_by_cat.get(ecat, [])
-            if not cand_boxes:
+        det_list: list[tuple[int, str, str, tuple[float, float, float, float], float]] = []
+        for di, it in enumerate(items):
+            sc = float(it.get("score", 0.0))
+            if sc < min_det_score:
                 continue
-            raw = _world_to_raw(corners_m, alignment)
-            uv, in_b = _project_points_to_orig(raw, K, ext, orig_hw, vggt_hw, mode)
-            if int(in_b.sum()) < 2:
-                continue
-            pts_vis = uv[in_b]
-            pbox = (
-                float(np.clip(pts_vis[:, 0].min(), 0, w_orig)),
-                float(np.clip(pts_vis[:, 1].min(), 0, h_orig)),
-                float(np.clip(pts_vis[:, 0].max(), 0, w_orig)),
-                float(np.clip(pts_vis[:, 1].max(), 0, h_orig)),
+            raw_lbl = str(it.get("label", ""))
+            cl = normalize_label(raw_lbl)
+            # Keep raw 'laptop' distinct when matching aliased laptop entities
+            if use_category_aliases and "laptop" in raw_lbl.lower():
+                cl = "laptop"
+            allowed = (cl in entity_cats) or (
+                use_category_aliases and bool(COMPATIBLE_CATEGORY_ALIASES.get(cl, {cl}) & entity_cats)
             )
+            if not allowed:
+                continue
+            det_list.append((di, raw_lbl, cl, tuple(float(v) for v in it["box_xyxy"]), sc))
+        eligible_dets += len(det_list)
+
+        # Project every entity once per frame with true near-plane clipping
+        projected: list[tuple[str, str, tuple[float, float, float, float], int]] = []
+        for eid, ecat, corners_m in entities:
+            raw = _world_to_raw(corners_m, alignment)
+            pbox, _segs, vis_c = project_box_clipped(raw, K, ext, orig_hw, vggt_hw, mode)
+            if pbox is not None:
+                projected.append((eid, ecat, pbox, vis_c))
+
+        frame_matched_det_indices: set[int] = set()
+        for eid, ecat, pbox, vis_c in projected:
+            compat = COMPATIBLE_CATEGORY_ALIASES.get(ecat, {ecat}) if use_category_aliases else {ecat}
             best_iou = 0.0
             best_det = None
-            for db in cand_boxes:
+            best_di = -1
+            best_raw = ""
+            for di, raw_lbl, dcat, db, _sc in det_list:
+                if dcat not in compat:
+                    continue
                 v = _box_iou(pbox, db)
                 if v > best_iou:
                     best_iou = v
                     best_det = db
-            if best_det is not None and best_iou > 0.05:
+                    best_di = di
+                    best_raw = raw_lbl
+            if best_det is not None and best_iou > min_match_iou:
                 pc = (0.5 * (pbox[0] + pbox[2]), 0.5 * (pbox[1] + pbox[3]))
                 dc = (0.5 * (best_det[0] + best_det[2]), 0.5 * (best_det[1] + best_det[3]))
                 cerr_rel = math.hypot(pc[0] - dc[0], pc[1] - dc[1]) / max(diag_px, 1.0)
                 ious.append(best_iou)
                 center_errs_rel.append(cerr_rel)
+                per_class.setdefault(ecat, []).append(best_iou)
+                per_frame.setdefault(s_idx, []).append(best_iou)
+                matched_entities.add(eid)
+                frame_matched_det_indices.add(best_di)
                 records.append({
                     "frame_idx": s_idx,
                     "entity_id": eid,
                     "category": ecat,
+                    "raw_label": best_raw,
                     "iou": round(best_iou, 4),
                     "center_error_rel_diag": round(cerr_rel, 4),
+                    "visible_corners": vis_c,
                     "projected_box_xyxy": [round(v, 1) for v in pbox],
                     "detected_box_xyxy": [round(v, 1) for v in best_det],
                 })
 
+        matched_dets += len(frame_matched_det_indices)
+        for di, raw_lbl, dcat, db, sc in det_list:
+            if di not in frame_matched_det_indices:
+                unmatched_dets.append({
+                    "frame_idx": s_idx,
+                    "det_idx": di,
+                    "raw_label": raw_lbl,
+                    "category": dcat,
+                    "score": round(sc, 3),
+                })
+
+    unmatched_entities = sorted({eid for eid, _, _ in entities} - matched_entities)
     return {
         "status": "evaluated" if records else "no_matching_projections",
+        "poses_repaired_count": repaired_count,
+        "camera_consistency": camera_diag,
+        "eligible_detections": eligible_dets,
+        "matched_detections": matched_dets,
         "matched_projections": len(records),
+        "match_coverage": round(matched_dets / max(1, eligible_dets), 4) if eligible_dets else 0.0,
+        "unmatched_detection_count": len(unmatched_dets),
+        "unmatched_entities": unmatched_entities,
         "mean_iou": round(float(np.mean(ious)), 4) if ious else None,
         "median_iou": round(float(np.median(ious)), 4) if ious else None,
         "mean_center_error_rel_diag": round(float(np.mean(center_errs_rel)), 4) if center_errs_rel else None,
+        "per_class_iou": {k: round(float(np.mean(v)), 4) for k, v in sorted(per_class.items())},
+        "per_frame_iou": {str(k): round(float(np.mean(v)), 4) for k, v in sorted(per_frame.items())},
         "items": records,
     }
+
+
+def render_reprojection_overlays(
+    manifest: dict[str, Any],
+    extrinsic: np.ndarray,
+    intrinsic: np.ndarray,
+    detections: dict[str, list[dict[str, Any]]],
+    keyframes_dir: str | Path,
+    out_dir: str | Path,
+    *,
+    frame_indices: list[int] | None = None,
+    vggt_hw: tuple[int, int] = (518, 518),
+    world_points: np.ndarray | None = None,
+    repair_poses: bool = False,
+) -> list[str]:
+    """Render side-by-side PNG overlays of projected 3D wireframe boxes vs 2D detections."""
+    meta = manifest.get("reconstruction_meta") or {}
+    alignment = meta.get("alignment")
+    if alignment is None:
+        return []
+    kf_path = Path(keyframes_dir)
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    active_ext = np.asarray(extrinsic, dtype=np.float64)
+    if repair_poses and world_points is not None:
+        active_ext, _ = audit_and_repair_camera_poses(world_points, active_ext, intrinsic)
+    mode = str(meta.get("vggt_preprocess_mode", "crop"))
+    entities = collect_reprojection_entities(manifest)
+
+    from src.scene_reconstructor import _parse_frame_index
+    written: list[str] = []
+    for fi_ord, (fname, items) in enumerate(detections.items()):
+        s_idx = _parse_frame_index(fname, fi_ord)
+        if frame_indices is not None and s_idx not in frame_indices:
+            continue
+        if s_idx >= len(active_ext) or s_idx >= len(intrinsic):
+            continue
+        img_file = kf_path / fname
+        if not img_file.exists():
+            continue
+        img = cv2.imread(str(img_file))
+        if img is None:
+            continue
+        h_orig, w_orig = img.shape[:2]
+        canvas = img.copy()
+
+        # Green dashed/thin boxes: 2D detections
+        for it in items:
+            if float(it.get("score", 0.0)) < 0.30:
+                continue
+            x0, y0, x1, y1 = [int(round(float(v))) for v in it["box_xyxy"]]
+            cv2.rectangle(canvas, (x0, y0), (x1, y1), (60, 210, 90), 2)
+            cv2.putText(canvas, f"{it.get('label','')} {float(it.get('score',0)):.2f}",
+                        (max(4, x0), max(16, y0 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (60, 230, 90), 1, cv2.LINE_AA)
+
+        # Cyan wireframes: projected 3D manifest boxes
+        K, ext = intrinsic[s_idx], active_ext[s_idx]
+        for eid, ecat, corners_m in entities:
+            raw = _world_to_raw(corners_m, alignment)
+            pbox, segs, _vis = project_box_clipped(raw, K, ext, (h_orig, w_orig), vggt_hw, mode)
+            if pbox is None:
+                continue
+            color = (255, 190, 40) if ecat in ("door", "window") else (255, 140, 0)
+            for (ax, ay), (bx, by) in segs:
+                if not all(math.isfinite(float(v)) for v in (ax, ay, bx, by)):
+                    continue
+                p0 = (max(-10000, min(10000, int(round(float(ax))))), max(-10000, min(10000, int(round(float(ay))))))
+                p1 = (max(-10000, min(10000, int(round(float(bx))))), max(-10000, min(10000, int(round(float(by))))))
+                ok, c0, c1 = cv2.clipLine((0, 0, w_orig, h_orig), p0, p1)
+                if ok:
+                    cv2.line(canvas, c0, c1, color, 2, cv2.LINE_AA)
+            cv2.putText(canvas, eid, (max(4, int(pbox[0])), min(h_orig - 6, max(16, int(pbox[1]) + 14))),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+
+        banner = f"Frame {s_idx:02d} | Green=2D Detections | Cyan/Gold=3D Reprojection"
+        cv2.rectangle(canvas, (0, 0), (w_orig, 26), (18, 22, 30), -1)
+        cv2.putText(canvas, banner, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (240, 244, 250), 1, cv2.LINE_AA)
+        dst = out_path / f"reproj_frame_{s_idx:02d}.png"
+        cv2.imwrite(str(dst), canvas)
+        written.append(str(dst))
+    return written

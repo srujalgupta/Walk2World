@@ -372,6 +372,7 @@ def select_stylized_asset_id(prop_cfg: dict[str, Any], catalog: dict[str, Any] |
         "refrigerator": "kenney/refrigerator",
         "microwave": "kenney/microwave",
         "appliance": "kenney/appliance",
+        "laptop": "kenney/laptop",
         "rug": "kenney/rug_rect",
     }
     return direct_map.get(cat, "kenney/cabinet_drawer")

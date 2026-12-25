@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-25 - Engine V2.3: PnP pose repair, context-aware semantics, split-storage dedup, guarded counter continuity & Studio migration (Antigravity)
+
+- `src/reprojection.py`: `audit_and_repair_camera_poses`, near-plane box clipping,
+  coverage/per-class/per-frame metrics, category aliasing, `cv2.clipLine` overlays.
+- `src/semantic_classification.py`: context-aware refinement (`laptop` vs `tv`
+  strict majority, low-elevation range-hood downgrade, `manual_review_required`).
+- `src/multiview_refinement.py`: bounded coordinate-search refinement with
+  strict no-regression guard.
+- `src/object_relations.py`: `analyze_split_storage_duplicates` and
+  `grazing_contact_review`.
+- `src/scene_reconstructor.py`: opt-in `relation_policy="v2_3_clean"`,
+  `repair_camera_poses`, and `_connect_collinear_counters_v23` with depth/height/
+  appliance/door/tall-cabinet checks, base-cabinet support, merge confidence, and
+  reversible `merged_counter_segments` provenance.
+- `src/asset_library.py` & `src/room_builder.py`: `"laptop": "kenney/laptop"`
+  and mattress-top seating.
+- `src/evaluation/metrics.py`: skip `None` heights in dimension-only eval.
+- `viewer/project.mjs` & `viewer/index.html`: `planSaveMigration` /
+  `applySaveMigration`, migration preview UI, Engine V2.3 selector discovery,
+  dynamic `Laptop` label.
+- Added `tests/test_engine_v2_3.py` (6 tests), Node migration test (18th JS
+  test), and `docs/engine_v2_3_report.md`.
+
 ## 2026-12-25 - Engine V2.2: Kitchen dedup & counter continuity, PBR roughness fix, reprojection & Studio version selector (Antigravity)
 
 - `src/object_relations.py` & `src/scene_reconstructor.py` (opt-in

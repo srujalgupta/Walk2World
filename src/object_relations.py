@@ -173,15 +173,92 @@ def analyze_upper_cabinet_duplicates(
     return findings
 
 
+def analyze_split_storage_duplicates(
+    props: list[dict[str, Any]],
+    *,
+    min_containment: float = 0.50,
+    min_intersection_vol_m3: float = 0.12,
+    min_height_ratio: float = 0.80,
+    min_vertical_overlap_frac: float = 0.80,
+    max_elevation_diff_m: float = 0.08,
+) -> list[dict[str, Any]]:
+    """Detect tall compatible storage/appliance split duplicates (e.g. mirrored wardrobe/fridge).
+
+    Catches objects split across adjacent panels or viewing angles where 2D IoU is
+    moderate (e.g. 0.30..0.77) but containment, height match, floor elevation,
+    intersection volume, and shared frame evidence strongly point to one entity.
+    """
+    compat_pairs = {
+        frozenset(("refrigerator", "wardrobe")),
+        frozenset(("refrigerator", "cabinet")),
+        frozenset(("cabinet", "wardrobe")),
+    }
+    shapes = {p["id"]: footprint(p) for p in props}
+    findings: list[dict[str, Any]] = []
+    for a, b in combinations(props, 2):
+        ca, cb = str(a.get("category", "")), str(b.get("category", ""))
+        if ca != cb and frozenset((ca, cb)) not in compat_pairs:
+            continue
+        ya0, yb0 = float(a.get("elevation_m", 0.0)), float(b.get("elevation_m", 0.0))
+        if abs(ya0 - yb0) > max_elevation_diff_m:
+            continue
+        ha, hb = float(a["size_whd"][1]), float(b["size_whd"][1])
+        h_ratio = min(ha, hb) / max(1e-6, max(ha, hb))
+        if min(ha, hb) < 1.10 or h_ratio < min_height_ratio:
+            continue
+        v_ov = min(ya0 + ha, yb0 + hb) - max(ya0, yb0)
+        v_frac = v_ov / max(1e-6, min(ha, hb))
+        if v_frac < min_vertical_overlap_frac:
+            continue
+        pa, pb = shapes[a["id"]], shapes[b["id"]]
+        inter = float(pa.intersection(pb).area)
+        if inter <= 1e-4:
+            continue
+        union = max(1e-6, float(pa.area + pb.area - inter))
+        min_a = max(1e-6, min(float(pa.area), float(pb.area)))
+        iou = inter / union
+        cont = inter / min_a
+        ivol = inter * v_ov
+        frames_a, frames_b = _observation_frame_set(a), _observation_frame_set(b)
+        shared = sorted(frames_a & frames_b)
+        if not shared:
+            continue
+        if cont < min_containment or ivol < min_intersection_vol_m3:
+            continue
+        conf_a, conf_b = float(a.get("confidence", 0.0)), float(b.get("confidence", 0.0))
+        # Prefer wardrobe/cabinet when a mirror-bearing unit triggered a refrigerator label alongside more frames
+        score_a = (1 if ca in {"wardrobe", "cabinet"} else 0, len(frames_a), conf_a, float(pa.area))
+        score_b = (1 if cb in {"wardrobe", "cabinet"} else 0, len(frames_b), conf_b, float(pb.area))
+        keep, drop = (a, b) if score_a >= score_b else (b, a)
+        findings.append({
+            "keep_id": keep["id"],
+            "keep_category": keep.get("category"),
+            "keep_confidence": round(float(keep.get("confidence", 0.0)), 3),
+            "duplicate_id": drop["id"],
+            "duplicate_category": drop.get("category"),
+            "duplicate_confidence": round(float(drop.get("confidence", 0.0)), 3),
+            "footprint_iou": round(iou, 4),
+            "containment_min": round(cont, 4),
+            "height_ratio": round(h_ratio, 4),
+            "vertical_overlap_frac": round(v_frac, 4),
+            "intersection_volume_m3": round(ivol, 5),
+            "shared_frames": shared,
+            "classification": "split_storage_duplicate",
+        })
+    return findings
+
+
 def merge_confirmed_duplicates(
     props: list[dict[str, Any]],
     *,
     min_frame_overlap: float = 0.5,
     include_upper_cabinets: bool = False,
+    include_split_storage: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Merge only high-evidence same-object multi-label duplicates, preserving provenance."""
     findings = analyze_cross_category_duplicates(props)
     upper_findings = analyze_upper_cabinet_duplicates(props) if include_upper_cabinets else []
+    split_findings = analyze_split_storage_duplicates(props) if include_split_storage else []
     dropped: dict[str, dict[str, Any]] = {}
     merge_targets: dict[str, list[dict[str, Any]]] = {}
     for f in findings:
@@ -195,7 +272,7 @@ def merge_confirmed_duplicates(
             continue
         dropped[dup_id] = f
         merge_targets.setdefault(keep_id, []).append(f)
-    for f in upper_findings:
+    for f in upper_findings + split_findings:
         dup_id = f["duplicate_id"]
         keep_id = f["keep_id"]
         if dup_id in dropped or keep_id in dropped:
@@ -257,10 +334,14 @@ def classify_scene_overlaps(props: list[dict[str, Any]]) -> dict[str, Any]:
             cls = "built_in_base_cabinet"
         elif "counter" in cats and "cabinet" in cats and max(ya0, yb0) >= 1.0:
             cls = "wall_mounted_object"
-        elif "bed" in cats and "tv" in cats:
+        elif "bed" in cats and ("tv" in cats or "laptop" in cats):
             cls = "valid_stacking"
         elif cats in ({"desk", "counter"}, {"desk", "table"}, {"refrigerator", "wardrobe"}) and iou >= 0.78:
             cls = "duplicate_detection"
+        elif cats in ({"refrigerator", "wardrobe"}, {"refrigerator", "cabinet"}, {"cabinet", "wardrobe"}) and cont >= 0.50 and (inter * v_ov) >= 0.12:
+            cls = "split_storage_duplicate"
+        elif (inter * v_ov) < 0.02 and cont < 0.12:
+            cls = "grazing_contact_review"
         else:
             cls = "physical_collision_or_uncertain"
         counts[cls] = counts.get(cls, 0) + 1
@@ -275,10 +356,11 @@ def classify_scene_overlaps(props: list[dict[str, Any]]) -> dict[str, Any]:
             "intersection_volume_m3": round(inter * v_ov, 5),
             "classification": cls,
         })
-    problem_count = sum(counts.get(k, 0) for k in ("duplicate_detection", "upper_cabinet_duplicate", "physical_collision_or_uncertain"))
+    problem_count = sum(counts.get(k, 0) for k in ("duplicate_detection", "upper_cabinet_duplicate", "split_storage_duplicate", "physical_collision_or_uncertain"))
     return {
         "total_overlaps": len(pairs),
         "problematic_overlaps": problem_count,
+        "grazing_contacts": counts.get("grazing_contact_review", 0),
         "counts_by_class": counts,
         "pairs": pairs,
     }
