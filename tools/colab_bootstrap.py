@@ -45,8 +45,9 @@ def start(config, embedded=None):
     if any(k in {"src", "vggt", "tools"} or k.startswith(("src.", "vggt.", "tools.")) for k in sys.modules):
         raise RuntimeError("Restart with a clean runtime")
     drive = Path(config["drive_root"]).resolve()
-    if not drive.is_relative_to("/content/drive") or not (drive/"test_videos").is_dir():
-        raise ValueError("Inspect the mounted Walk2World folder and correct drive_root")
+    vsub = config.get("drive_videos_subpath") or "test_videos"
+    if not drive.is_relative_to("/content/drive") or not (drive/vsub).is_dir():
+        raise ValueError("Inspect the mounted Walk2World folder and correct drive_root/drive_videos_subpath")
     # Some DriveFS builds expose the folder ID. Never infer it from the name alone.
     try:
         actual = os.getxattr(drive, "user.drive.id").decode()
@@ -58,7 +59,7 @@ def start(config, embedded=None):
     for name, expected in config["videos"].items():
         if not re.fullmatch(r"[A-Za-z0-9_-]+\.(mp4|mov|avi|mkv|webm)", name, re.I):
             raise ValueError("Use simple video filenames")
-        if digest(drive/"test_videos"/name) != expected:
+        if digest(drive/vsub/name) != expected:
             raise ValueError(f"Source video mismatch for {name}")
     if not config["videos"] or not re.fullmatch(r"[0-9a-f]{32}", config["batch"]):
         raise ValueError("Set videos and a valid batch ID")

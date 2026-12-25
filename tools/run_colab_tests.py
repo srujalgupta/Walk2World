@@ -365,7 +365,10 @@ def review(folder,config,*,recovery=None):
             raise ValueError("Unverified source, device or incomplete scene")
         verify_inference(inference,journal["keyframe_selection"],journal["identity"]["inputs"])
         if recovery:
-            if file_digest(project_path(ROOT/"test_videos",name))!=digest:
+            vdir_r = Path(config.get("local_videos_dir") or "test_videos")
+            if not vdir_r.is_absolute():
+                vdir_r = ROOT / vdir_r
+            if file_digest(project_path(vdir_r,name))!=digest:
                 raise ValueError(f"Original video changed for {stem}")
             checks[stem]=verify_recovery(project_path(recovery,stem),result,inference)
         for k in ("vggt","dino","sam"):
