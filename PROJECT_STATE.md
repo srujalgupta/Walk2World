@@ -1,5 +1,17 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2.6, external dataset prep & V3.0 multi-room foundation (Antigravity)
+
+Built & CPU-verified opt-in **Engine V2.6** (`relation_policy="v2_6_clean"`), **external dataset registration/isolation**, dataset-driven **Colab batch automation**, and experimental **Engine V3.0 multi-room foundation** on `checkpoint/colab-validation-20261223` (`5213e00` CI **success**; `main` untouched at `3515e5d`):
+
+1. **External Dataset Discovery & Isolation (`src/dataset_registry.py`)**: located `My Drive/Walk2World/Walk2World_External_Test_01/` (`friend_bedroom_01.mp4` development, `friend_bedroom_02.mp4` **locked** reserved holdout, `friend_full_house_01.mp4` **deferred** multi-room). Cross-device inspection confirmed `1080×1920`, `59.99 fps`, `yuvj420p`, `24 mm f/1.78`, `rotation_deg=270` header decoded upright portrait `1920×1080` by OpenCV `ORIENT_AUTO=1.0` (`sharpness=472.77`, `weak_overlap=13/23`).
+2. **Engine V2.6 Strict 1-to-1 Reprojection (`src/reprojection.py`)**: eliminated V2.5 greedy multi-entity stealing (`room_02` `multi_assigned: 11 → 0`, `Sink_01` no longer steals `water purifier`, `unique_matched: 65 → 66/162`, `mean IoU: 0.4354 → 0.4675`, `center err: 0.0875 → 0.0712`, `ambiguous_candidates=33`).
+3. **Coordinate Round-Trip Audit (`tests/test_coordinate_roundtrip.py`)**: automated `world_m ↔ raw_vggt`, portrait `crop`/`pad`/`stretch`, and near-plane clipping tests.
+4. **Informative Walkthrough Viewpoint Scoring (`viewer/editor.mjs`)**: `scoreWalkthroughViewpoint` scores visible furniture + openings + open sightline instead of bare wall distance (20th JS test added).
+5. **Dataset-Driven Colab Prep (`tools/run_colab_tests.py`, `tools/colab_job.py`)**: added `--videos-dir`, `--drive-videos-subpath`, and `plan_temporal_windows`; Colab CLI verified idle/free (**no cloud write or GPU run executed yet pending explicit user approval**).
+6. **Experimental Engine V3.0 Multi-Room Foundation (`src/multi_room.py`, `tests/test_multi_room_v3.py`)**: Umeyama `Sim(3)` overlapping-window alignment, trajectory cut/drift segmentation, room-revisit loop closure, opposite-side shared doorway association, and Unity-compatible `export_house_bundle`.
+7. **Final verification (`outputs/test_suite_rqdd0ds6/receipt.json`, exit `0`)**: Python **`333 passed, 2 skipped`** (`90.91 s`), Node **`20/20`** (`321.3 ms`), `6/6` strict GLB exports, offline Chromium (`outputs/webgl_15hidp49`, exit `0`), Playwright kitchen walkthrough framing verified (`camera_clear=true`, `4.2 m` framing slab/sink/cupboards/fridge/microwave/shelf!), **`231/231` original hashes**, `review_changes` **`19 changed, 0 flagged`**. Report: `docs/engine_v2_6_and_external_prep_report.md`.
+
 ## 2026-12-25 - Engine V2.5 verified: Structural decomposition, furniture completion, colour-independent fabric clustering & CI fix (Antigravity)
 
 Completed & verified opt-in Reconstruction Engine V2.5 (`relation_policy="v2_5_clean"`) on

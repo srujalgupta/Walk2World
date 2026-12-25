@@ -3378,7 +3378,7 @@ def reconstruct_scene(
         # Re-seat countertop fixtures onto any unified slab cleanly
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         overlap_audit = classify_scene_overlaps(props_final)
-    elif relation_policy in ("v2_3_clean", "v2_5_clean"):
+    elif relation_policy in ("v2_3_clean", "v2_5_clean", "v2_6_clean"):
         from src.object_relations import (
             classify_scene_overlaps,
             infer_support_relationships,
@@ -3392,7 +3392,7 @@ def reconstruct_scene(
             include_split_storage=True,
         )
         props_final, counter_merges_audit = _connect_collinear_counters_v23(props_final, walls=walls_cfg)
-        if relation_policy == "v2_5_clean":
+        if relation_policy in ("v2_5_clean", "v2_6_clean"):
             from src.object_completion import apply_occlusion_aware_completion
             from src.structural_decomposition import decompose_compound_counters
             # Collect aligned 3D point clouds & per-frame bounds from existing `lifted` observations
@@ -3453,8 +3453,8 @@ def reconstruct_scene(
             )
 
         props_final = _seat_counter_appliances_and_cleanup(props_final)
-        # In V2.5, gently seat any `appliance` resting near a decomposed counter top (±0.18 m)
-        if relation_policy == "v2_5_clean":
+        # In V2.5+, gently seat any `appliance` resting near a decomposed counter top (±0.18 m)
+        if relation_policy in ("v2_5_clean", "v2_6_clean"):
             dec_counters = [c for c in props_final if c.get("category") == "counter" and c.get("decomposed_from")]
             for p in props_final:
                 if p.get("category") not in {"appliance", "microwave", "stove"}:
@@ -3483,7 +3483,9 @@ def reconstruct_scene(
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_5_clean":
+    if relation_policy == "v2_6_clean":
+        engine_version = "2.6"
+    elif relation_policy == "v2_5_clean":
         engine_version = "2.5"
     elif relation_policy == "v2_3_clean":
         engine_version = "2.3"

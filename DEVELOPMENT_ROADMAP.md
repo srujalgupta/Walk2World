@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2.6, external prep & V3.0 foundation (Antigravity)
+
+Completed CPU-side Engine V2.6 (`one_to_one` reprojection fixing `11` multi-entity steals, coordinate round-trip audit, informative walkthrough viewpoint scoring), external dataset registry with locked reserved holdout (`friend_bedroom_02`), dataset-driven Colab dry-run prep (`Walk2World_External_Test_01/friend_bedroom_01.mp4`), and experimental Engine V3.0 multi-room foundation (`Sim(3)` window alignment, cuts/drift, revisits, shared doorways, house bundle). Next: authorize one free T4 Colab baseline run for `friend_bedroom_01.mp4`, refine V2.6 on development data, freeze V2.6, run reserved `friend_bedroom_02.mp4` validation, then experimental V3.0 on `friend_full_house_01.mp4`.
+
 ## 2026-12-25 - Engine V2.5 verified (Antigravity)
 
 Implemented bimodal structural decomposition (`Counter_04` → counter + air gap + shelf, `0` problematic overlaps in both rooms), occlusion-aware furniture completion with per-axis edge clamping (`Bed_01` recovered horizontal bounds), colour-independent texture-first `k=2` fabric clustering (removed blue hue bias), CI `existsSync` fix for `ac60256`, and verified dual review packages. Next: kitchen walkthrough initial framing toward counters, remaining `Appliance_02` / `Appliance_01` edge polish, authorized metric depth / public dataset evaluation, real continuous multi-room video, Unity 6 Editor testing.

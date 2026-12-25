@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-25 - Engine V2.6, external dataset registry, Colab prep & V3.0 multi-room foundation (Antigravity)
+
+- `src/dataset_registry.py`: private dataset registry, cross-device video metadata (OpenCV decoded dims + ffprobe, no GPS/location), fail-closed reserved holdout lock, `plan_temporal_windows`.
+- `src/reprojection.py`: opt-in `one_to_one=True` conflict-free assignment with `ambiguous_candidates` logging.
+- `src/scene_reconstructor.py`: added opt-in `relation_policy="v2_6_clean"` (`engine_version="2.6"`).
+- `viewer/editor.mjs` & `viewer/index.html`: `scoreWalkthroughViewpoint` informative framing and Engine V2.6 auto-discovery probe.
+- `tools/run_colab_tests.py` & `tools/colab_job.py`: `--videos-dir` and `--drive-videos-subpath` support.
+- `src/multi_room.py`: experimental V3.0 `align_overlapping_windows_sim3`, `estimate_trajectory_segments`, `detect_room_revisits`, `associate_shared_doorways`, and `export_house_bundle`.
+- Added `tests/test_coordinate_roundtrip.py`, `tests/test_multi_room_v3.py`, `tests/test_engine_v2_6.py`, 20th JS test, and `docs/engine_v2_6_and_external_prep_report.md`.
+
 ## 2026-12-25 - Engine V2.5: Structural decomposition, furniture completion, colour-independent fabric & CI fix (Antigravity)
 
 - `src/structural_decomposition.py`: bimodal counter+shelf decomposition with reversible `parent_compound_id` provenance and unimodal solid furniture protection.

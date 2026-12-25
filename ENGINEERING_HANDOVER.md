@@ -1,5 +1,16 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2.6, external prep & V3.0 foundation (Antigravity)
+
+- `src/dataset_registry.py`: private registry, OpenCV decoded-dim + ffprobe metadata (no GPS/location), fail-closed reserved-holdout lock, `plan_temporal_windows`.
+- `src/reprojection.py`: opt-in `one_to_one=True` conflict-free assignment (`room_02` `multi_assigned: 11 → 0`, `IoU 0.4354 → 0.4675`, `cErr 0.0875 → 0.0712`, `Sink_01` purifier fix).
+- `src/scene_reconstructor.py`: added opt-in `relation_policy="v2_6_clean"` (`engine_version="2.6"`).
+- `viewer/editor.mjs` + `viewer/index.html`: `scoreWalkthroughViewpoint` (visible props + openings + sightline) and Engine V2.6 auto-discovery probe.
+- `tools/run_colab_tests.py` + `tools/colab_job.py`: `--videos-dir` / `--drive-videos-subpath` for `Walk2World_External_Test_01` (dry-run ready; awaiting user approval before `--execute --confirm-free`).
+- `src/multi_room.py`: experimental V3.0 helpers (`align_overlapping_windows_sim3`, `estimate_trajectory_segments`, `detect_room_revisits`, `associate_shared_doorways`, `export_house_bundle`).
+- Tests: `tests/test_coordinate_roundtrip.py`, `tests/test_multi_room_v3.py`, `tests/test_engine_v2_6.py`, and 20th JS test in `tests/test_studio_editor.mjs`.
+- Report: `docs/engine_v2_6_and_external_prep_report.md`.
+
 ## 2026-12-25 - Engine V2.5 verified (Antigravity)
 
 Built & verified opt-in Engine V2.5 (`relation_policy="v2_5_clean"`) on `checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`):

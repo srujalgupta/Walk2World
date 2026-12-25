@@ -6,7 +6,7 @@ import {
   applyMultiReferenceCalibration, resetCalibrationToBase,
   updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
   reclassifyProp, mergeDuplicateProps, transformWithChildren,
-  isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline,
+  isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline, scoreWalkthroughViewpoint,
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
 } from "../viewer/editor.mjs";
 import { Project, doorAngle, planSaveMigration, applySaveMigration } from "../viewer/project.mjs";
@@ -239,4 +239,30 @@ test("selectWalkthroughSpawn avoids L-shaped concave corner wall and faces open 
   const spC = selectWalkthroughSpawn(concave);
   assert.equal(spC.clear, true);
   assert.equal(isWalkPositionClear(concave, spC.x, spC.z, 0.28).clear, true);
+});
+
+test("scoreWalkthroughViewpoint prefers informative furniture/openings over bare wing wall", () => {
+  const lroom = {
+    floor: { y: 0, polygon_xz: [[0, 0], [5, 0], [5, 2], [2, 2], [2, 5], [0, 5]] },
+    ceiling_height_m: 2.6,
+    walls: [
+      { id: "W0", start_xz: [0, 0], end_xz: [5, 0], thickness_m: 0.14, openings: [{ id: "Win_1", type: "window", offset_m: 1.0, width_m: 1.2, height_m: 1.1, sill_m: 0.9 }] },
+      { id: "W1", start_xz: [5, 0], end_xz: [5, 2], thickness_m: 0.14, openings: [] },
+      { id: "W2", start_xz: [5, 2], end_xz: [2, 2], thickness_m: 0.14, openings: [] },
+      { id: "W3", start_xz: [2, 2], end_xz: [2, 5], thickness_m: 0.14, openings: [] },
+      { id: "W4", start_xz: [2, 5], end_xz: [0, 5], thickness_m: 0.14, openings: [] },
+      { id: "W5", start_xz: [0, 5], end_xz: [0, 0], thickness_m: 0.14, openings: [] },
+    ],
+    props: [
+      { id: "C1", category: "counter", center_xyz: [1.0, 0.45, 0.4], size_whd: [1.2, 0.9, 0.55], elevation_m: 0, yaw_deg: 0 },
+      { id: "S1", category: "sink", center_xyz: [1.6, 0.9, 0.4], size_whd: [0.5, 0.2, 0.45], elevation_m: 0.85, yaw_deg: 0 },
+      { id: "F1", category: "refrigerator", center_xyz: [0.4, 0.9, 1.5], size_whd: [0.6, 1.8, 0.6], elevation_m: 0, yaw_deg: 0 },
+    ],
+  };
+  // Looking north toward counter/sink/window (yaw=0 -> -Z) vs looking south into bare wing wall (yaw=PI -> +Z)
+  const towardFurniture = scoreWalkthroughViewpoint(lroom, 1.1, 2.2, 0);
+  const towardBareWall = scoreWalkthroughViewpoint(lroom, 1.1, 2.2, Math.PI);
+  assert.ok(towardFurniture.visible_props >= 2);
+  assert.equal(towardBareWall.visible_props, 0);
+  assert.ok(towardFurniture.viewpoint_score > towardBareWall.viewpoint_score);
 });

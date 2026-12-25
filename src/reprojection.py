@@ -347,6 +347,7 @@ def evaluate_reprojection_consistency(
     min_det_score: float = 0.28,
     min_match_iou: float = 0.05,
     use_category_aliases: bool = False,
+    one_to_one: bool = False,
 ) -> dict[str, Any]:
     """Compute multi-view projected box IoU, center error, and full coverage metrics."""
     meta = manifest.get("reconstruction_meta") or {}
@@ -377,6 +378,7 @@ def evaluate_reprojection_consistency(
     eligible_dets = 0
     matched_dets = 0
     unmatched_dets: list[dict[str, Any]] = []
+    ambiguous_all: list[dict[str, Any]] = []
 
     for fi_ord, (fname, items) in enumerate(detections.items()):
         s_idx = _parse_frame_index(fname, fi_ord)
@@ -412,22 +414,36 @@ def evaluate_reprojection_consistency(
                 projected.append((eid, ecat, pbox, vis_c))
 
         frame_matched_det_indices: set[int] = set()
-        for eid, ecat, pbox, vis_c in projected:
-            compat = COMPATIBLE_CATEGORY_ALIASES.get(ecat, {ecat}) if use_category_aliases else {ecat}
-            best_iou = 0.0
-            best_det = None
-            best_di = -1
-            best_raw = ""
-            for di, raw_lbl, dcat, db, _sc in det_list:
-                if dcat not in compat:
+        ambiguous_frame: list[dict[str, Any]] = []
+        if one_to_one:
+            # Strict 1-to-1 conflict-free assignment: prefer exact category match, then highest IoU.
+            # Prevents one detection (e.g. a water purifier) from inflating scores across multiple entities.
+            cands: list[tuple[int, float, int, str, str, str, tuple[float, float, float, float], tuple[float, float, float, float], int]] = []
+            for eid, ecat, pbox, vis_c in projected:
+                compat = COMPATIBLE_CATEGORY_ALIASES.get(ecat, {ecat}) if use_category_aliases else {ecat}
+                for di, raw_lbl, dcat, db, _sc in det_list:
+                    if dcat not in compat:
+                        continue
+                    v = _box_iou(pbox, db)
+                    if v > min_match_iou:
+                        exact = 1 if dcat == ecat else 0
+                        cands.append((exact, v, di, raw_lbl, eid, ecat, pbox, db, vis_c))
+            cands.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            used_dets: set[int] = set()
+            used_ents: set[str] = set()
+            for exact, best_iou, best_di, best_raw, eid, ecat, pbox, best_det, vis_c in cands:
+                if best_di in used_dets or eid in used_ents:
+                    ambiguous_frame.append({
+                        "frame_idx": s_idx,
+                        "det_idx": best_di,
+                        "entity_id": eid,
+                        "raw_label": best_raw,
+                        "iou": round(best_iou, 4),
+                        "reason": "det_already_assigned" if best_di in used_dets else "entity_already_assigned",
+                    })
                     continue
-                v = _box_iou(pbox, db)
-                if v > best_iou:
-                    best_iou = v
-                    best_det = db
-                    best_di = di
-                    best_raw = raw_lbl
-            if best_det is not None and best_iou > min_match_iou:
+                used_dets.add(best_di)
+                used_ents.add(eid)
                 pc = (0.5 * (pbox[0] + pbox[2]), 0.5 * (pbox[1] + pbox[3]))
                 dc = (0.5 * (best_det[0] + best_det[2]), 0.5 * (best_det[1] + best_det[3]))
                 cerr_rel = math.hypot(pc[0] - dc[0], pc[1] - dc[1]) / max(diag_px, 1.0)
@@ -444,12 +460,54 @@ def evaluate_reprojection_consistency(
                     "entity_id": eid,
                     "category": ecat,
                     "raw_label": best_raw,
+                    "exact_category_match": bool(exact),
                     "iou": round(best_iou, 4),
                     "center_error_rel_diag": round(cerr_rel, 4),
                     "visible_corners": vis_c,
                     "projected_box_xyxy": [round(v, 1) for v in pbox],
                     "detected_box_xyxy": [round(v, 1) for v in best_det],
                 })
+        else:
+            for eid, ecat, pbox, vis_c in projected:
+                compat = COMPATIBLE_CATEGORY_ALIASES.get(ecat, {ecat}) if use_category_aliases else {ecat}
+                best_iou = 0.0
+                best_det = None
+                best_di = -1
+                best_raw = ""
+                for di, raw_lbl, dcat, db, _sc in det_list:
+                    if dcat not in compat:
+                        continue
+                    v = _box_iou(pbox, db)
+                    if v > best_iou:
+                        best_iou = v
+                        best_det = db
+                        best_di = di
+                        best_raw = raw_lbl
+                if best_det is not None and best_iou > min_match_iou:
+                    pc = (0.5 * (pbox[0] + pbox[2]), 0.5 * (pbox[1] + pbox[3]))
+                    dc = (0.5 * (best_det[0] + best_det[2]), 0.5 * (best_det[1] + best_det[3]))
+                    cerr_rel = math.hypot(pc[0] - dc[0], pc[1] - dc[1]) / max(diag_px, 1.0)
+                    ious.append(best_iou)
+                    center_errs_rel.append(cerr_rel)
+                    per_class.setdefault(ecat, []).append(best_iou)
+                    per_frame.setdefault(s_idx, []).append(best_iou)
+                    matched_entities.add(eid)
+                    frame_matched_det_indices.add(best_di)
+                    records.append({
+                        "observation_key": f"f{s_idx:02d}:d{best_di:02d}:{eid}",
+                        "frame_idx": s_idx,
+                        "det_idx": best_di,
+                        "entity_id": eid,
+                        "category": ecat,
+                        "raw_label": best_raw,
+                        "iou": round(best_iou, 4),
+                        "center_error_rel_diag": round(cerr_rel, 4),
+                        "visible_corners": vis_c,
+                        "projected_box_xyxy": [round(v, 1) for v in pbox],
+                        "detected_box_xyxy": [round(v, 1) for v in best_det],
+                    })
+        if ambiguous_frame:
+            ambiguous_all.extend(ambiguous_frame)
 
         matched_dets += len(frame_matched_det_indices)
         for di, raw_lbl, dcat, db, sc in det_list:
@@ -481,6 +539,9 @@ def evaluate_reprojection_consistency(
         "p90_center_error_rel_diag": round(float(np.percentile(center_errs_rel, 90)), 4) if center_errs_rel else None,
         "per_class_iou": {k: round(float(np.mean(v)), 4) for k, v in sorted(per_class.items())},
         "per_frame_iou": {str(k): round(float(np.mean(v)), 4) for k, v in sorted(per_frame.items())},
+        "one_to_one": bool(one_to_one),
+        "ambiguous_candidates_count": len(ambiguous_all),
+        "ambiguous_candidates": ambiguous_all[:50],
         "items": records,
     }
 

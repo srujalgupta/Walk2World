@@ -72,7 +72,8 @@ def prepare(args):
         if config["batch"]!=args.resume or config.get("allow_downloads") is not False or config.get("triposr") is not False:
             raise ValueError("Mismatched batch")
     else:
-        names = args.room or (sorted(f.name for f in (ROOT/"test_videos").iterdir()
+        local_videos_dir = Path(args.videos_dir).resolve() if args.videos_dir else (ROOT / "test_videos")
+        names = args.room or (sorted(f.name for f in local_videos_dir.iterdir()
             if f.suffix.lower() in {".mp4",".mov",".avi",".mkv",".webm"}) if args.all_rooms else [])
         if not names or len({Path(n).stem.lower() for n in names})!=len(names):
             raise ValueError("Choose --all-rooms or distinct --room video filenames")
@@ -81,7 +82,7 @@ def prepare(args):
         batch = uuid.uuid4().hex
         folder = JOBS/batch
         folder.mkdir(parents=True)
-        videos = {n:file_digest(project_path(ROOT/"test_videos",n)) for n in names}
+        videos = {n:file_digest(project_path(local_videos_dir,n)) for n in names}
         source = "github" if args.commit else "drive" if args.drive_worker else "cli"
         if args.commit:
             if not re.fullmatch("[0-9a-f]{40}",args.commit):
@@ -95,6 +96,8 @@ def prepare(args):
             package(ROOT,folder/"worker.zip")
             revision = file_digest(folder/"worker.zip")
         config = dict(batch=batch,drive_root=args.drive_root,drive_id=args.drive_id,source=source,
+                      drive_videos_subpath=args.drive_videos_subpath,
+                      local_videos_dir=str(local_videos_dir.relative_to(ROOT)).replace("\\","/") if local_videos_dir.is_relative_to(ROOT) else str(local_videos_dir),
                       revision=revision,videos=videos,cli=True,preset=args.preset,
                       preprocess=args.preprocess,triposr=False,allow_downloads=False,
                       lock=load(args.lock) if args.lock else None)
@@ -107,8 +110,11 @@ def prepare(args):
             package(ROOT,current)
             if file_digest(current)!=config["revision"]:
                 raise ValueError("Source changed. Use a new batch or the original reviewed checkout.")
+    vdir = Path(config.get("local_videos_dir") or "test_videos")
+    if not vdir.is_absolute():
+        vdir = ROOT / vdir
     for name,sha in config["videos"].items():
-        if file_digest(project_path(ROOT/"test_videos",name))!=sha:
+        if file_digest(project_path(vdir,name))!=sha:
             raise ValueError("Input video changed")
     expected = (ROOT/"tools/colab_bootstrap.py").read_text(encoding="utf-8")+"\nstart("+repr(config)+")\n"
     if (folder/"launch.py").read_text(encoding="utf-8")!=expected:
@@ -271,8 +277,9 @@ def execute(client,folder,config,retries,timeout):
                          "mount=Path('/content/drive/MyDrive')\n"
                          "if not mount.is_dir(): raise RuntimeError('Drive mount failed')\n"
                          f"root=Path({config['drive_root']!r}).resolve()\n"
-                         "if not root.is_relative_to('/content/drive') or not (root/'test_videos').is_dir(): "
-                         "raise RuntimeError('Check the Walk2World folder path')\n"
+                         f"vsub={config.get('drive_videos_subpath','test_videos')!r}\n"
+                         "if not root.is_relative_to('/content/drive') or not (root/vsub).is_dir(): "
+                         "raise RuntimeError('Check the Walk2World video folder path')\n"
                          "if not (root/'weights').is_dir(): raise RuntimeError('Drive weights missing')\n"
                          "print('W2W_DRIVE_READY')\n",encoding="utf-8")
         state["status"]="checking_drive"
@@ -413,6 +420,8 @@ def main(argv=None):
     source.add_argument("--drive-worker",action="store_true")
     source.add_argument("--commit")
     p.add_argument("--drive-root",default=DEFAULT_DRIVE)
+    p.add_argument("--drive-videos-subpath",default="test_videos",help="Subfolder inside drive-root containing authorized input videos")
+    p.add_argument("--videos-dir",help="Local directory containing the input videos (default: test_videos)")
     settings = ROOT/"outputs/walk2world.local.json"
     p.add_argument("--drive-id",default=os.environ.get("W2W_DRIVE_ID") or
                    (load(settings).get("drive_id") if settings.is_file() else None))

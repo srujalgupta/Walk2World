@@ -198,8 +198,9 @@ def main(config):
     drive = Path(config["drive_root"])
     lock = revisions(config,drive)
     runs = {}
+    vsub = config.get("drive_videos_subpath") or "test_videos"
     for name in config["videos"]:
-        video = project_path(drive/"test_videos",name)
+        video = project_path(drive/vsub,name)
         run = run_room(config,drive,video,lock)
         runs[video.stem] = run
         print("Completed",run,flush=True)

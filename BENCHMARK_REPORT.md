@@ -1,5 +1,13 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2.6 strict 1-to-1 reprojection & external video preflight
+
+- **Final frozen-tree suite (`outputs/test_suite_rqdd0ds6/receipt.json`, exit `0`)**: Python **`333 passed, 2 skipped`** (`90.91 s`), Node **`20/20`** (`321.3 ms`), `6/6` strict GLB exports, offline Chromium (`outputs/webgl_15hidp49`, exit `0`), Playwright V2.6 kitchen walkthrough framing verified (`4.2 m` clear, major appliances/openings framed), **`231/231`** hashes, `review_changes` **`19 changed, 0 flagged`**.
+- **Engine V2.6 Mode A metrics (cached real T4 inputs, public-safe)**:
+  - `room_01` Bedroom (`14.8516 m²`, `6W/2D/0W/6P`, `53.6 s`, `429.2 MB`): `overlaps: 0 prob / 2 grazing`; `unique_matched = 32/88` (`36.36%`), `multi_assigned = 0`, `ambiguous = 11`, `mean IoU = 0.5450`, `cErr = 0.0692`, `unmatched = []`.
+  - `room_02` Kitchen (`22.9862 m²`, `6W/1D/1W/15P`, `68.38 s`, `397.7 MB`): `overlaps: 0 prob / 1 review`; `unique_matched = 66/162` (`40.74%`), `multi_assigned = 0` (`11 → 0`), `ambiguous = 33`, `mean IoU = 0.4675` (`+3.21 pp` vs V2.5), `cErr = 0.0712` (`−1.63 pp` vs V2.5), `unmatched = []`.
+- **External development clip preflight (CPU-only, private video gitignored)**: `1080×1920`, `59.99 fps`, `33.32 s`, `yuvj420p`, `sharpness = 472.77`, `brightness = 132.53`, `weak_overlap_pairs = 13/23` (`passed = true`).
+
 ## 2026-12-25 - Engine V2.5 structural decomposition, furniture completion & colour-independent fabric
 
 - **Final frozen-tree suite (`outputs/test_suite_96fcxru3/receipt.json`, exit `0`)**:

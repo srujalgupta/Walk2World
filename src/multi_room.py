@@ -234,3 +234,214 @@ class BuildingManifest:
             "connections": list(self.connections),
             "adjacency_graph": self.adjacency_graph(),
         }
+
+
+# =====================================================================
+# Experimental Engine V3.0 Multi-Room Continuous Video Helpers (Opt-In)
+# =====================================================================
+
+
+def align_overlapping_windows_sim3(
+    pts_src: Any,
+    pts_dst: Any,
+) -> dict[str, Any]:
+    """Compute exact Umeyama Sim(3) transform mapping pts_src -> pts_dst.
+
+    Prevents blindly concatenating independently reconstructed temporal windows
+    from long continuous house recordings (e.g. 90 s walkthroughs).
+    """
+    import numpy as np
+
+    src = np.asarray(pts_src, dtype=np.float64)
+    dst = np.asarray(pts_dst, dtype=np.float64)
+    if src.ndim != 2 or src.shape[1] != 3 or dst.shape != src.shape or len(src) < 3:
+        raise ValueError("Require matching (N, 3) arrays with N >= 3 for Sim(3) alignment.")
+
+    mu_s = src.mean(axis=0)
+    mu_d = dst.mean(axis=0)
+    cs = src - mu_s
+    cd = dst - mu_d
+    var_s = float(np.sum(cs ** 2) / len(src))
+    if var_s <= 1e-12:
+        raise ValueError("Degenerate source points for Sim(3) alignment.")
+
+    cov = (cd.T @ cs) / len(src)
+    U, D, Vt = np.linalg.svd(cov)
+    S = np.eye(3, dtype=np.float64)
+    if float(np.linalg.det(U) * np.linalg.det(Vt)) < 0.0:
+        S[2, 2] = -1.0
+    R = U @ S @ Vt
+    scale = float(np.trace(np.diag(D) @ S) / var_s)
+    t = mu_d - scale * (R @ mu_s)
+
+    aligned = (scale * (src @ R.T)) + t
+    errs = np.linalg.norm(aligned - dst, axis=1)
+    return {
+        "scale": round(scale, 6),
+        "rotation_3x3": [[round(float(v), 6) for v in row] for row in R],
+        "translation_xyz": [round(float(v), 6) for v in t],
+        "rmse_m": round(float(np.sqrt(np.mean(errs ** 2))), 6),
+        "max_error_m": round(float(np.max(errs)), 6),
+        "num_correspondences": int(len(src)),
+        "det_r": round(float(np.linalg.det(R)), 6),
+    }
+
+
+def estimate_trajectory_segments(
+    cam_centers_xyz: list[list[float]],
+    *,
+    frame_overlaps: list[float] | None = None,
+    cut_jump_m: float = 1.6,
+    min_overlap: float = 0.02,
+    drift_ratio_warn: float = 3.5,
+) -> dict[str, Any]:
+    """Segment a continuous camera trajectory and flag abrupt cuts or drift jumps."""
+    if not cam_centers_xyz:
+        return {"segments": [], "cuts": [], "drift_warnings": [], "is_continuous": False}
+
+    steps: list[float] = []
+    for i in range(1, len(cam_centers_xyz)):
+        p0, p1 = cam_centers_xyz[i - 1], cam_centers_xyz[i]
+        steps.append(math.sqrt(sum((float(p1[k]) - float(p0[k])) ** 2 for k in range(3))))
+    med_step = sorted(steps)[len(steps) // 2] if steps else 0.0
+
+    cuts: list[dict[str, Any]] = []
+    drift_warnings: list[dict[str, Any]] = []
+    segments: list[dict[str, Any]] = []
+    seg_start = 0
+    for i, d in enumerate(steps, start=1):
+        ov = float(frame_overlaps[i - 1]) if (frame_overlaps is not None and i - 1 < len(frame_overlaps)) else None
+        is_cut = (d >= cut_jump_m) or (ov is not None and ov < min_overlap and d >= 0.45)
+        if is_cut:
+            cuts.append({
+                "frame_idx": i,
+                "step_m": round(d, 4),
+                "frame_overlap": round(ov, 4) if ov is not None else None,
+                "reason": "low_overlap_jump" if (ov is not None and ov < min_overlap) else "spatial_discontinuity",
+            })
+            segments.append({"segment_idx": len(segments), "start_frame": seg_start, "end_frame": i - 1, "frame_count": i - seg_start})
+            seg_start = i
+        elif med_step > 1e-3 and d > drift_ratio_warn * med_step and d > 0.35:
+            drift_warnings.append({"frame_idx": i, "step_m": round(d, 4), "median_step_m": round(med_step, 4)})
+
+    segments.append({
+        "segment_idx": len(segments),
+        "start_frame": seg_start,
+        "end_frame": len(cam_centers_xyz) - 1,
+        "frame_count": len(cam_centers_xyz) - seg_start,
+    })
+    return {
+        "segments": segments,
+        "cuts": cuts,
+        "drift_warnings": drift_warnings,
+        "median_step_m": round(med_step, 4),
+        "is_continuous": len(cuts) == 0,
+    }
+
+
+def detect_room_revisits(
+    cam_centers_xyz: list[list[float]],
+    rooms_xz: dict[str, list[list[float]]],
+) -> list[dict[str, Any]]:
+    """Detect when a camera revisits an already-visited room (prevents duplicate room creation)."""
+    polys = {rid: Polygon(poly) for rid, poly in rooms_xz.items() if len(poly) >= 3}
+    visited_order: list[str] = []
+    seen_first_exit: set[str] = set()
+    prev_room: str | None = None
+    revisits: list[dict[str, Any]] = []
+    for idx, pt in enumerate(cam_centers_xyz):
+        p = Point(float(pt[0]), float(pt[2]))
+        hit = next((rid for rid, poly in polys.items() if poly.buffer(0.05).covers(p)), None)
+        if hit is None:
+            continue
+        if prev_room is not None and hit != prev_room:
+            seen_first_exit.add(prev_room)
+            if hit in seen_first_exit:
+                revisits.append({
+                    "frame_idx": idx,
+                    "room_id": hit,
+                    "from_room_id": prev_room,
+                    "position_xz": [round(float(pt[0]), 4), round(float(pt[2]), 4)],
+                    "action": "merge_with_existing_room",
+                })
+            elif hit not in visited_order:
+                visited_order.append(hit)
+        elif prev_room is None:
+            visited_order.append(hit)
+        prev_room = hit
+    return revisits
+
+
+def associate_shared_doorways(
+    doors_a: list[dict[str, Any]],
+    doors_b: list[dict[str, Any]],
+    *,
+    max_center_dist_m: float = 0.55,
+    max_width_diff_m: float = 0.25,
+    min_normal_alignment: float = 0.85,
+) -> list[dict[str, Any]]:
+    """Match doorway observations from opposite sides between two rooms.
+
+    Requires spatial proximity, compatible width, and anti-parallel/parallel wall
+    normal orientation. Low-margin matches are honestly marked `uncertain`.
+    """
+    matches: list[dict[str, Any]] = []
+    used_b: set[int] = set()
+    for da in doors_a:
+        pa = da["center_xz"]
+        na = da["normal_xz"]
+        wa = float(da["width_m"])
+        best: tuple[float, int, dict[str, Any]] | None = None
+        for bi, db in enumerate(doors_b):
+            if bi in used_b:
+                continue
+            pb = db["center_xz"]
+            nb = db["normal_xz"]
+            wb = float(db["width_m"])
+            dist = math.hypot(float(pa[0]) - float(pb[0]), float(pa[1]) - float(pb[1]))
+            wdiff = abs(wa - wb)
+            dot = abs(float(na[0]) * float(nb[0]) + float(na[1]) * float(nb[1]))
+            if dist > max_center_dist_m or wdiff > max_width_diff_m or dot < min_normal_alignment:
+                continue
+            conf = max(0.0, min(1.0, 0.50 * (1.0 - dist / max_center_dist_m) + 0.30 * (1.0 - wdiff / max_width_diff_m) + 0.20 * dot))
+            if best is None or conf > best[0]:
+                best = (conf, bi, db)
+        if best is not None:
+            conf, bi, db = best
+            used_b.add(bi)
+            matches.append({
+                "door_a_id": da["door_id"],
+                "door_b_id": db["door_id"],
+                "center_dist_m": round(math.hypot(float(pa[0]) - float(db["center_xz"][0]), float(pa[1]) - float(db["center_xz"][1])), 4),
+                "width_diff_m": round(abs(wa - float(db["width_m"])), 4),
+                "confidence": round(conf, 4),
+                "status": "confirmed_shared_doorway" if conf >= 0.55 else "uncertain_shared_doorway",
+            })
+    return matches
+
+
+def export_house_bundle(building: BuildingManifest) -> dict[str, Any]:
+    """Export an experimental Engine V3.0 connected-house bundle (Unity-compatible hierarchy)."""
+    combined = building.export_combined_scene()
+    return {
+        "schema_version": "walk2world_house_v3_experimental",
+        "experimental": True,
+        "building_id": building.building_id,
+        "coordinate_system": "right_handed_y_up_meters",
+        "scale_meters_per_unit": combined["scale_meters_per_unit"],
+        "total_area_m2": round(sum(r["area_m2"] for r in building.rooms.values()), 4),
+        "room_count": len(building.rooms),
+        "adjacency_graph": building.adjacency_graph(),
+        "connections": combined["connections"],
+        "shared_walls_deduplicated": combined["shared_walls_deduplicated"],
+        "rooms": combined["rooms"],
+        "walls": combined["walls"],
+        "props": combined["props"],
+        "unity_hierarchy": {
+            "root": f"House_{building.building_id}",
+            "groups": [
+                {"name": f"Room_{rid}", "position_xyz": [r["offset_xz"][0], 0.0, r["offset_xz"][1]], "area_m2": r["area_m2"]}
+                for rid, r in sorted(building.rooms.items())
+            ],
+        },
+    }

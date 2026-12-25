@@ -1,5 +1,13 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2.6, external prep & V3.0 foundation (Antigravity)
+
+- **CI baseline**: `5213e00` **completed / success** (`51812327244`).
+- **External dataset**: located `Walk2World_External_Test_01/` (`friend_bedroom_01.mp4` dev inspected, `friend_bedroom_02.mp4` locked, `friend_full_house_01.mp4` deferred); Colab CLI verified idle/free (no cloud write/GPU run yet pending user approval).
+- **Engine V2.6 (`relation_policy="v2_6_clean"`)**: `room_02` `multi_assigned: 11 → 0`, `unique_matched: 65 → 66/162`, `mean IoU: 0.4354 → 0.4675`, `cErr: 0.0875 → 0.0712`, `overlaps_problematic=0` in both rooms.
+- **V3.0 foundation**: `Sim(3)` window alignment, cut/drift segmentation, room revisits, shared doorways, Unity-compatible `export_house_bundle`.
+- **Final verification (`outputs/test_suite_rqdd0ds6/receipt.json`, exit `0`)**: Python **`333 passed, 2 skipped`**, Node **`20/20`**, `6/6` strict GLB exports, offline Chromium (`outputs/webgl_15hidp49`, exit `0`), Playwright kitchen walkthrough framing verified (`4.2 m` clear, full kitchen visible!), **`231/231`** hashes, `0` flagged. Report: `docs/engine_v2_6_and_external_prep_report.md`.
+
 ## 2026-12-25 - Engine V2.5 verified: Structural decomposition, furniture completion, colour-independent fabric & CI fix (Antigravity)
 
 - **CI fix**: guarded gitignored `outputs/room_02/scene_manifest.json` in `tests/test_studio_editor.mjs` (resolves `ac60256` step 7 failure).
