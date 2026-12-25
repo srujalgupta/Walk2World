@@ -1,5 +1,23 @@
 # Benchmark report
 
+## 2026-12-25 - Milestone C: Reflection audit, Studio integration & browser benchmarks
+
+- Full suite (`outputs/test_suite_56t8xvwe/receipt.json`, exit `0`): Python
+  **`263 passed, 2 skipped`** (62.24 s, process 65.052 s), Node **`10 passed`**
+  (129 ms, process 0.203 s), 6 strict saved-GLB exports passed (21.127 s).
+- Original artifacts: **`231/231` SHA-256 hashes matched** (exit `0`).
+- Playwright Chromium `151.0.7922.34` Studio (`outputs/webgl_16yvadrm`,
+  `complete: true`, `errors: []`):
+  - `phase0`: Realistic **`1.857 s`** (prior `2.039 s`), Stylized **`1.885 s`**
+    (prior `2.218 s`), Greybox **`0.890 s`** (prior `0.923 s`).
+  - `room_02`: Realistic **`2.510 s`** (prior `2.880 s`), Stylized **`3.199 s`**
+    (prior `3.237 s`), Greybox `1.754 s` (prior `1.697 s`).
+- Interactive panel audit (`outputs/studio_ui_audit_20261225/`, `ERRORS: []`):
+  quality filter `8 -> 4`, door slider `45°`, search filter `2` door rows,
+  manual window `Window_Manual_01` (`2D / 1W`).
+- CI: `fc6f7d6` (`51731806689`), `2dbf7fe` (`51731271939`), `e91731b`
+  (`51730215870`) all **completed / success**.
+
 ## 2026-12-25 - Milestones A & B: Scale decomposition, relations, full-range sweeps & gates
 
 - **Scale/area factorial (`outputs/scale_area_audit_20261225/`)**:

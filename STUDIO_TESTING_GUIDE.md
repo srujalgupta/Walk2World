@@ -1,5 +1,17 @@
 # Studio WebGL verification
 
+## 25 December 2026 — Live Quality Gates, Door Sweep Physics, Opening Editor & Parent-Child
+
+Modular `viewer/diagnostics.mjs` is now integrated into `viewer/index.html` and
+verified in Playwright Chromium `151.0.7922.34`:
+- `outputs/webgl_16yvadrm`: full `verify_studio.py` suite passed (`complete: true`,
+  `errors: []`, 10/10 Node tests).
+- `outputs/studio_ui_audit_20261225`: exercised Quality Gates `All`/`Issues`
+  filter (`8 -> 4`), real 3D Door Sweep slider (`45°`), Node Search (`Door`),
+  and Manual Opening Editor (`Window_Manual_01` with `manual_created`
+  provenance, live status `2D / 1W`). Screenshots visually inspected at
+  `1440×900` and `1280×720`; fixed post-render `#nodeSearch` persistence.
+
 ## 24 December recovered evidence and calibration variants
 
 Both sets completed Chromium checks (151.0.7922.34), without captured errors,

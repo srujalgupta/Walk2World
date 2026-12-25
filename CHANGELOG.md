@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-25 - Milestone C (Phases 2–9, 16) verified (Antigravity)
+
+- Added `src/reflection_diagnostics.py` and `tests/test_reflection_diagnostics.py`.
+- Added modular `viewer/diagnostics.mjs` and wired live Quality Gates, Door
+  Sweep Physics slider, Manual Opening Editor, Parent-Child Attach/Detach,
+  Search Filter (with post-render persistence fix), and Bottom Status Strip
+  into `viewer/index.html`.
+- Expanded `tests/test_studio.mjs` (`10 passed`). Verified `263 passed, 2 skipped`,
+  6 strict exports, `231/231` original hashes, and Playwright Chromium E2E +
+  interactive panel screenshots (`errors: []`).
+
+## 2026-12-25 - Batch 3 started from fc6f7d6 (Antigravity)
+
+Started Phase 2 mirror/reflection audit of cell `(1,1)` and modular Studio
+integration of quality gates, multi-reference calibration, manual opening editor,
+parent-child transforms, and interactive door-swing analysis.
+
 ## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
 
 - Added `src/object_relations.py` (cross-category multi-label duplicate analysis/

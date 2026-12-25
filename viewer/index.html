@@ -82,6 +82,31 @@
       background: #4f46e5; color: #fff; border-color: #a5b4fc; z-index: 2;
     }
     #roomSummary { font-size: 11.5px; color: #cbd5e1; line-height: 1.45; }
+    .gate-row {
+      display: flex; flex-direction: column; gap: 2px; padding: 6px 7px; border-radius: 6px;
+      background: #162238; border-left: 3px solid #475569; font-size: 11px;
+    }
+    .gate-row.passed { border-left-color: #22c55e; }
+    .gate-row.warning { border-left-color: #f59e0b; }
+    .gate-row.failed { border-left-color: #ef4444; }
+    .gate-row.manual_review_required { border-left-color: #38bdf8; }
+    .gate-row.unverified { border-left-color: #94a3b8; }
+    .gate-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; color: #f1f5f9; }
+    .gate-badge { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; padding: 1px 5px; border-radius: 4px; background: #0f172a; }
+    .gate-row.passed .gate-badge { color: #4ade80; }
+    .gate-row.warning .gate-badge { color: #fbbf24; }
+    .gate-row.failed .gate-badge { color: #f87171; }
+    .gate-row.manual_review_required .gate-badge { color: #7dd3fc; }
+    .gate-row.unverified .gate-badge { color: #cbd5e1; }
+    .gate-link { background: transparent; color: #a5b4fc; padding: 0 3px; font-size: 10.5px; font-weight: 600; text-decoration: underline; }
+    .gate-link:hover { background: transparent; color: #fff; }
+    #bottomStatus {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 28px;
+      background: rgba(15, 23, 42, 0.92); border-top: 1px solid #334155;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; font-size: 11px; color: #cbd5e1; pointer-events: none; z-index: 5;
+    }
+    #doorAngleSlider { width: 100%; accent-color: #4f46e5; }
   </style>
 </head>
 <body>
@@ -160,6 +185,11 @@
           <select class="dim-input" id="alignTarget" aria-label="Alignment target"></select>
           <button class="secondary" id="alignX">Align X</button><button class="secondary" id="alignZ">Align Z</button>
         </div>
+        <div class="btn-row" style="margin-top:6px">
+          <select class="dim-input" id="parentTarget" aria-label="Attach parent"></select>
+          <button class="secondary" id="attachParentBtn">Attach / Detach</button>
+        </div>
+        <div id="supportInfo" class="hint"></div>
         <div id="evidence" class="hint"></div>
       </div>
       <div class="btn-row">
@@ -192,8 +222,49 @@
       </div>
     </div>
 
+    <div class="card" id="qualityCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2>Quality Gates</h2>
+        <button class="secondary" id="qualityFilterBtn" style="padding:3px 7px;font-size:10.5px;">All</button>
+      </div>
+      <div id="qualitySummary" class="hint">Evaluating scene…</div>
+      <div id="qualityList" style="display:flex;flex-direction:column;gap:5px;"></div>
+    </div>
+
+    <div class="card" id="doorSweepCard" hidden>
+      <h2>Door Sweep Physics</h2>
+      <select class="dim-input" id="doorSweepSelect" aria-label="Select door"></select>
+      <label class="dim-label">Test angle: <span id="doorAngleReadout">0°</span>
+        <input id="doorAngleSlider" type="range" min="0" max="90" step="1" value="0" />
+      </label>
+      <div id="doorSweepInfo" class="hint"></div>
+    </div>
+
+    <div class="card" id="openingEditorCard" hidden>
+      <h2>Manual Opening Editor</h2>
+      <div class="hint">Confirmed openings keep explicit manual provenance and can be undone.</div>
+      <div class="btn-row">
+        <select class="dim-input" id="opWall" aria-label="Wall"></select>
+        <select class="dim-input" id="opType" aria-label="Opening type">
+          <option value="window">Window</option>
+          <option value="door">Door</option>
+        </select>
+      </div>
+      <div class="btn-row">
+        <label class="dim-label">Offset (m)<input class="dim-input" id="opOffset" type="number" step="0.05" min="0.05" value="0.5" /></label>
+        <label class="dim-label">Width (m)<input class="dim-input" id="opWidth" type="number" step="0.05" min="0.30" value="0.8" /></label>
+      </div>
+      <div class="btn-row">
+        <label class="dim-label">Height (m)<input class="dim-input" id="opHeight" type="number" step="0.05" min="0.30" value="1.0" /></label>
+        <label class="dim-label">Sill (m)<input class="dim-input" id="opSill" type="number" step="0.05" min="0" value="0.9" /></label>
+      </div>
+      <button id="addOpeningBtn">Add Reviewed Opening</button>
+      <div id="openingEditorStatus" class="hint"></div>
+    </div>
+
     <div class="card" style="flex:1;">
       <h2>Scene Hierarchy (<span id="nodeCount">0</span>)</h2>
+      <input class="dim-input" id="nodeSearch" type="search" placeholder="Filter objects…" aria-label="Filter scene hierarchy" />
       <div id="nodeList"></div>
     </div>
   </aside>
@@ -202,6 +273,7 @@
     <div id="labelsLayer"></div>
     <div id="hud">Left-drag: Orbit • Right-drag: Pan • Scroll: Zoom • Click mesh to select</div>
     <div id="modeBadge">GREYBOX</div>
+    <div id="bottomStatus"><span id="bottomLeft">Walk2World Studio</span><span id="bottomRight"></span></div>
     <div id="diagramOverlay">
       <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:720px;">
         <span style="font-size:14px;font-weight:700;color:#e2e8f0;">2D Architectural Floorplan Diagram</span>
@@ -231,6 +303,7 @@
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     import { TransformControls } from "three/addons/controls/TransformControls.js";
     import { Project, prop, openings, transform, doorAngle, calibrate, measure, references, duplicate, remove, snapWall, area, replaceFromRoom } from "./project.mjs";
+    import { evaluateQualityGates, analyseDoorSweeps, doorLeafSegment, addManualOpening, attachParent, moveWithChildren } from "./diagnostics.mjs";
 
     const ROOM_PRESETS = {
       sample: {
@@ -800,6 +873,16 @@
       const values = [x,z,p.elevation_m ?? 0,...p.size_whd,p.yaw_deg ?? 0];
       values.forEach((v,i) => { inputs[i].value = Number(v.toFixed(6)); });
       $("selectedLabel").textContent = p.id + " · " + p.category;
+      const pOpts = [new Option("— None (Floor/Independent) —", ""), ...targets.map(item => new Option(item.id, item.id))];
+      $("parentTarget").replaceChildren(...pOpts);
+      $("parentTarget").value = p.parent_id ?? "";
+      if (project) {
+        const q = evaluateQualityGates(project.scene);
+        const rel = q.supports.find(r => r.entity_id === p.id);
+        $("supportInfo").textContent = rel
+          ? `Support: ${rel.relation}${rel.supported_by ? " → " + rel.supported_by : ""}${rel.gap_m !== null ? ` (gap ${rel.gap_m} m)` : ""}`
+          : "";
+      }
       $("evidence").textContent = "Detection score " + (p.confidence ?? "unknown") +
         " · Geometry " + (p.geometry_source ?? "unknown") + " · Texture " +
         (p.texture_source ?? "unknown") + (p.requires_review ? " · Review needed" : "");
@@ -868,6 +951,77 @@
         m.calibration_source ?? "Estimated") + " · Uncertainty unknown";
     }
 
+    let qualityIssuesOnly = false;
+    function renderDiagnosticsUI() {
+      const m = project?.scene;
+      $("openingEditorCard").hidden = !m;
+      $("doorSweepCard").hidden = !m || !openings(m).some(o => o.type === "door");
+      if (!m) {
+        $("qualitySummary").textContent = "Load a preset room to inspect live quality gates.";
+        $("qualityList").replaceChildren();
+        $("bottomLeft").textContent = "Custom GLB preview";
+        $("bottomRight").textContent = "";
+        return;
+      }
+      const q = evaluateQualityGates(m);
+      $("qualitySummary").textContent = `Overall: ${q.overall_status.replaceAll("_", " ").toUpperCase()} (${q.gates.length} live gates)`;
+      const shown = qualityIssuesOnly ? q.gates.filter(g => g.status !== "passed") : q.gates;
+      $("qualityList").replaceChildren(...shown.map(g => {
+        const row = document.createElement("div");
+        row.className = "gate-row " + g.status;
+        const head = document.createElement("div");
+        head.className = "gate-head";
+        const nm = document.createElement("span");
+        nm.textContent = g.gate.replaceAll("_", " ");
+        const badge = document.createElement("span");
+        badge.className = "gate-badge";
+        badge.textContent = g.status.replaceAll("_", " ");
+        head.append(nm, badge);
+        const det = document.createElement("div");
+        det.textContent = g.detail;
+        row.append(head, det);
+        if (g.affected?.length) {
+          const links = document.createElement("div");
+          for (const id of g.affected.slice(0, 6)) {
+            const btn = document.createElement("button");
+            btn.className = "gate-link";
+            btn.textContent = id;
+            btn.onclick = () => {
+              const target = selectableNodes.find(n => n.name === id);
+              if (target) selectNode(target);
+            };
+            links.append(btn);
+          }
+          row.append(links);
+        }
+        return row;
+      }));
+
+      // Door sweep panel
+      const doorIds = Object.keys(q.sweeps);
+      if (doorIds.length) {
+        const sel = $("doorSweepSelect"), prev = sel.value;
+        sel.replaceChildren(...doorIds.map(id => new Option(id, id)));
+        if (doorIds.includes(prev)) sel.value = prev;
+        const info = q.sweeps[sel.value];
+        $("doorAngleSlider").max = String(info.target_angle_deg ?? 90);
+        $("doorSweepInfo").textContent =
+          `${info.classification.replaceAll("_", " ")} · Max: ${info.max_achievable_angle_deg ?? "slide"}° · ` +
+          `Min clearance: ${info.min_clearance_m ?? "—"} m` +
+          (info.physical_blocking_entities.length ? ` · Blocks: ${info.physical_blocking_entities.join(", ")}` : "") +
+          (info.buffer_only_entities.length ? ` · Buffer: ${info.buffer_only_entities.join(", ")}` : "");
+      }
+
+      // Opening editor wall list
+      const wSel = $("opWall"), prevW = wSel.value;
+      wSel.replaceChildren(...m.walls.map(w => new Option(`${w.id} (${measure(w).toFixed(2)} m)`, w.id)));
+      if (m.walls.some(w => w.id === prevW)) wSel.value = prevW;
+
+      // Bottom status bar
+      $("bottomLeft").textContent = `${m.room_id} · ${area(m.floor.polygon_xz).toFixed(2)} m² · scale ${m.scale_meters_per_unit.toFixed(4)} m/u · ${q.overall_status.replaceAll("_", " ")}`;
+      $("bottomRight").textContent = `${openings(m).filter(o => o.type === "door").length}D / ${openings(m).filter(o => o.type === "window").length}W · ${m.props.length} props`;
+    }
+
     function renderProject(select = selectedNode?.name) {
       const k = project?.factor ?? 1, m = project?.scene;
       currentRoot.scale.set(k*stretch[0],k,k*stretch[1]);
@@ -918,6 +1072,8 @@
       rebuildLabels();
       selectNode(selectableNodes.find(n => n.name === select) ?? selectableNodes[0] ?? null);
       if (m) renderPlan(m);
+      renderDiagnosticsUI();
+      if ($("nodeSearch").value.trim()) $("nodeSearch").oninput();
     }
 
     function save(select) {
@@ -957,13 +1113,73 @@
       const id = selectedNode.name;
       const [x,z,elevation,w,h,d,yaw] = inputs.map(el => el.valueAsNumber);
       edit(m => {
-        transform(m,id,{x:snapped(x),z:snapped(z),size:[w,h,d],elevation,yaw});
+        const cur = prop(m, id);
+        const oldX = cur.center_xyz[0], oldZ = cur.center_xyz[2], oldE = cur.elevation_m ?? 0;
+        const nx = snapped(x), nz = snapped(z);
+        transform(m,id,{x:nx,z:nz,size:[w,h,d],elevation,yaw});
         if (wall) {
           const p = prop(m,id), [a,b] = snapWall(m,p);
           p.center_xyz[0]=a; p.center_xyz[2]=b;
         }
+        // Propagate parent translation delta to attached child props (avoid double transform on self)
+        const fin = prop(m, id);
+        const dx = fin.center_xyz[0] - oldX, dz = fin.center_xyz[2] - oldZ, dy = (fin.elevation_m ?? 0) - oldE;
+        if (Math.abs(dx) > 1e-6 || Math.abs(dz) > 1e-6 || Math.abs(dy) > 1e-6) {
+          moveWithChildren(m, id, dx, dz, dy);
+          // Undo double-apply on root since transform() already moved root
+          fin.center_xyz[0] -= dx; fin.center_xyz[2] -= dz; fin.center_xyz[1] -= dy;
+          if ("elevation_m" in fin) fin.elevation_m -= dy;
+        }
       });
     }
+    $("attachParentBtn").onclick = () => {
+      if (!selectedProp()) return;
+      edit(m => attachParent(m, selectedNode.name, $("parentTarget").value || null));
+    };
+    $("qualityFilterBtn").onclick = () => {
+      qualityIssuesOnly = !qualityIssuesOnly;
+      $("qualityFilterBtn").textContent = qualityIssuesOnly ? "Issues" : "All";
+      renderDiagnosticsUI();
+    };
+    $("doorSweepSelect").onchange = () => renderDiagnosticsUI();
+    $("doorAngleSlider").oninput = () => {
+      const id = $("doorSweepSelect").value;
+      const deg = $("doorAngleSlider").valueAsNumber;
+      $("doorAngleReadout").textContent = deg + "°";
+      const entry = originals.get(id);
+      if (!entry || !project) return;
+      const w = project.scene.walls.find(ww => ww.openings?.some(o => o.id === id));
+      const o = w?.openings?.find(op => op.id === id);
+      if (!w || !o) return;
+      const seg = doorLeafSegment(w, o, project.scene.floor.polygon_xz, deg / (o.opening_angle_deg ?? 90));
+      entry.node.quaternion.copy(entry.rotation);
+      entry.node.rotateY(THREE.MathUtils.degToRad(seg.signedAngleDeg));
+      renderer.shadowMap.needsUpdate = true;
+    };
+    $("addOpeningBtn").onclick = () => {
+      if (!project) return;
+      try {
+        const op = project.edit(m => addManualOpening(m, {
+          wall_id: $("opWall").value,
+          type: $("opType").value,
+          offset_m: $("opOffset").valueAsNumber,
+          width_m: $("opWidth").valueAsNumber,
+          height_m: $("opHeight").valueAsNumber,
+          sill_m: $("opSill").valueAsNumber,
+          provenance: "manual_created",
+        }));
+        $("openingEditorStatus").textContent = `Added ${op.id} (${op.source}). Use Export / Save project to persist.`;
+        save();
+      } catch (e) {
+        $("openingEditorStatus").textContent = e.message;
+      }
+    };
+    $("nodeSearch").oninput = () => {
+      const q = $("nodeSearch").value.trim().toLowerCase();
+      document.querySelectorAll("#nodeList .node-row").forEach(row => {
+        row.hidden = !!q && !row.textContent.toLowerCase().includes(q);
+      });
+    };
     $("apply").onclick = () => applyInputs(false);
     $("wall").onclick = () => applyInputs(true);
     $("duplicate").onclick = () => edit(m => duplicate(m,selectedNode.name));

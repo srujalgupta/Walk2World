@@ -1,5 +1,20 @@
 # Walk2World development status
 
+## 2026-12-25 - Milestone C: Reflection diagnostics & live Studio integration verified (Antigravity)
+
+- `src/reflection_diagnostics.py`: flags `room_01 (1,1)` (`1.43 m2`, `63.6%`
+  curved non-mirror door wall + `36.4%` mirror-frame pts, `0` cams / `0` floor
+  frames) as `uncertain_mirror_adjacent` (`auto_removed: false`); kitchen
+  `(0,1)` stays `low`.
+- `viewer/diagnostics.mjs` + `viewer/index.html`: live Quality Gates (`8` gates),
+  Door Sweep Physics (`0°..90°` live 3D leaf slider), Manual Opening Editor,
+  Parent-Child Attach/Detach, Search Filter, and Bottom Status Strip.
+- Full suite (`outputs/test_suite_56t8xvwe/receipt.json`): **`263 passed, 2 skipped`**,
+  Node **`10 passed`**, 6 strict exports passed, all exit `0`. `231/231` original
+  hashes matched. Playwright Chromium E2E (`outputs/webgl_16yvadrm`) + panel
+  audit (`outputs/studio_ui_audit_20261225/`) passed with `0` errors.
+- See `docs/mirror_studio_20261225.md`.
+
 ## 2026-12-25 - Milestones A & B verified (Antigravity)
 
 - **Milestone A (`2dbf7fe`, CI `51731271939` passed)**: controlled area/scale

@@ -1,5 +1,20 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone C (Phases 2–9, 16) verified (Antigravity)
+
+Completed conservative mirror/reflection audit (`room_01 (1,1)` flagged
+`uncertain_mirror_adjacent`, not deleted) and modular Studio integration
+(`viewer/diagnostics.mjs` + `viewer/index.html`) verified in Playwright
+Chromium (`outputs/webgl_16yvadrm`, `outputs/studio_ui_audit_20261225/`).
+Full suite `263/2`, Node `10`, 6 strict exports, `231/231` hashes all exit `0`.
+
+## 2026-12-25 - Batch 3 started from fc6f7d6 (Antigravity)
+
+Investigating bedroom cell `(1,1)` mirror/reflection geometry (Phase 2), then
+integrating live quality gates, multi-reference calibration, manual opening
+editor, parent-child transforms, and interactive door physics into Studio
+(Phases 3–16).
+
 ## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
 
 Completed `src/object_relations.py`, `src/validation/door_sweep.py`,

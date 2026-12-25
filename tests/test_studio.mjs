@@ -136,3 +136,54 @@ test("missing calibration and replacement entities preserve scene and history", 
     assert.deepEqual(direct, before.scene);
   }
 });
+
+test("diagnostics module: quality gates, door sweeps, multi-ref calibration, manual openings and parent-child", async () => {
+  const {
+    evaluateQualityGates,
+    analyseDoorSweeps,
+    calibrateMultiReference,
+    addManualOpening,
+    attachParent,
+    moveWithChildren,
+  } = await import("../viewer/diagnostics.mjs");
+
+  const m = structuredClone(sample);
+  // Quality gates run live without hiding inferred scale
+  const q = evaluateQualityGates(m);
+  assert.equal(q.overall_status, "manual_review_required");
+  assert.equal(q.gates.find(g => g.gate === "metric_scale").status, "manual_review_required");
+
+  // Full-range door sweep
+  const sw = analyseDoorSweeps(m);
+  assert.ok(sw.Door_01);
+  assert.equal(typeof sw.Door_01.min_clearance_m, "number");
+
+  // Multi-reference weighted-median calibration
+  const cal = calibrateMultiReference([
+    { id: "door_h", base_m: 2.0, measured_m: 2.04, weight: 1 },
+    { id: "wall_w", base_m: 4.0, measured_m: 4.08, weight: 1 },
+  ]);
+  assert.equal(cal.conflict, false);
+  assert.ok(Math.abs(cal.factor - 1.02) < 1e-6);
+
+  // Manual window opening with provenance & validation
+  const added = addManualOpening(m, {
+    wall_id: m.walls[0].id, type: "window",
+    offset_m: 2.2, width_m: 0.8, height_m: 0.9, sill_m: 1.0,
+    provenance: "manual_created",
+  });
+  assert.equal(added.source, "manual_created");
+  assert.throws(() => addManualOpening(m, {
+    wall_id: m.walls[0].id, type: "window",
+    offset_m: 2.3, width_m: 0.8, height_m: 0.9, sill_m: 1.0,
+  }));
+
+  // Parent-child attach, cycle prevention, and propagated move
+  const [pA, pB] = m.props;
+  attachParent(m, pB.id, pA.id);
+  assert.throws(() => attachParent(m, pA.id, pB.id));
+  const bBefore = [...pB.center_xyz];
+  moveWithChildren(m, pA.id, 0.5, -0.25, 0);
+  assert.ok(Math.abs(pB.center_xyz[0] - (bBefore[0] + 0.5)) < 1e-9);
+  assert.ok(Math.abs(pB.center_xyz[2] - (bBefore[2] - 0.25)) < 1e-9);
+});

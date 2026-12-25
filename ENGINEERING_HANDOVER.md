@@ -1,5 +1,29 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone C (Phases 2–9, 16) verified (Antigravity)
+
+CI `51731806689` (`fc6f7d6`) passed. Added `src/reflection_diagnostics.py`,
+`tests/test_reflection_diagnostics.py`, modular `viewer/diagnostics.mjs`, live
+Studio UI integration in `viewer/index.html` (Quality Gates, Door Sweep Slider,
+Manual Opening Editor, Parent-Child Attach/Detach, Search Filter with post-render
+persistence fix, Bottom Status Strip), expanded `tests/test_studio.mjs` (`10/10`),
+and `docs/mirror_studio_20261225.md`.
+Verified: full suite `263 passed, 2 skipped`, Node `10 passed`, 6 strict exports
+passed, all exit `0` (`outputs/test_suite_56t8xvwe/receipt.json`); `231/231`
+original hashes matched; Playwright E2E (`outputs/webgl_16yvadrm`) + interactive
+panel audit (`outputs/studio_ui_audit_20261225/`) both `errors: []`.
+Next: fetch optional `opening_diagnostics.json` inside Studio for live window
+hints & boundary uncertainty, add multi-reference calibration rows, and apply
+physical room measurements once supplied.
+
+## 2026-12-25 - Batch 3 started from fc6f7d6 (Antigravity)
+
+Verifying CI for `fc6f7d6`, then investigating bedroom cell `(1,1)` mirror
+reflection evidence (Phase 2) and integrating quality gates, multi-reference
+calibration, manual opening editor, parent-child prop links, and interactive
+door-swing analysis into Walk2World Studio (`viewer/`), verified via Playwright
+Chromium. Legacy defaults preserved.
+
 ## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
 
 CI `51731271939` (`2dbf7fe`) passed. Added `src/object_relations.py`,

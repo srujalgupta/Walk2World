@@ -1,5 +1,52 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone C (Phases 2–9, 16) verified: Reflection audit & Studio integration (Antigravity)
+
+Previous `fc6f7d6` passed GitHub CI `51731806689`.
+- **Phase 2 (`src/reflection_diagnostics.py`, `outputs/mirror_audit_20261225/`)**:
+  audited bedroom cell `(1,1)` (`1.43 m2`, `0` cams, `0` flat-floor frames) —
+  found **63.6%** non-mirror curved door-wall points (`frame_011`/`012`) +
+  **36.4%** mirror-frame points (`frame_013`/`014`). Flags `(1,1)` as
+  `uncertain_mirror_adjacent` (`auto_removed: false`) without penalizing
+  kitchen `(0,1)` (5 flat-floor frames).
+- **Phases 3–9 (`viewer/diagnostics.mjs`, `viewer/index.html`)**: integrated
+  live Quality Gates Dashboard (8 gates, `All`/`Issues` filter, clickable
+  entity links), Interactive Door Sweep Physics (`0°..90°` live 3D leaf slider +
+  clearance/max-angle readout), Manual Opening Editor (bounds/overlap validation,
+  `"manual_created"` provenance, undo/redo), Parent-Child Attach/Detach with
+  propagated moves & cycle prevention, Hierarchy Search Filter (persistence fix
+  after visual audit), and Bottom Status Strip.
+- **Verification**:
+  - Full suite (`outputs/test_suite_56t8xvwe/receipt.json`, exit `0`): Python
+    **`263 passed, 2 skipped`** (62.24 s), Node **`10 passed`** (129 ms), 6 strict
+    saved-GLB exports passed (21.127 s).
+  - Original artifacts: **`231/231` SHA-256 hashes matched** (exit `0`).
+  - Playwright Chromium `151.0.7922.34` E2E (`outputs/webgl_16yvadrm`):
+    `complete: true`, `errors: []`; load times improved (`phase0` Realistic
+    `1.857 s` vs `2.039 s`, `room_02` Realistic `2.510 s` vs `2.880 s`).
+  - Interactive UI audit (`outputs/studio_ui_audit_20261225/`): `ERRORS: []`,
+    all panels exercised and visually inspected at `1440×900` and `1280×720`.
+- See `docs/mirror_studio_20261225.md`. Next: wire `opening_diagnostics.json`
+  fetch into Studio so `occluded_window_review` and `boundary_uncertainty` show
+  live diagnostics from exported folders, add multi-reference calibration UI
+  rows, and integrate physical measurements when supplied.
+
+## 2026-12-25 - Batch 3 started from fc6f7d6: Mirror reflection audit & Studio integration (Antigravity)
+
+Synchronizing and verifying CI for `fc6f7d6` on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`).
+Scope across logical milestones: (1) Phase 2 general mirror/reflection-aware
+diagnostics on bedroom cell `(1,1)` (`1.4301 m2`, `0` cameras, `41.88%` occ)
+without room/cell hardcoding, comparing `room_01` and `room_02`; (2) Phases
+3–9 modular Studio JS integration (`viewer/diagnostics.mjs` + `viewer/index.html`):
+live quality-gates dashboard wired to actual manifest + optional `quality_gates`
+/ `opening_diagnostics`, multi-reference calibration, manual window/door editor
+with provenance + undo/redo, parent-child prop transforms, interactive full-range
+door-swing slider with clearance readout, and save/recovery hardening;
+(3) Phase 16 Playwright Chromium E2E verification across modes/workflows +
+screenshots, full Python/Node/GLB regressions, `231/231` hash audit, and
+continuous branch pushes. Legacy defaults stay preserved.
+
 ## 2026-12-25 - Milestone B (Phases 5–7, 9, 11, 12) verified (Antigravity)
 
 Previous Milestone A commit `2dbf7fe` passed GitHub CI `51731271939`.
