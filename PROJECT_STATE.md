@@ -1,5 +1,47 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified: Scale/area factorial, multi-cue calibration & 2-door consistency (Antigravity)
+
+Verified GitHub CI `51730215870` (`e91731b`) completed with `success`.
+- **Phase 2 (`outputs/scale_area_audit_20261225/`)**: 2×2+2 controlled factorial
+  proves `calib_legacy -> calib_ea` (`14.5060 -> 23.4183 m2`, `+61.44%`) has
+  **`0.00 m2` scale contribution** — 100% comes from cells `(0,1)` (`+4.6072 m2`),
+  `(0,2)` (`+2.8732 m2`), and `(1,1)` (`+1.4301 m2`). Comparing `fresh_ea` vs
+  `calib_ea`: raw pre-scale area differs by only **`0.28%`** (`1.0524` vs
+  `1.0494 u2`); metric scale ratio `4.7240 / 4.0357 = 1.1705x` causes **`+37.02%`**
+  area difference. Point-cloud/boundary overlay generated.
+- **Phase 3 (`src/calibration.py`)**: standalone weighted-median estimator with
+  correlated-observation deduplication, MAD outlier flagging, conflict reporting,
+  and multi-reference manual calibration (`calibrate_from_references`). 5 tests
+  in `tests/test_calibration.py`.
+- **Phase 4 (`src/scene_reconstructor.py`)**: traced missing east door in
+  `fresh_ea` to `raw_w = 0.407 m < 0.45 m` (`frame_009:4`/`010:7` clipped at right
+  image edge `x2 = 477/478 px`, `6 mm` from `Wall_07`). General border-clipped
+  multi-view door check (`entrance_policy="evidence_aware"`) now recovers **2 doors
+  in BOTH `fresh_ea` (`17.140 m2`) AND `calib_ea` (`23.418 m2`)**, while keeping
+  `room_02` kitchen 100% invariant (`19.623 m2`, 1/1, 17 props).
+- Verified: focused 32 passed (2.20 s); full suite `246 passed, 2 skipped`
+  (40.78 s), Node `9 passed` (124 ms), 6 strict exports passed; all exit `0`
+  (`outputs/test_suite_j83eknm5/receipt.json`). See
+  `docs/scale_area_decomposition_20261225.md`.
+
+## 2026-12-25 - Batch 2 started from e91731b: Scale/area decomposition, multi-cue calibration, support & collision (Antigravity)
+
+Synchronizing and verifying CI `51730215870` for `e91731b` on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`).
+Scope across logical milestones: (1) Phase 2 controlled bedroom area/scale
+decomposition (`boundary_policy` × `scale_policy`) with point-cloud/boundary
+visual overlays; (2) Phase 3 multi-cue weighted-median scale estimation with
+independent-object deduplication & uncertainty reporting; (3) Phase 4 root-cause
+trace of why calibrated vs fresh `evidence_aware` yields 2 doors vs 1 door;
+(4) Phase 5/6 semantic cross-category duplicate resolution (`Desk_01`/`Counter_01`,
+`Tv_01` laptop on `Bed_01`, `Appliance_01`/`Wardrobe_01`) and structured support
+relationships; (5) Phase 7 continuous/adaptive door-swing collision analysis
+(exact first-collision angle, max angle, penetration depth); (6) Phase 8/10
+Studio quality/window-review/calibration improvements verified in Chromium;
+(7) Phase 9/11/12 synthetic generalization fixtures, automated regression quality
+gates, and Unity package validation checks. Legacy defaults stay preserved.
+
 ## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
 
 Completed Milestone 3 on `checkpoint/colab-validation-20261223`:

@@ -1601,8 +1601,18 @@ def _extract_walls_floor_and_openings(
 
         n_op_frames = len(cl.get("frames", ()))
         if cl["type"] == "door":
+            # A door clipped at the left/right image edge in every view has a systematically truncated span.
+            border_clipped = bool(cl["members"]) and all(
+                float(m.box_xyxy[0]) <= 4.0 or float(m.box_xyxy[2]) >= float(m.image_hw[1]) - 4.0
+                for m in cl["members"]
+            )
+            min_door_w = 0.45
+            if (entrance_policy == "evidence_aware" and border_clipped
+                    and n_op_frames >= 2 and float(cl["score"]) >= 0.40
+                    and best_dist <= 0.15 and (p90[1] - p10[1]) >= 1.30):
+                min_door_w = 0.36
             invalid = [reason for failed, reason in (
-                (wlen < .85, "short_wall"), (raw_w < .45, "narrow_projected_span"),
+                (wlen < .85, "short_wall"), (raw_w < min_door_w, "narrow_projected_span"),
                 (p90[1]-p10[1] < .55, "short_projected_span"),
                 (p10[1] > 1.10, "high_bottom"), (p90[1] < 1.15, "low_top")) if failed]
             if invalid:

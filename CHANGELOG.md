@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified (Antigravity)
+
+- Added `src/calibration.py` and `tests/test_calibration.py` (weighted median,
+  correlated-cue deduplication, MAD outliers, conflict reporting, manual refs).
+- Fixed border-clipped multi-view door width check in `src/scene_reconstructor.py`
+  under opt-in `entrance_policy="evidence_aware"` so both `fresh_ea` and `calib_ea`
+  recover both real bedroom doors.
+- Added `docs/scale_area_decomposition_20261225.md`. Verified `246 passed, 2 skipped`,
+  Node `9 passed`, 6 strict exports passed, all exit `0`
+  (`outputs/test_suite_j83eknm5/receipt.json`).
+
+## 2026-12-25 - Batch 2 started from e91731b (Antigravity)
+
+Started systematic continuation from `e91731b`: scale/area decomposition,
+multi-cue calibration, east-door consistency trace, semantic duplicates and
+support relations, full-angle door-swing analysis, Studio UX, synthetic suite,
+and automated quality gates.
+
 ## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
 
 - `src/scene_reconstructor.py`: suppress unanimous flat door-duplicate storage

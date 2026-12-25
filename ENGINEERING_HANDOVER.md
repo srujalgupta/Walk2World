@@ -1,5 +1,26 @@
 # Engineering handover
 
+## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified (Antigravity)
+
+CI `51730215870` (`e91731b`) passed. Completed controlled area/scale factorial
+(`outputs/scale_area_audit_20261225/`), `src/calibration.py` + 5 unit tests, and
+border-clipped multi-view door check in `src/scene_reconstructor.py` (opt-in
+`entrance_policy="evidence_aware"`). Both `room_01_fresh_ea` (`17.140 m2`) and
+`room_01_calib_ea` (`23.418 m2`) now recover both real doors; `room_02` kitchen
+invariant. Full suite: `246 passed, 2 skipped`, Node `9 passed`, 6 strict exports
+passed, all exit `0` (`outputs/test_suite_j83eknm5/receipt.json`). Next: commit
+Milestone B (`src/object_relations.py`, `src/validation/door_sweep.py`,
+synthetic robustness suite, automated quality gates & Unity static validation).
+
+## 2026-12-25 - Batch 2 started from e91731b (Antigravity)
+
+Starting Phase 0 CI verification (`51730215870`), then Phase 2 controlled
+bedroom scale/area decomposition (`9.94` vs `14.51` vs `15.00` vs `17.14` vs
+`23.42 m2`), Phase 3 multi-cue scale estimation, Phase 4 2-door vs 1-door trace,
+Phase 5/6 semantic duplicates & support relationships, Phase 7 full-range door
+swing collision analysis, Phase 8/10 Studio UX, and Phase 9/11/12 synthetic
+robustness, quality gates, and Unity package checks. Legacy defaults preserved.
+
 ## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
 
 - `src/scene_reconstructor.py`: drops unanimous flat door-duplicate props under

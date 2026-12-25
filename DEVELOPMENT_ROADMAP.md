@@ -1,5 +1,20 @@
 # Development roadmap
 
+## 2026-12-25 - Milestone A (Phases 2, 3, 4) verified (Antigravity)
+
+Completed controlled area/scale decomposition (`+61.44%` = 100% boundary cells
+within calib; `fresh_ea` vs `calib_ea` = `0.28%` raw shape diff + `37.02%` scale
+ratio), `src/calibration.py`, and border-clipped door consistency fix (2 doors in
+both `fresh_ea` and `calib_ea`). Full suite `246/2`, Node `9`, 6 strict exports,
+all exit `0` (`outputs/test_suite_j83eknm5`).
+
+## 2026-12-25 - Batch 2 started from e91731b (Antigravity)
+
+Verifying CI `51730215870`, then executing Phases 2–12 across logical tested
+milestones: scale/area decomposition, multi-cue scale calibration, east-door
+consistency trace, semantic duplicates & support relations, full-angle door
+collision analysis, Studio review UX, synthetic fixtures, and quality gates.
+
 ## 2026-12-25 - Milestone 3: Furniture duplicate cleanup, 45° door-swing, scale propagation & Studio verified (Antigravity)
 
 Completed opt-in flat door-duplicate prop cleanup (`Wardrobe_02` removed on
