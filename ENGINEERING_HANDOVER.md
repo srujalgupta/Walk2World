@@ -1,5 +1,21 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2 verified (Antigravity)
+
+CI `51762182053` (`af9e084`) passed. Delivered opt-in production upgrades:
+- `src/ceiling_estimation.py` (`ceiling_policy="plane_filtered"`): cuts
+  synthetic production-path ceiling error `~44%` (`6.7% → 3.7%`).
+- `src/boundary_estimation.py` (`boundary_policy="v2_doorway_aware"`): blocks
+  sparse `cams=[]` hallway spurs while preserving supported empty rooms
+  (`room_02` kitchen unchanged: `6` walls, `1` door, `1` window, `17` props,
+  `0` critical errors). Honest trade-off: `room_01` entrance cluster drops when
+  wall retracts past snap threshold (decoupling portal anchoring is next).
+- `src/evaluation/production_path_bench.py`, `tests/test_engine_v2.py`,
+  `docs/engine_v2_ablation_report.md`.
+- Clean single-run receipt `outputs/test_suite_eje_klzr/receipt.json` (exit `0`):
+  Python **`294 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB
+  exports, `231/231` original hashes matched. Zero private numbers in Git.
+
 ## 2026-12-25 - Continuation from e7efd3c verified (Antigravity)
 
 CI `51760460676` (`e7efd3c`) passed. Delivered & verified:

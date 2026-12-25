@@ -204,6 +204,11 @@ def select_rectilinear_polygon_evidence_aware(
     min_borderline_cameras: int = 2,
     min_borderline_ray2_frac: float = 0.15,
     min_borderline_direct_frac: float = 0.10,
+    promote_opening_ray_cells: bool = True,
+    require_floor_for_empty_cells: bool = False,
+    empty_cell_min_occ: float = 0.50,
+    empty_cell_min_floor_frac: float = 0.22,
+    policy_name: str = "evidence_aware",
 ) -> tuple[list[list[float]], dict[str, Any]]:
     """Select rectilinear floor polygon using multi-offset consensus & camera evidence.
 
@@ -309,6 +314,10 @@ def select_rectilinear_polygon_evidence_aware(
     core_accepted: set[tuple[int, int]] = set()
     for ij, c in cells_by_ij.items():
         if c["occ_mean"] >= accept_threshold:
+            if require_floor_for_empty_cells and len(c["inlier_camera_indices"]) == 0:
+                if c["occ_mean"] < empty_cell_min_occ and c["floor_frac"] < empty_cell_min_floor_frac:
+                    c["status"] = "rejected_empty_cell_low_floor_support"
+                    continue
             core_accepted.add(ij)
             c["status"] = "core_accepted"
 
@@ -363,17 +372,18 @@ def select_rectilinear_polygon_evidence_aware(
         ij for ij in (core_accepted | borderline_accepted)
         if len(cells_by_ij[ij]["inlier_camera_indices"]) >= 1
     }
-    for ij, c in cells_by_ij.items():
-        if ij in core_accepted or ij in borderline_accepted:
-            continue
-        if c["occ_mean"] < max(borderline_threshold, 0.30) or c["occ_max"] < accept_threshold:
-            continue
-        if len(c["opening_inlier_frames"]) < 2 or c["ray2_frac"] < 0.20 or c["floor_frac"] < 0.05:
-            continue
-        ci, cj = ij
-        if any(nb in accepted_with_cams for nb in ((ci - 1, cj), (ci + 1, cj), (ci, cj - 1), (ci, cj + 1))):
-            borderline_accepted.add(ij)
-            c["status"] = "borderline_opening_ray_accepted"
+    if promote_opening_ray_cells:
+        for ij, c in cells_by_ij.items():
+            if ij in core_accepted or ij in borderline_accepted:
+                continue
+            if c["occ_mean"] < max(borderline_threshold, 0.30) or c["occ_max"] < accept_threshold:
+                continue
+            if len(c["opening_inlier_frames"]) < 2 or c["ray2_frac"] < 0.20 or c["floor_frac"] < 0.05:
+                continue
+            ci, cj = ij
+            if any(nb in accepted_with_cams for nb in ((ci - 1, cj), (ci + 1, cj), (ci, cj - 1), (ci, cj + 1))):
+                borderline_accepted.add(ij)
+                c["status"] = "borderline_opening_ray_accepted"
 
     # Phase 3: Retain the single 4-connected component maximizing camera + area support
     candidates = core_accepted | borderline_accepted
@@ -432,7 +442,7 @@ def select_rectilinear_polygon_evidence_aware(
 
     poly_ccw = [[round(float(x), 3), round(float(z), 3)] for x, z in coords]
     diag = {
-        "policy": "evidence_aware",
+        "policy": policy_name,
         "fallback": False,
         "res_m": res,
         "offsets_xz": [list(o) for o in offsets],

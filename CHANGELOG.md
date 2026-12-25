@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-25 - Engine V2: Plane-filtered ceiling, boundary v2, production-path benchmark & ablations (Antigravity)
+
+- `src/ceiling_estimation.py`, `src/scene_reconstructor.py` (opt-in
+  `ceiling_policy="plane_filtered"`): per-observation SVD plane fitting +
+  horizontality gating (`|n_y| >= 0.85`).
+- `src/boundary_estimation.py`, `src/scene_reconstructor.py` (opt-in
+  `boundary_policy="v2_doorway_aware"`): floor/occupancy corroboration for
+  camera-free cells, disabling sparse `cams=[]` opening-ray hallway promotion.
+- `src/evaluation/production_path_bench.py` & `tests/test_engine_v2.py`: real
+  `reconstruct_scene(...)` synthetic point-cloud benchmarks.
+- `docs/engine_v2_ablation_report.md`: public-safe controlled 6-variant
+  ablation report (no private bedroom dimensions).
+- Verified: clean single-run `outputs/test_suite_eje_klzr/receipt.json`
+  (`294 passed, 2 skipped` Python, `17/17` Node, `6/6` strict GLB exports, all
+  exit `0`), `231/231` original hashes matched.
+
 ## 2026-12-25 - Capture assistant, selection v2, metric depth interface, LOO calibration, multi-room foundation & failure taxonomy (Antigravity)
 
 - `src/capture_assistant.py`, `src/capture_motion.py` (`best_sequence_v2`),

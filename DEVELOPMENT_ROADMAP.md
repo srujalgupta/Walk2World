@@ -1,5 +1,14 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2 verified (Antigravity)
+
+Completed root-cause forensics, production-path synthetic point-cloud benchmark,
+opt-in `ceiling_policy="plane_filtered"` (`~44%` lower ceiling error on real
+pipeline), opt-in `boundary_policy="v2_doorway_aware"`, controlled 6-variant
+ablation across 3 suites, and clean `294/2` single-run suite. Next: decouple
+doorway portal anchoring from floor expansion; request user approval for any
+new metric depth weights or public dataset subset before downloading.
+
 ## 2026-12-25 - Continuation from e7efd3c verified (Antigravity)
 
 Completed failure taxonomy & Mode B/C paired analysis, local-only private eval

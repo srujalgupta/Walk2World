@@ -792,6 +792,7 @@ def calibrate_metric_scale(
     diagnostics: dict | None = None,
     excluded_door_ids: set[str] | None = None,
     scale_policy: str = "legacy",
+    ceiling_policy: str = "legacy",
 ) -> tuple[float, float, str]:
     """Estimate meters-per-unit scale and room ceiling height in meters.
 
@@ -813,16 +814,24 @@ def calibrate_metric_scale(
         elif det.label in {"cabinet", "wardrobe", "refrigerator"} and len(det.points_aligned) >= 1200 and det.score >= 0.35:
             high_storage_tops.append(float(np.percentile(det.points_aligned[:, 1], 95)))
 
-    if ceil_ys:
-        raw_ceil_y = float(np.percentile(ceil_ys, 85)) if len(ceil_ys) >= 3 else max(ceil_ys)
-    elif wall_top_ys:
-        raw_ceil_y = float(np.percentile(wall_top_ys, 85))
+    if ceiling_policy == "plane_filtered":
+        from src.ceiling_estimation import estimate_robust_ceiling_y
+        raw_ceil_y, ceil_diag = estimate_robust_ceiling_y(lifted_detections, cam_y_med)
+        if diagnostics is not None:
+            diagnostics["ceiling_diagnostics"] = ceil_diag
+    elif ceiling_policy == "legacy":
+        if ceil_ys:
+            raw_ceil_y = float(np.percentile(ceil_ys, 85)) if len(ceil_ys) >= 3 else max(ceil_ys)
+        elif wall_top_ys:
+            raw_ceil_y = float(np.percentile(wall_top_ys, 85))
+        else:
+            raw_ceil_y = max(cam_y_med * 1.7, 0.55)
+        if wall_top_ys:
+            raw_ceil_y = max(raw_ceil_y, float(np.percentile(wall_top_ys, 90)) + 0.02)
+        if len(high_storage_tops) >= 2:
+            raw_ceil_y = max(raw_ceil_y, float(np.percentile(high_storage_tops, 85)) + 0.015)
     else:
-        raw_ceil_y = max(cam_y_med * 1.7, 0.55)
-    if wall_top_ys:
-        raw_ceil_y = max(raw_ceil_y, float(np.percentile(wall_top_ys, 90)) + 0.02)
-    if len(high_storage_tops) >= 2:
-        raw_ceil_y = max(raw_ceil_y, float(np.percentile(high_storage_tops, 85)) + 0.015)
+        raise ValueError(f"Unsupported ceiling_policy: {ceiling_policy!r}")
 
     if manual_scale is not None and manual_scale > 0.0:
         ceil_m = max(0.55, min(4.2, raw_ceil_y * float(manual_scale)))
@@ -1449,10 +1458,11 @@ def _extract_walls_floor_and_openings(
     boundary_diagnostics: dict[str, Any] | None = None
     if room_shape == "box":
         poly_ccw = [[x_west, z_south], [x_east, z_south], [x_east, z_north], [x_west, z_north]]
-    elif boundary_policy == "evidence_aware":
+    elif boundary_policy in {"evidence_aware", "v2_doorway_aware"}:
         from src.boundary_estimation import select_rectilinear_polygon_evidence_aware
         x_lines = _cluster_wall_lines(x_wall_coords, x_west, x_east, min_sep=0.70)
         z_lines = _cluster_wall_lines(z_wall_coords, z_south, z_north, min_sep=0.70)
+        is_v2 = boundary_policy == "v2_doorway_aware"
         poly_ccw, boundary_diagnostics = select_rectilinear_polygon_evidence_aware(
             lifted_detections,
             cam_centers_m,
@@ -1460,6 +1470,9 @@ def _extract_walls_floor_and_openings(
             x_lines,
             z_lines,
             _prop_half_extents_xz,
+            promote_opening_ray_cells=not is_v2,
+            require_floor_for_empty_cells=is_v2,
+            policy_name=boundary_policy,
         )
     else:
         poly_ccw = _extract_rectilinear_polygon_coords(
@@ -2813,6 +2826,7 @@ def reconstruct_scene(
     boundary_policy: str = "legacy",
     entrance_policy: str = "legacy",
     scale_policy: str = "legacy",
+    ceiling_policy: str = "legacy",
 ) -> dict[str, Any]:
     """Reconstruct a Walk2World scene_manifest dict from VGGT + Grounding DINO + SAM 2 outputs."""
     vggt_data = np.load(str(vggt_npz), allow_pickle=False)
@@ -2994,6 +3008,7 @@ def reconstruct_scene(
         diagnostics=calibration_diagnostics,
         excluded_door_ids=set(calibration_excluded_ids or []),
         scale_policy=scale_policy,
+        ceiling_policy=ceiling_policy,
     )
 
     for det in lifted:
@@ -3121,6 +3136,8 @@ def reconstruct_scene(
             "outlier_cue_ids": stat_fusion_meta.get("outlier_cue_ids", []),
             "limitations": stat_fusion_meta.get("limitations", []),
         }
+    if calibration_diagnostics.get("ceiling_diagnostics"):
+        manifest["reconstruction_meta"]["ceiling_diagnostics"] = calibration_diagnostics["ceiling_diagnostics"]
     is_manual = manual_scale is not None and manual_scale > 0.0
     attach_mode_metadata(
         manifest,

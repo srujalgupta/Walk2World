@@ -1,5 +1,17 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2 verified: Plane-filtered ceiling, boundary v2, production-path bench & `294/2` suite (Antigravity)
+
+- **CI**: `af9e084` (`51762182053`) **completed / success** (4th consecutive green run).
+- **Production upgrades (opt-in, legacy defaults preserved)**:
+  `src/ceiling_estimation.py` (`~44%` lower ceiling error on real pipeline),
+  `boundary_policy="v2_doorway_aware"` (`room_02` invariant, `room_01`
+  hallway elongation cut with honest `2 → 1` door trade-off noted), and
+  `src/evaluation/production_path_bench.py`.
+- **Clean single-run suite (`outputs/test_suite_eje_klzr/receipt.json`, exit `0`)**:
+  Python **`294 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports,
+  `231/231` original hashes matched.
+
 ## 2026-12-25 - Capture assistant, selection v2, metric depth interface, LOO calibration, multi-room foundation & clean 291/2 suite (Antigravity)
 
 - **CI**: `e7efd3c` (`51760460676`) **completed / success** (including

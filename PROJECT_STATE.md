@@ -1,5 +1,61 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2 verified (CI 51762182053 passed): Plane-filtered ceiling, boundary v2, production-path synthetic point-cloud bench & controlled ablations (Antigravity)
+
+GitHub Actions CI `51762182053` (`af9e084`) **completed / success** (4th
+consecutive green run). Completed & verified opt-in production reconstruction
+improvements on `checkpoint/colab-validation-20261223` (`main` untouched at
+`3515e5d`; legacy defaults preserved):
+
+1. **Root-cause forensics (`outputs/engine_v2_forensics_20261225/`)**:
+   - **Boundary elongation**: `room_01` sparse `cams=[]` hallway cell `(0,2)`
+     (`occ=0.347`, `flr=0.12`) had been promoted by `evidence_aware` opening-ray
+     logic; by contrast, `room_02`'s real camera-free corner `(0,1)` has
+     `occ=0.738`, `flr=0.43`.
+   - **Ceiling underestimation**: per-mask median pooling mixed tilted/
+     wall-contaminated ceiling masks (`1.91 m` medians) with flat horizontal
+     ceiling planes (`2.48–2.55 m` p90).
+   - **Dense close-up furniture bias**: 2 of 7 `Bed_01` views held `50.3%` of
+     all bed points (`44,470 / 88,359`), hijacking pooled `p05..p95` quantiles.
+2. **Production code added (opt-in)**:
+   - `src/ceiling_estimation.py` (`ceiling_policy="plane_filtered"`): per-frame
+     SVD plane fitting + `|n_y| >= 0.85` horizontality filter before
+     upper-consensus ceiling estimation.
+   - `src/boundary_estimation.py` (`boundary_policy="v2_doorway_aware"`):
+     corroborated floor/occupancy requirement (`occ >= 0.50` or `flr >= 0.22`)
+     for camera-free core cells; disables promoting sparse `cams=[]` opening-ray
+     hallway cells into floor polygons.
+   - `src/evaluation/production_path_bench.py`: executes real
+     `reconstruct_scene(...)` on synthetic `vggt_out.npz` / `masks.npz` /
+     `detections.json` (`clean_room`, `tilted_ceiling_masks`,
+     `dense_partial_bed_bias`, `outlier_camera`).
+3. **Controlled ablation (`docs/engine_v2_ablation_report.md`,
+   `outputs/engine_v2_ablation_20261225/public_ablation.json`)**:
+   - Production-path synthetic point clouds: `ceiling_policy="plane_filtered"`
+     cut ceiling error **`~44%`** (`6.70% → 3.74%`) across all 4 scenarios with
+     `0` critical errors.
+   - `room_02` kitchen regression: retained all `6` walls, `1` door, `1` window,
+     `17` props, `0` critical errors (`ceiling_v2`: `3.083 m → 2.692 m`).
+   - Local-only private eval (`outputs/private_eval_reports/`, strictly
+     gitignored): `combined_v2` substantially cut room length elongation error,
+     improved ceiling error, and reduced bed W/L/H truncation errors via
+     `equal_frame` bounds; honest trade-off noted (`2 → 1` doors when outer
+     wall retracts past the entrance point cluster).
+
+Verification (clean frozen-tree single-run receipt):
+- **`outputs/test_suite_eje_klzr/receipt.json` (exit `0`)**: Python
+  **`294 passed, 2 skipped`** (`114.96 s`, process `118.268 s`), Node
+  **`17 passed`** (`384.68 ms`, process `0.579 s`), `6/6` strict saved-GLB
+  exports (`58.394 s`).
+- Original artifacts: **`231/231` SHA-256 matched, `0` mismatched**.
+- Privacy review (`python -m tools.review_changes`): `0` flagged.
+
+Exact next task: verify CI on push; decouple **doorway portal anchoring** from
+floor-cell promotion so `v2_doorway_aware` retains both supported doors without
+elongating the outer wall; evaluate authorized free-T4 **UniDepth V2 / Depth Pro**
+or **ARKitScenes / Structured3D** subset only after user approves exact model/
+dataset name, size, license, and storage requirements.
+
 ## 2026-12-25 - Continuation from e7efd3c verified (CI 51760460676 passed): Failure taxonomy, private eval harness (local only), capture assistant, selection v2, metric depth interface, LOO calibration, multi-room foundation & processing profiles (Antigravity)
 
 GitHub Actions CI `51760460676` (`e7efd3c`) **completed / success** (including

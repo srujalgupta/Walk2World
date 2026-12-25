@@ -1,5 +1,28 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2 controlled production ablation & clean `294/2` suite
+
+- **Clean frozen-tree regression suite (`outputs/test_suite_eje_klzr/receipt.json`,
+  exit `0`)**: Python **`294 passed, 2 skipped`** (`114.96 s`, process
+  `118.268 s`), Node **`17 passed`** (`384.68 ms`, process `0.579 s`), `6/6`
+  strict saved-GLB exports (`58.394 s`).
+- **Original artifacts**: **`231/231` SHA-256 matched, `0` mismatched**.
+- **Production-path synthetic point-cloud benchmark** (`docs/engine_v2_ablation_report.md`,
+  `reconstruct_scene` executed directly across 4 scenarios):
+  - `ceiling_policy="plane_filtered"` reduced ceiling error **`6.70% → 3.74%`**
+    (**`~44%` reduction**) across all 4 scenarios (`clean_room`,
+    `tilted_ceiling_masks`, `dense_partial_bed_bias`, `outlier_camera`).
+  - `0` critical geometry errors and `1/1` door retained across all scenarios.
+- **`room_02` kitchen regression (cached T4 CPU, public-safe)**:
+  - `baseline_legacy`: `19.6225 m²`, `2.870 m` ceil, `6W / 1D / 1W / 17P`, `0` critical.
+  - `ea_boundary_stat_scale`: `22.9827 m²`, `3.083 m` ceil, `6W / 1D / 1W / 17P`, `0` critical.
+  - `combined_v2`: `22.9862 m²`, **`2.692 m`** ceil, `6W / 1D / 1W / 17P`, `0` critical.
+- **Local-only private bedroom ablation**: stored strictly inside gitignored
+  `outputs/private_eval_reports/bedroom_ablation.json` (zero personal values
+  committed).
+- **CI**: `af9e084` (`51762182053`), `e7efd3c` (`51760460676`), `430b29e`
+  (`51758019798`), `4c60a04` (`51740223839`) all **completed / success**.
+
 ## 2026-12-25 - Clean single-run suite (`291/2`), failure taxonomy & Mode B vs C analysis
 
 - **Clean frozen-tree regression suite (`outputs/test_suite_knqbpgxi/receipt.json`,
