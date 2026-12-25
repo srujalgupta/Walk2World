@@ -1,5 +1,78 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Continuation from 430b29e verified: Benchmark audit, 72-room realistic suite, 4-method scale audit, offline Studio, v2 GLB cutout export, real dataset adapters & multi-project workspace (Antigravity)
+
+GitHub CI `51758019798` (`430b29e`) passed (`completed / success`). Completed
+and verified all achievable offline CPU/browser milestones on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`):
+
+1. **Benchmark audit (`docs/benchmark_methodology_audit.md`)**: documented that
+   the v1 28-room uniform-scale synthetic suite mathematically guaranteed `0%`
+   Mode B/C error and conflated global scale drift with opening detection loss.
+2. **Realistic independent-error synthetic suite
+   (`src/evaluation/realistic_synthetic.py`, upgraded `src/evaluation/metrics.py`)**:
+   72 rooms across `development` (16), `validation` (20), and
+   `held_out_synthetic` (36) splits injecting anisotropic X/Y/Z distortion,
+   wall-angle skew, missing/FP doors, occluded/missing windows, adjacent-room
+   leakage/partial coverage, misclassifications, duplicates, mirror ghosts, and
+   `±1.5%` tape-measure noise. Exact same imperfect reconstruction fed to Mode A,
+   B, and C. Added category-aware object matching, mean/median/p90/max/failure-rate
+   stats, and `by_archetype`/`by_room_size`/`by_capture_quality` breakdowns plus
+   strict `evaluation_kind` segregation.
+3. **Scale intelligence & uncertainty audit (`src/calibration.py`,
+   `docs/automatic_scale_evaluation.md`)**: tagged all 11 priors
+   `origin="heuristic_engineering_prior_unvalidated"`; added
+   `build_scale_evidence_report`, `compare_scale_fusion_methods`
+   (`weighted_median`, `huber_m_estimator`, `confidence_weighted_mean`,
+   `multi_hypothesis_mode`), `evaluate_interval_coverage`, and explicit
+   uncalibrated interval labels (`estimated_uncertainty_interval_uncalibrated`,
+   `evidence_quality`). Finding: fusion methods disagree by only `3.49%`
+   (`room_01`) / `0.84%` (`room_02`), while raw cue ranges span `28.2%` /
+   `34.6%`. Held-out synthetic coverage: `36/36` (`100%`, mean width `48.0%` —
+   conservative/over-covering). Updated Studio readout wording in
+   `viewer/diagnostics.mjs`.
+4. **Offline Studio (`viewer/vendor/three/`, `viewer/index.html`,
+   `scripts/verify_studio.py --offline`, `docs/offline_studio_guide.md`,
+   `.github/workflows/cpu.yml`)**: vendored pinned `three@0.169.0` minimal ES
+   modules (7 files, `907 kB`, MIT `LICENSE.txt` preserved). Removed external
+   CDN dependence completely. Verified real offline Playwright Chromium
+   `151.0.7922.34` (`outputs/webgl_8yb05b35/evidence.json`, exit `0`):
+   `offline_mode: true`, `blocked_external_requests: []`, `errors: []`,
+   Greybox `2.09 s` / Realistic `2.32 s` / Stylized `3.61 s`, screenshot
+   `sample_Realistic.png` visually inspected.
+5. **Studio v2 backend GLB export (`tests/test_studio_v2_export.py`)**: verified
+   end-to-end `run_project(..., studio_manifest=v2_envelope, playable=True)`
+   exports all 3 GLBs (`room_scene.glb`, `room_realistic.glb`,
+   `room_stylized.glb`), **cuts `Window_Manual_01` directly into `Wall_South`
+   GLB mesh geometry** (`face count` strictly increases), adds glazing node,
+   preserves semantic override + `original_ai_classification` + `parent_id`,
+   classifies as Mode B, and produces `0` critical errors.
+6. **Real dataset adapters, eval provenance & multi-project workspace**:
+   implemented functional local-folder `ARKitScenesAdapter` &
+   `Structured3DAdapter` (`src/evaluation/real_dataset_adapters.py`, zero
+   downloads, strict RGB-only vs GT isolation),
+   `src/evaluation/pipeline_eval.py` (explicit `evaluation_kind` provenance),
+   and `src/project_workspace.py` (isolated multi-project manager with path
+   containment and zero hardcoded room IDs). Added
+   `docs/dataset_integration_guide.md`, `docs/real_world_validation_guide.md`,
+   and `docs/reconstruction_limitations.md`.
+
+Verification receipts:
+- Full suite (`outputs/test_suite_ex5e2izk/receipt.json`): `282 passed, 1 failed`
+  (trimesh node lookup in new test fixed -> `test_studio_v2_export.py` rerun
+  `1/1 passed` in `19.46 s`, exit `0`; effective **`283 passed, 2 skipped`**),
+  Node **`17 passed`** (`exit 0`), `6/6` strict saved-GLB exports (`exit 0`).
+- Original artifacts: **`231/231` SHA-256 matched, `0` mismatched**.
+- Privacy scan (`python -m tools.review_changes`): `32 changed or new paths. 0 flagged.`
+- Private ground-truth note: no private measurement JSON files exist locally;
+  ready to run immediately via `python -m src.evaluation.runner eval --gt <private.json>`.
+
+Exact next task: verify GitHub Actions CI (including `--offline` Chromium test)
+after pushing; run private bedroom evaluation when user places local
+gitignored JSON measurement file; integrate metric depth model (when authorized)
+or authorized held-out ARKitScenes/Structured3D subset; Unity 6 runtime tests
+when Unity Editor is installed.
+
 ## 2026-12-25 - Generalization architecture, 3-mode separation, statistical scale fusion & benchmark framework verified (Antigravity)
 
 Synchronized baseline on `checkpoint/colab-validation-20261223` at `4c60a04`

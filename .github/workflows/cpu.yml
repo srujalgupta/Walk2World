@@ -31,10 +31,10 @@ jobs:
       - name: Run regression tests without private captures
         run: |
           python -m pytest -q -rs --tb=short -p no:cacheprovider
-          node --test tests/test_studio.mjs
-      - name: Test Studio in Chromium with the synthetic sample
+          node --test tests/test_studio.mjs tests/test_studio_editor.mjs
+      - name: Test Studio in Chromium offline with the synthetic sample
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python -m pip check
-          python -m scripts.verify_studio --sample --headless --channel bundled
+          python -m scripts.verify_studio --sample --headless --channel bundled --offline

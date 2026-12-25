@@ -1,5 +1,36 @@
 # Benchmark report
 
+## 2026-12-25 - Realistic 72-room synthetic suite, 4-method scale audit, offline Studio & v2 GLB export
+
+- **Full regression suite**: `outputs/test_suite_ex5e2izk/receipt.json` (`282 passed,
+  1 failed` new test trimesh lookup, fixed & rerun `tests/test_studio_v2_export.py`
+  `1/1 passed` in `19.46 s`, exit `0`; effective **`283 passed, 2 skipped`**),
+  Node **`17 passed`** (`exit 0`), `6/6` strict saved-GLB exports (`exit 0`).
+- **Original artifacts**: **`231/231` SHA-256 matched, `0` mismatched**.
+- **Offline Playwright Chromium `151.0.7922.34`** (`outputs/webgl_8yb05b35/evidence.json`,
+  exit `0`): `offline_mode: true`, `blocked_external_requests: []`, `errors: []`,
+  Greybox **`2.09 s`**, Realistic **`2.32 s`**, Stylized **`3.61 s`**.
+- **Realistic 72-room independent-error synthetic suite** (`outputs/realistic_benchmark_20261225/report.json`,
+  `development=16`, `validation=20`, `held_out_synthetic=36`, **synthetic
+  geometry validation only — NOT real-world video accuracy**):
+
+| Bucket | Rooms | Failure rate | Room dim (mean / med / p90 / max) | Boundary IoU (mean / med) | Obj dim (mean / med / p90) | Opening P / R | Exact cls acc |
+| --- | ---: | ---: | --- | --- | --- | --- | ---: |
+| `mode_a_automatic__synthetic` | 72 | 37.5% | 12.99% / 8.52% / 25.94% / 70.79% | 0.7574 / 0.7853 | 20.96% / 15.52% / 35.51% | 61.20% / 52.89% | 70.23% |
+| `mode_b_assisted__synthetic` | 72 | 8.33% | 3.66% / 2.62% / 6.57% / 23.16% | 0.8591 / 0.8951 | 13.06% / 11.74% / 22.92% | 79.01% / 67.36% | 77.39% |
+| `mode_c_precision__synthetic` | 72 | 9.72% | 4.52% / 3.33% / 8.92% / 20.89% | 0.8643 / 0.9078 | 12.99% / 11.48% / 21.00% | 78.31% / 67.59% | 76.32% |
+
+  - Mode A by capture quality: `good` `7.97%` (open F1 `0.799`), `moderate`
+    `11.87%` (open F1 `0.564`), `poor` `19.61%` (open F1 `0.286`).
+  - Held-out synthetic interval coverage (`n=36`, nominal `90%`): **`36/36`
+    (`100%`)**, mean relative width **`48.0%`** (conservative; labeled uncalibrated).
+- **4-method scale fusion comparison (cached T4 CPU cues, zero GT fed)**:
+  - `room_01` (`development`, 5 cues, raw range **`28.2%`**): `weighted_median=4.0160`,
+    `huber=4.1094`, `conf_mean=4.1471`, `multi_hyp=4.0068` (**max disagreement `3.49%`**).
+  - `room_02` (`regression`, 6 cues, raw range **`34.6%`**): `weighted_median=4.3308`,
+    `huber=4.3562`, `conf_mean=4.3557`, `multi_hyp=4.3200` (**max disagreement `0.84%`**).
+- **CI**: `430b29e` (`51758019798`) and `4c60a04` (`51740223839`) **completed / success**.
+
 ## 2026-12-25 - Generalization architecture, Mode A/B/C separation & statistical scale fusion
 
 - **Full regression suite (`outputs/test_suite_k4ujg_iu/receipt.json`, exit `0`)**:

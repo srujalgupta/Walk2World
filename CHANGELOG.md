@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-25 - Offline Studio, realistic benchmark, scale audit, v2 GLB export & dataset adapters (Antigravity)
+
+- `viewer/vendor/three/` + `viewer/index.html` + `tools/review_changes.py` +
+  `scripts/verify_studio.py --offline` + `.github/workflows/cpu.yml`: vendored
+  pinned `three@0.169.0` (7 files, 907 kB, MIT `LICENSE.txt`); verified 100%
+  offline Playwright Chromium run (`outputs/webgl_8yb05b35`, `errors: []`,
+  `blocked_external_requests: []`).
+- `src/evaluation/realistic_synthetic.py` & `src/evaluation/metrics.py`: 72-room
+  3-split independent-error synthetic suite, category-aware object matching,
+  mean/median/p90/max/failure-rate stats, archetype/size/quality breakdowns,
+  and strict `evaluation_kind` separation.
+- `src/calibration.py` & `viewer/diagnostics.mjs`: prior-origin tagging,
+  `build_scale_evidence_report`, `compare_scale_fusion_methods` (4 methods),
+  `evaluate_interval_coverage`, and honest uncalibrated interval labels.
+- `src/evaluation/real_dataset_adapters.py`, `src/evaluation/pipeline_eval.py`,
+  `src/project_workspace.py`: functional ARKitScenes & Structured3D adapters
+  (zero downloads), evaluation provenance wrapper, and isolated multi-project
+  workspace manager.
+- Added tests (`test_realistic_synthetic.py`, `test_studio_v2_export.py`,
+  `test_dataset_adapters.py`, `test_project_workspace.py`) and 6 guides/reports.
+- Verified: `283` Python passed / `2` skipped, Node `17/17`, `6/6` strict GLB
+  exports, `231/231` original hashes matched, privacy scan `0` flagged.
+
 ## 2026-12-25 - Generalization architecture, 3 modes, statistical scale fusion & benchmark framework (Antigravity)
 
 - `AGENTS.md`, `.gitignore`, `docs/generalization_architecture.md`,

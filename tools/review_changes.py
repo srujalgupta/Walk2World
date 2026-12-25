@@ -11,7 +11,7 @@ SENSITIVE = re.compile(r"(?i)\b(?:gh[pousr]_|github_pat_|hf_|AIza)[a-z0-9_-]{18,
                        r"(?:drive\.google\.com/drive/folders|colab\.research\.google\.com/drive)/[a-z0-9_-]{15,}|"
                        r"(?i:[A-Z]:[\\/]Users[\\/]|/home/[a-z0-9_.-]+/)|"
                        r"(?i:(?:api_key|password|client_secret|refresh_token)\s*[=:]\s*['\"][a-z0-9_-]{8,})")
-SAFE_SUFFIXES = {".md",".py",".mjs",".html",".cs",".asmdef",".json",".yml",".yaml",".ipynb",".txt"}
+SAFE_SUFFIXES = {".md",".py",".mjs",".js",".html",".cs",".asmdef",".json",".yml",".yaml",".ipynb",".txt"}
 
 
 def candidates():

@@ -1,5 +1,23 @@
 # Walk2World development status
 
+## 2026-12-25 - Offline Studio, realistic 72-room synthetic suite, scale audit, v2 GLB export & adapters (Antigravity)
+
+- **Offline Studio**: vendored pinned `three@0.169.0` (7 files, `907 kB`, MIT
+  license); verified in real Chromium with external network blocked
+  (`outputs/webgl_8yb05b35`, `errors: []`, `blocked_external_requests: []`).
+- **Benchmark & scale audit**: audited v1 synthetic flaws
+  (`docs/benchmark_methodology_audit.md`), shipped 72-room independent-error
+  3-split suite (`src/evaluation/realistic_synthetic.py`), 4-method scale fusion
+  comparison (`docs/automatic_scale_evaluation.md`), and uncalibrated interval
+  labels.
+- **Studio v2 GLB export**: verified real `Window_Manual_01` wall cutout,
+  semantic override, parent-child link, Mode B tag, and all 3 GLBs
+  (`tests/test_studio_v2_export.py` passed).
+- **Adapters & multi-project**: functional `ARKitScenesAdapter` /
+  `Structured3DAdapter`, `pipeline_eval.py`, `project_workspace.py`, and 6 guides.
+- Verified: effective `283` Python passed / `2` skipped, Node `17/17`, `6/6`
+  strict exports, `231/231` original hashes matched, privacy scan `0` flagged.
+
 ## 2026-12-25 - Generalization architecture, 3 modes, statistical scale fusion & benchmark framework (Antigravity)
 
 - Codified unseen-environment generalization principle permanently in `AGENTS.md`

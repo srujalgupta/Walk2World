@@ -24,6 +24,14 @@ from src.reconstruction_modes import (
 )
 from src.validation.door_sweep import analyse_door_sweep_full_range
 
+VALID_EVALUATION_KINDS = (
+    "cached_prediction",
+    "synthetic_geometry",
+    "rendered_synthetic_video",
+    "real_end_to_end_video",
+    "unspecified",
+)
+
 # Initial aspirational engineering targets (NOT guaranteed claims).
 ENGINEERING_TARGETS: dict[str, dict[str, Any]] = {
     "room_dim_abs_rel_max": {"threshold": 0.10, "direction": "le", "label": "Room length/width AbsRel < 10%"},
@@ -297,7 +305,39 @@ def opening_detection_metrics(
         "by_type": by_type,
         "mean_position_err_m": round(float(np.mean(pos_errs)), 4) if pos_errs else None,
         "mean_dim_abs_rel": round(float(np.mean([e for e in dim_errs if e is not None])), 5) if dim_errs else None,
+        "matching_tolerance_m": match_dist_m,
     }
+
+
+def _match_objects_category_aware(
+    preds: list[dict[str, Any]],
+    gts: list[dict[str, Any]],
+    max_dist_m: float,
+) -> tuple[list[tuple[dict[str, Any], dict[str, Any], float]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """One-to-one matching prioritizing spatial proximity with category-consistency tie-break."""
+    pairs: list[tuple[float, float, int, int]] = []
+    for i, p in enumerate(preds):
+        for j, g in enumerate(gts):
+            d = math.hypot(p["center_xz"][0] - g["center_xz"][0], p["center_xz"][1] - g["center_xz"][1])
+            if d <= max_dist_m:
+                pc, gc = p["category"], g["category"]
+                if pc == gc:
+                    penalty = 0.0
+                elif _COMPAT_CATEGORY_GROUPS.get(pc) and _COMPAT_CATEGORY_GROUPS.get(pc) == _COMPAT_CATEGORY_GROUPS.get(gc):
+                    penalty = 0.12
+                else:
+                    penalty = 0.35
+                pairs.append((d + penalty, d, i, j))
+    pairs.sort(key=lambda t: (t[0], t[1]))
+    used_p: set[int] = set()
+    used_g: set[int] = set()
+    matches: list[tuple[dict[str, Any], dict[str, Any], float]] = []
+    for _, d, i, j in pairs:
+        if i not in used_p and j not in used_g:
+            used_p.add(i)
+            used_g.add(j)
+            matches.append((preds[i], gts[j], d))
+    return matches, [p for i, p in enumerate(preds) if i not in used_p], [g for j, g in enumerate(gts) if j not in used_g]
 
 
 def object_metrics(
@@ -329,7 +369,7 @@ def object_metrics(
         for i, g in enumerate(gt_objects)
     ]
 
-    matches, un_p, un_g = _match_by_distance(pred_props, gt_norm, max_dist_m=match_dist_m)
+    matches, un_p, un_g = _match_objects_category_aware(pred_props, gt_norm, max_dist_m=match_dist_m)
     dim_errs: list[float] = []
     pos_errs: list[float] = []
     exact_cls = 0
@@ -432,13 +472,17 @@ def evaluate_scene(
     scene_id: str | None = None,
     ground_truth: dict[str, Any] | None = None,
     dataset_split: str = "unspecified",
+    evaluation_kind: str = "unspecified",
     expected_mode: str | None = None,
     runtime_seconds: float | None = None,
     peak_memory_bytes: int | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate a single reconstructed manifest against optional independent ground truth."""
     if dataset_split not in VALID_SPLITS:
         raise ValueError(f"Unsupported dataset_split: {dataset_split!r}")
+    if evaluation_kind not in VALID_EVALUATION_KINDS:
+        raise ValueError(f"Unsupported evaluation_kind: {evaluation_kind!r}")
 
     detected_mode = classify_reconstruction_mode(manifest)
     if expected_mode is not None:
@@ -455,6 +499,7 @@ def evaluate_scene(
         "scene_id": scene_id or manifest.get("room_id", "unknown"),
         "reconstruction_mode": detected_mode,
         "dataset_split": dataset_split,
+        "evaluation_kind": evaluation_kind,
         "calibration_source": manifest.get("calibration_source"),
         "scale_meters_per_unit": manifest.get("scale_meters_per_unit"),
         "room_dimensions": room_dimension_errors(manifest, gt.get("room"), gt_polygon_xz=gt.get("floor_polygon_xz")),
@@ -467,9 +512,23 @@ def evaluate_scene(
             "peak_memory_bytes": int(peak_memory_bytes) if peak_memory_bytes is not None else None,
         },
         "scale_uncertainty": (manifest.get("reconstruction_meta") or {}).get("scale_uncertainty"),
+        "metadata": dict(metadata or {}),
     }
     report["targets"] = _evaluate_targets(report)
     return report
+
+
+def _stats_or_none(vals: list[float | None]) -> dict[str, float] | None:
+    clean = [float(v) for v in vals if v is not None and math.isfinite(float(v))]
+    if not clean:
+        return None
+    arr = np.array(clean, dtype=np.float64)
+    return {
+        "mean": round(float(np.mean(arr)), 5),
+        "median": round(float(np.median(arr)), 5),
+        "p90": round(float(np.percentile(arr, 90)), 5),
+        "max": round(float(np.max(arr)), 5),
+    }
 
 
 def _mean_or_none(vals: list[float | None]) -> float | None:
@@ -477,30 +536,68 @@ def _mean_or_none(vals: list[float | None]) -> float | None:
     return round(float(np.mean(clean)), 5) if clean else None
 
 
+def _group_breakdown(items: list[dict[str, Any]], meta_key: str) -> dict[str, dict[str, Any]]:
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for x in items:
+        k = str((x.get("metadata") or {}).get(meta_key) or "unspecified")
+        groups.setdefault(k, []).append(x)
+    if len(groups) == 1 and "unspecified" in groups:
+        return {}
+    return {
+        k: {
+            "count": len(v),
+            "room_dim_abs_rel": _stats_or_none([i["room_dimensions"].get("mean_dim_abs_rel") for i in v]),
+            "boundary_iou": _stats_or_none([i["boundary"].get("iou") for i in v]),
+            "opening_f1": _stats_or_none([(i["openings"].get("overall") or {}).get("f1") for i in v]),
+            "object_dim_abs_rel": _stats_or_none([i["objects"].get("mean_dim_abs_rel") for i in v]),
+        }
+        for k, v in sorted(groups.items())
+    }
+
+
 def aggregate_reports(reports: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate evaluation reports strictly segregated by `(mode, dataset_split)`.
 
-    Guarantees that Mode B/C calibrated runs and `development` rooms are never
-    merged into Mode A `held_out_unseen` accuracy summaries.
+    If multiple `evaluation_kind` values exist inside the same `(mode, split)`,
+    they are kept in separate keys so cached, synthetic, and real video results
+    are never blended into one score.
     """
     buckets: dict[str, list[dict[str, Any]]] = {}
+    kinds_all = {r.get("evaluation_kind", "unspecified") for r in reports}
+    include_kind = len(kinds_all) > 1
     for r in reports:
         mode = r["reconstruction_mode"]
         split = r["dataset_split"]
+        kind = r.get("evaluation_kind", "unspecified")
         if mode not in VALID_MODES:
             raise ValueError(f"Unknown mode in report: {mode!r}")
-        key = f"{mode}__{split}"
+        key = f"{mode}__{split}__{kind}" if include_kind else f"{mode}__{split}"
         buckets.setdefault(key, []).append(r)
 
     summary: dict[str, Any] = {}
     for key, items in sorted(buckets.items()):
         mode = items[0]["reconstruction_mode"]
         split = items[0]["dataset_split"]
+        kind = items[0].get("evaluation_kind", "unspecified")
+        room_dims = [x["room_dimensions"].get("mean_dim_abs_rel") for x in items]
+        failures = sum(
+            1 for x in items
+            if x["collisions_and_nav"]["critical_geometry_errors"] > 0
+            or ((x["room_dimensions"].get("mean_dim_abs_rel") or 0.0) > 0.15)
+            or ((x["boundary"].get("iou") if x["boundary"].get("iou") is not None else 1.0) < 0.70)
+        )
         summary[key] = {
             "reconstruction_mode": mode,
             "dataset_split": split,
+            "evaluation_kind": kind,
             "scene_count": len(items),
-            "mean_room_dim_abs_rel": _mean_or_none([x["room_dimensions"].get("mean_dim_abs_rel") for x in items]),
+            "failure_count": failures,
+            "failure_rate": round(failures / max(1, len(items)), 4),
+            "room_dim_abs_rel_stats": _stats_or_none(room_dims),
+            "area_abs_rel_stats": _stats_or_none([x["room_dimensions"].get("area_abs_rel") for x in items]),
+            "object_dim_abs_rel_stats": _stats_or_none([x["objects"].get("mean_dim_abs_rel") for x in items]),
+            "boundary_iou_stats": _stats_or_none([x["boundary"].get("iou") for x in items]),
+            "mean_room_dim_abs_rel": _mean_or_none(room_dims),
             "mean_ceiling_height_abs_rel": _mean_or_none([x["room_dimensions"].get("ceiling_height_abs_rel") for x in items]),
             "mean_area_abs_rel": _mean_or_none([x["room_dimensions"].get("area_abs_rel") for x in items]),
             "mean_boundary_iou": _mean_or_none([x["boundary"].get("iou") for x in items]),
@@ -515,6 +612,9 @@ def aggregate_reports(reports: list[dict[str, Any]]) -> dict[str, Any]:
             "total_physically_obstructed_doors": sum(len(x["collisions_and_nav"]["physically_obstructed_doors"]) for x in items),
             "total_duplicate_pairs": sum(x["collisions_and_nav"]["suspected_duplicate_pairs"] for x in items),
             "mean_runtime_seconds": _mean_or_none([x["performance"].get("runtime_seconds") for x in items]),
+            "by_archetype": _group_breakdown(items, "archetype"),
+            "by_room_size": _group_breakdown(items, "room_size_bucket"),
+            "by_capture_quality": _group_breakdown(items, "capture_quality"),
         }
 
     return {
@@ -522,4 +622,5 @@ def aggregate_reports(reports: list[dict[str, Any]]) -> dict[str, Any]:
         "strict_mode_separation": True,
         "buckets": summary,
         "modes_present": sorted({r["reconstruction_mode"] for r in reports}),
+        "evaluation_kinds_present": sorted(kinds_all),
     }

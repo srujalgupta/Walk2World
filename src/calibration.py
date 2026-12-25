@@ -21,9 +21,9 @@ import numpy as np
 class PriorDistribution:
     """Uncertain statistical prior distribution for an indoor reference dimension (meters).
 
-    These are broad population statistics across diverse buildings/regions, NOT
-    fixed universal constants. Their relative std propagates directly into fusion
-    weights and reported uncertainty intervals.
+    NOTE: These values are unvalidated heuristic engineering priors reflecting
+    broad cross-building ranges — NOT scientifically established population
+    distributions or fixed universal constants.
     """
     kind: str
     mean_m: float
@@ -31,6 +31,7 @@ class PriorDistribution:
     p10_m: float
     p90_m: float
     note: str = ""
+    origin: str = "heuristic_engineering_prior_unvalidated"
 
     @property
     def rel_std(self) -> float:
@@ -414,10 +415,139 @@ def estimate_statistical_scale_fusion(
             conf_level = "low"
 
     base.update(
+        std_m_per_unit=round(float(scale * sigma), 5),
+        relative_std_uncertainty=round(float(sigma), 5),
         uncertainty_rel_1sigma=round(float(sigma), 5),
+        estimated_interval_low=round(float(ci90_low), 5),
+        estimated_interval_high=round(float(ci90_high), 5),
         scale_ci90_low=round(float(ci90_low), 5),
         scale_ci90_high=round(float(ci90_high), 5),
+        interval_kind="calibrated_reference_spread" if (base["physically_measured"] and len(inlier_cues) >= 2) else "estimated_uncertainty_interval_uncalibrated",
+        evidence_quality="strong" if (base["physically_measured"] and not base["conflict_detected"] and len(inlier_cues) >= 2) else ("moderate" if (len({c["kind"] for c in inlier_cues}) >= 3 and not base["conflict_detected"]) else "weak"),
         confidence_level=conf_level,
         limitations=limitations,
     )
     return base
+
+
+def _huber_m_estimate(values: np.ndarray, weights: np.ndarray, *, delta_rel: float = 0.12, iters: int = 12) -> float:
+    """Iteratively reweighted Huber M-estimator in log-scale space."""
+    log_v = np.log(np.maximum(values, 1e-9))
+    w = weights / np.sum(weights)
+    mu = float(np.sum(w * log_v))
+    for _ in range(iters):
+        res = log_v - mu
+        abs_r = np.abs(res)
+        huber_w = np.where(abs_r <= delta_rel, 1.0, delta_rel / np.maximum(abs_r, 1e-9))
+        eff_w = w * huber_w
+        denom = float(np.sum(eff_w))
+        if denom <= 1e-12:
+            break
+        mu_new = float(np.sum(eff_w * log_v) / denom)
+        if abs(mu_new - mu) < 1e-7:
+            mu = mu_new
+            break
+        mu = mu_new
+    return float(math.exp(mu))
+
+
+def _multi_hypothesis_mode(values: np.ndarray, weights: np.ndarray, *, bandwidth_rel: float = 0.10) -> float:
+    """Gaussian kernel density mode in log-scale space (handles bimodal scale conflicts)."""
+    log_v = np.log(np.maximum(values, 1e-9))
+    w = weights / np.sum(weights)
+    grid = np.linspace(float(np.min(log_v)), float(np.max(log_v)), 121)
+    diff = (grid[:, None] - log_v[None, :]) / max(bandwidth_rel, 0.02)
+    density = np.sum(w[None, :] * np.exp(-0.5 * diff * diff), axis=1)
+    return float(math.exp(grid[int(np.argmax(density))]))
+
+
+def compare_scale_fusion_methods(cues: list[ScaleCue], *, deduplicate: bool = True) -> dict[str, Any]:
+    """Experimentally compare 4 independent scale fusion estimators on identical cues."""
+    pool = deduplicate_correlated_cues(cues) if deduplicate else [
+        c for c in cues if math.isfinite(c.scale_m_per_unit) and c.scale_m_per_unit > 0 and c.weight > 0
+    ]
+    if not pool:
+        return {"status": "unavailable", "cue_count": 0, "methods": {}}
+
+    vals = np.array([c.scale_m_per_unit for c in pool], dtype=np.float64)
+    ws = np.array([c.weight * max(c.confidence, 0.1) for c in pool], dtype=np.float64)
+    wm = weighted_median(vals, ws)
+    hm = _huber_m_estimate(vals, ws)
+    cwm = float(np.sum(ws * vals) / np.sum(ws))
+    mh = _multi_hypothesis_mode(vals, ws)
+    spread = float((np.max(vals) - np.min(vals)) / max(wm, 1e-9)) if len(vals) >= 2 else 0.0
+    return {
+        "status": "compared",
+        "cue_count": len(pool),
+        "methods": {
+            "weighted_median": round(wm, 6),
+            "huber_m_estimator": round(hm, 6),
+            "confidence_weighted_mean": round(cwm, 6),
+            "multi_hypothesis_mode": round(mh, 6),
+        },
+        "max_method_disagreement_rel": round(float((max(wm, hm, cwm, mh) - min(wm, hm, cwm, mh)) / max(wm, 1e-9)), 5),
+        "cue_range_rel": round(spread, 5),
+    }
+
+
+def build_scale_evidence_report(fusion_result: dict[str, Any]) -> dict[str, Any]:
+    """Generate a transparent per-cue audit table from `estimate_statistical_scale_fusion`."""
+    cues = fusion_result.get("cues") or []
+    total_inlier_w = sum(
+        float(c["weight"]) * max(float(c["confidence"]), 0.1)
+        for c in cues if c.get("inlier", True)
+    )
+    rows: list[dict[str, Any]] = []
+    for c in cues:
+        eff_w = float(c["weight"]) * max(float(c["confidence"]), 0.1)
+        inlier = bool(c.get("inlier", True))
+        dist = PRIOR_DISTRIBUTIONS.get(c["kind"])
+        rows.append({
+            "cue_id": c["cue_id"],
+            "source_kind": c["kind"],
+            "estimated_scale_m_per_unit": c["scale_m_per_unit"],
+            "prior_distribution": (
+                {"mean_m": dist.mean_m, "std_m": dist.std_m, "p10_m": dist.p10_m, "p90_m": dist.p90_m, "origin": dist.origin}
+                if dist else None
+            ),
+            "confidence": c["confidence"],
+            "correlation_group": c["kind"],
+            "supporting_ids": c.get("supporting_ids", []),
+            "accepted": inlier,
+            "rejection_reason": None if inlier else "mad_outlier_against_independent_consensus",
+            "effective_weight": round(eff_w, 4),
+            "contribution_fraction": round(eff_w / total_inlier_w, 4) if (inlier and total_inlier_w > 0) else 0.0,
+        })
+    return {
+        "status": fusion_result.get("status"),
+        "fused_scale_m_per_unit": fusion_result.get("scale_m_per_unit"),
+        "interval_kind": fusion_result.get("interval_kind", "estimated_uncertainty_interval_uncalibrated"),
+        "estimated_interval": [fusion_result.get("estimated_interval_low"), fusion_result.get("estimated_interval_high")],
+        "relative_std_uncertainty": fusion_result.get("relative_std_uncertainty"),
+        "evidence_quality": fusion_result.get("evidence_quality"),
+        "conflict_detected": bool(fusion_result.get("conflict_detected", False)),
+        "limitations": list(fusion_result.get("limitations") or []),
+        "cue_rows": rows,
+    }
+
+
+def evaluate_interval_coverage(samples: list[dict[str, float]], *, nominal_coverage: float = 0.90) -> dict[str, Any]:
+    """Compute empirical interval coverage across evaluation samples with known true scale."""
+    valid = [
+        s for s in samples
+        if s.get("true_scale") and s.get("low") is not None and s.get("high") is not None
+    ]
+    if not valid:
+        return {"status": "unverified", "sample_count": 0, "empirical_coverage": None, "nominal_coverage": nominal_coverage}
+    hits = sum(1 for s in valid if float(s["low"]) <= float(s["true_scale"]) <= float(s["high"]))
+    cov = hits / len(valid)
+    mean_width_rel = float(np.mean([(float(s["high"]) - float(s["low"])) / max(float(s["true_scale"]), 1e-9) for s in valid]))
+    calibrated = abs(cov - nominal_coverage) <= 0.10
+    return {
+        "status": "calibrated" if calibrated else "miscalibrated_label_as_estimated_only",
+        "sample_count": len(valid),
+        "covered_count": hits,
+        "empirical_coverage": round(cov, 4),
+        "nominal_coverage": nominal_coverage,
+        "mean_relative_interval_width": round(mean_width_rel, 4),
+    }

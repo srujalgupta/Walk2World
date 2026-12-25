@@ -117,6 +117,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--channel",default="msedge")
     parser.add_argument("--headless",action="store_true")
+    parser.add_argument("--offline",action="store_true",help="Abort all external (non-localhost) requests to prove offline Studio operation")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--sample",action="store_true",help="Use a temporary public fixture only")
     inputs.add_argument("--results",type=Path,help="Test downloaded room_01 and room_02 exports in an isolated site")
@@ -162,12 +163,25 @@ def main():
             page = browser.new_page(viewport={"width":1280,"height":800},accept_downloads=True,
                                     device_scale_factor=.75 if args.headless else 1)
             evidence["browser_version"] = browser.version
+            evidence["offline_mode"] = bool(args.offline)
+            evidence["blocked_external_requests"] = []
+            if args.offline:
+                def _block_external(route):
+                    url = route.request.url
+                    if url.startswith("http://127.0.0.1") or url.startswith("http://localhost") or url.startswith("data:") or url.startswith("blob:"):
+                        route.continue_()
+                    else:
+                        evidence["blocked_external_requests"].append(url)
+                        route.abort("blockedbyclient")
+                page.route("**/*", _block_external)
             page.on("pageerror",lambda err:evidence["errors"].append(str(err)))
             page.on("console",lambda msg:evidence["errors"].append(msg.text) if msg.type=="error" else None)
             try:
                 for room in rooms:
                     exercise(page,dest,f"http://127.0.0.1:{server.server_port}/viewer/",room,evidence,sources[room])
                 assert not evidence["errors"],evidence["errors"]
+                if args.offline:
+                    assert not evidence["blocked_external_requests"], f"Unexpected external requests in offline mode: {evidence['blocked_external_requests']}"
                 evidence["complete"]=True
             finally:
                 if not evidence["complete"] and not page.is_closed():

@@ -1,5 +1,16 @@
 # Development roadmap
 
+## 2026-12-25 - Continuation from 430b29e verified (Antigravity)
+
+Completed benchmark audit, 72-room independent-error realistic synthetic suite,
+4-method scale fusion & uncalibrated uncertainty audit, fully offline Studio
+with vendored `three@0.169.0` (verified in blocked-network Chromium), Studio v2
+real GLB wall-cutout export test, functional ARKitScenes/Structured3D adapters,
+evaluation-kind provenance, multi-project workspace isolation, and 6 new
+guides/reports. Next: verify CI on push, evaluate private measurements when
+supplied, authorize metric-depth or held-out public dataset evaluation, and
+run Unity 6 Editor runtime tests when installed.
+
 ## 2026-12-25 - Generalization architecture, 3 modes, statistical scale & benchmark framework verified (Antigravity)
 
 Codified unseen-environment generalization across `AGENTS.md`, `.gitignore`,

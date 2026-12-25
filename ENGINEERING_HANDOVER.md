@@ -1,5 +1,37 @@
 # Engineering handover
 
+## 2026-12-25 - Continuation from 430b29e verified (Antigravity)
+
+CI `51758019798` (`430b29e`) passed. Delivered & verified:
+- `docs/benchmark_methodology_audit.md`, `docs/automatic_scale_evaluation.md`,
+  `docs/offline_studio_guide.md`, `docs/dataset_integration_guide.md`,
+  `docs/real_world_validation_guide.md`, `docs/reconstruction_limitations.md`.
+- `src/evaluation/realistic_synthetic.py` (72 rooms, 3 splits, anisotropic/
+  skew/opening/leakage/duplicate/ghost/tape-noise errors, identical scene across
+  Modes A/B/C) + upgraded `src/evaluation/metrics.py` (category-aware matching,
+  mean/median/p90/max/failure-rate, `by_archetype`/`by_room_size`/
+  `by_capture_quality`, `evaluation_kind` segregation).
+- `src/calibration.py`: unvalidated prior provenance,
+  `build_scale_evidence_report`, `compare_scale_fusion_methods` (4 methods),
+  `evaluate_interval_coverage`, uncalibrated interval wording.
+- `viewer/vendor/three/` (pinned `three@0.169.0`, 7 files, 907 kB + MIT
+  license) + `viewer/index.html` local importmap + `scripts/verify_studio.py
+  --offline` + CI updated to run `--offline` and `test_studio_editor.mjs`.
+- `src/evaluation/real_dataset_adapters.py` (`ARKitScenesAdapter`,
+  `Structured3DAdapter`), `src/evaluation/pipeline_eval.py`,
+  `src/project_workspace.py`.
+- Tests: `tests/test_realistic_synthetic.py`, `tests/test_studio_v2_export.py`,
+  `tests/test_dataset_adapters.py`, `tests/test_project_workspace.py`.
+
+Verified: `outputs/webgl_8yb05b35` offline Chromium (`errors: []`,
+`blocked_external_requests: []`, screenshot inspected);
+`outputs/test_suite_ex5e2izk` + `test_studio_v2_export.py` rerun (`283` Python
+passed / `2` skipped, Node `17/17`, `6/6` strict GLB exports); `231/231`
+original hashes matched; `tools.review_changes` `32` paths, `0` flagged.
+Note: `tools/review_changes.py` updated to permit `.js` for vendored Three.js.
+Next: push & verify CI; run private GT JSON when provided; authorize held-out
+public dataset subset or metric-depth integration.
+
 ## 2026-12-25 - Generalization architecture & benchmark framework verified (Antigravity)
 
 Baseline clean at `4c60a04` (`checkpoint/colab-validation-20261223`, `main`

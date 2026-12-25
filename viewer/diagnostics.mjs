@@ -437,11 +437,12 @@ export function summarizeScaleUncertainty(m) {
     };
   }
   if (su && su.scale_ci90_low != null && su.scale_ci90_high != null) {
-    const pct = su.uncertainty_rel_1sigma != null ? `±${(su.uncertainty_rel_1sigma * 100).toFixed(0)}%` : "";
+    const pct = su.uncertainty_rel_1sigma != null ? `~±${(su.uncertainty_rel_1sigma * 100).toFixed(0)}% est.` : "";
     return {
       ...modeInfo,
       confidence_level: su.confidence_level ?? "low",
-      summary: `Unverified scale ${pct} (${su.scale_ci90_low.toFixed(2)}–${su.scale_ci90_high.toFixed(2)} m/u)` + (su.conflict_detected ? " · conflict" : ""),
+      interval_kind: su.interval_kind ?? "estimated_uncertainty_interval_uncalibrated",
+      summary: `Uncalibrated scale ${pct} (est. range ${su.scale_ci90_low.toFixed(2)}–${su.scale_ci90_high.toFixed(2)} m/u)` + (su.conflict_detected ? " · conflict" : ""),
     };
   }
   return {
