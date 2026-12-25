@@ -1,5 +1,32 @@
 # Benchmark report
 
+## 2026-12-25 - Engine V2.1 controlled factorial ablation, 24-scenario suite & `304/2` suite
+
+- **Full regression (`outputs/test_suite_1zi1gw63/receipt.json`, exit `0`)**:
+  Python **`304 passed, 2 skipped`** (`127.35 s`, process `132.016 s`), Node
+  **`17 passed`** (`244.17 ms`, process `0.352 s`), `6/6` strict saved-GLB
+  exports (`31.916 s`).
+- **Offline Chromium Studio (`outputs/webgl_obp_4_oh`, exit `0`)**: passed
+  `--headless --offline --sample`.
+- **Original artifacts**: **`231/231` SHA-256 matched, `0` mismatched**.
+- **24-scenario production-path synthetic suite** (`docs/production_path_generalization_report.md`,
+  `96` real-pipeline runs, `0` critical errors):
+  - `development`: obj dim `3.98% → 2.40% → 2.37%`, IoU `0.8111 → 0.8166`.
+  - `validation`: room dim `4.93% → 2.61%`, obj dim `6.29% → 2.11%`, IoU
+    `0.8723 → 0.9197`, opening P/R `0.875/0.875 → 1.000/1.000`.
+  - `held_out_synthetic`: room dim `4.37% → 3.07%`, area `7.77% → 5.12%`,
+    IoU `0.8574 → 0.8905`, obj dim `3.96% → 1.94%`, opening P/R `0.938/1.000`.
+- **Synthetic `dense_partial_bed_bias` invariance (GT `[1.60, 0.60, 2.00]`)**:
+  drift vs `clean_room`: `pooled` `-0.062 m` → `equal_frame` `-0.014 m` →
+  `visibility_aware` **`-0.004 m`**.
+- **36-combo factorial on `room_02` kitchen (public-safe)**: **`36/36`** retain
+  `6` walls, `1` door, `1` window, `17` props, `0` false anchors; `4` unique
+  `(area, ceil)` tuples (`19.6225/2.870`, `22.2556/2.650`, `22.9827/3.083`,
+  `22.9862/2.692`).
+- **Local-only bedroom factorial**: stored strictly inside gitignored
+  `outputs/private_eval_reports/bedroom_factorial_v21.json` (zero private
+  measurements in Git).
+
 ## 2026-12-25 - Engine V2 controlled production ablation & clean `294/2` suite
 
 - **Clean frozen-tree regression suite (`outputs/test_suite_eje_klzr/receipt.json`,

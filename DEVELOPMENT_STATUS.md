@@ -1,5 +1,18 @@
 # Walk2World development status
 
+## 2026-12-25 - Engine V2.1 verified: Portal anchoring, visibility-aware bounds, 24-scenario suite & `304/2` suite (Antigravity)
+
+- **Opt-in upgrades (legacy defaults preserved)**: `src/portal_anchoring.py`
+  (`2/2` `room_01` doors with `14.85 m²` compact floor), `visibility_aware`
+  bounds (`0.062 m → 0.004 m` partial-view shrinkage drift), sloped ceilings,
+  window occlusion diagnostics, room dimension audit, 24-scenario suite (`96`
+  runs / `0` critical), `36`-combo kitchen factorial (`36/36` invariant
+  `6W/1D/1W/17P`), capture/profile UI wiring, multi-room dedup, `tools/run_new_video.py`.
+- **Full suite (`outputs/test_suite_1zi1gw63/receipt.json`, exit `0`)**:
+  Python **`304 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports,
+  offline Chromium (`outputs/webgl_obp_4_oh`), `231/231` original hashes matched.
+- **Reports**: `docs/engine_v2_1_report.md` and 5 companion reports.
+
 ## 2026-12-25 - Engine V2 verified: Plane-filtered ceiling, boundary v2, production-path bench & `294/2` suite (Antigravity)
 
 - **CI**: `af9e084` (`51762182053`) **completed / success** (4th consecutive green run).

@@ -1458,11 +1458,11 @@ def _extract_walls_floor_and_openings(
     boundary_diagnostics: dict[str, Any] | None = None
     if room_shape == "box":
         poly_ccw = [[x_west, z_south], [x_east, z_south], [x_east, z_north], [x_west, z_north]]
-    elif boundary_policy in {"evidence_aware", "v2_doorway_aware"}:
+    elif boundary_policy in {"evidence_aware", "v2_doorway_aware", "v2_1_portal_anchored"}:
         from src.boundary_estimation import select_rectilinear_polygon_evidence_aware
         x_lines = _cluster_wall_lines(x_wall_coords, x_west, x_east, min_sep=0.70)
         z_lines = _cluster_wall_lines(z_wall_coords, z_south, z_north, min_sep=0.70)
-        is_v2 = boundary_policy == "v2_doorway_aware"
+        is_v2 = boundary_policy in {"v2_doorway_aware", "v2_1_portal_anchored"}
         poly_ccw, boundary_diagnostics = select_rectilinear_polygon_evidence_aware(
             lifted_detections,
             cam_centers_m,
@@ -1609,6 +1609,12 @@ def _extract_walls_floor_and_openings(
 
     door_count = 0
     window_count = 0
+    portal_decisions: list[dict[str, Any]] = []
+    use_portal_anchor = boundary_policy == "v2_1_portal_anchored"
+    inlier_cam_mask_for_portal = None
+    if use_portal_anchor:
+        from src.boundary_estimation import filter_camera_pose_outliers
+        inlier_cam_mask_for_portal, _ = filter_camera_pose_outliers(cam_centers_m)
     for cl in opening_clusters:
         pts = np.vstack(cl["pts"])
         p10 = np.percentile(pts, 10, axis=0)
@@ -1646,8 +1652,25 @@ def _extract_walls_floor_and_openings(
         if best_wall:
             projected = pts[:, 0]*best_proj[0] + pts[:, 2]*best_proj[1]
             annotate(cluster_width_m=float(np.ptp(np.percentile(projected, [8,92]))))
+        anchored_via_portal = False
         if best_wall is None or best_dist > 0.65:
-            continue
+            if use_portal_anchor and cl["type"] == "door":
+                from src.portal_anchoring import evaluate_doorway_portal_hypotheses
+                p_res = evaluate_doorway_portal_hypotheses(
+                    cl, best_wall, wall_defs, lifted_detections, cam_centers_m,
+                    inlier_cam_mask=inlier_cam_mask_for_portal,
+                )
+                portal_decisions.append(p_res)
+                if p_res["anchor_to_wall"] and best_wall is not None:
+                    anchored_via_portal = True
+                    annotate(stage="portal_anchoring", status="uncertain",
+                             reason=p_res["selected_hypothesis"], portal_scores=p_res["scores"])
+                else:
+                    annotate(stage="portal_anchoring", status="uncertain",
+                             reason=p_res["selected_hypothesis"], portal_scores=p_res["scores"])
+                    continue
+            else:
+                continue
         # A geometric wall association cannot resolve a competing storage label.
         allow_dup = entrance_policy == "evidence_aware"
         conflicts = [c for member in cl["members"]
@@ -1753,6 +1776,8 @@ def _extract_walls_floor_and_openings(
         for row in trace.rows.values():
             if row["candidate_id"] in retained:
                 row.update(stage="resize", status="uncertain", reason=None)
+        if portal_decisions:
+            trace.meta["portal_anchoring_decisions"] = portal_decisions
     return floor_cfg, wall_defs
 
 
@@ -1937,7 +1962,7 @@ def _extract_props(
     bounds_policy: str = "pooled",
 ) -> list[dict[str, Any]]:
     """Cluster, deduplicate, and package prop bounding volumes from lifted prop masks."""
-    if bounds_policy not in {"pooled", "equal_frame"}:
+    if bounds_policy not in {"pooled", "equal_frame", "visibility_aware"}:
         raise ValueError("Unknown prop bounds policy")
     obs: list[dict[str, Any]] = []
     # Index same-frame door detections so storage observations can record exact overlap dominance.
@@ -1973,6 +1998,8 @@ def _extract_props(
                 "detection_index": int(det.det_idx), "raw_label": det.raw_label,
                 "category": det.label, "score": float(det.score),
                 "point_count": int(len(trimmed)),
+                "box_xyxy": [float(v) for v in det.box_xyxy],
+                "image_hw": [int(det.image_hw[0]), int(det.image_hw[1])],
                 "bounds_p05_p95_m": [p_min.tolist(), p_max.tolist()],
                 "dominant_door_overlap": bool(dominant_door),
             },
@@ -2107,6 +2134,7 @@ def _extract_props(
             p_min = np.percentile(arm_pts, lo_q, axis=0)
             p_max = np.percentile(arm_pts, hi_q, axis=0)
             applied_policy = "pooled"
+            vis_diag: dict[str, Any] | None = None
             if bounds_policy == "equal_frame" and len(parts) == 1:
                 from src.observation_bounds import equal_frame_bounds
                 frame_points = {}
@@ -2118,6 +2146,22 @@ def _extract_props(
                     p_min, p_max = equal_frame_bounds(
                         {frame: np.vstack(groups) for frame, groups in frame_points.items()}, (lo_q, hi_q))
                     applied_policy = "equal_frame"
+            elif bounds_policy == "visibility_aware" and len(parts) == 1:
+                from src.observation_bounds import visibility_aware_bounds
+                frame_recs = []
+                for observation, points in zip(cl["observations"], cl["pts_list"]):
+                    selected = points[points[:, 1] <= max_prop_y]
+                    if len(selected):
+                        frame_recs.append({
+                            "frame_index": observation["frame_index"],
+                            "points": selected,
+                            "score": observation["score"],
+                            "box_xyxy": observation.get("box_xyxy"),
+                            "image_hw": observation.get("image_hw"),
+                        })
+                if frame_recs:
+                    (p_min, p_max), vis_diag = visibility_aware_bounds(frame_recs, percentiles=(lo_q, hi_q))
+                    applied_policy = "visibility_aware"
             if cat == "counter":
                 p_min[1] = float(np.percentile(arm_pts[:, 1], 5))
                 p_max[1] = float(np.percentile(arm_pts[:, 1], 95))
@@ -2165,6 +2209,7 @@ def _extract_props(
                     "part_bounds_m": [p_min.tolist(), p_max.tolist()],
                     "observed_extent_m": (p_max-p_min).tolist(),
                     "provisional_size_whd_m": [dx, h_m, dz],
+                    "visibility_diagnostics": vis_diag,
                     "review_status": "unreviewed", "physically_measured": False,
                 },
                 "_supporting_frames": len(cl["frames"]),
@@ -3114,8 +3159,9 @@ def reconstruct_scene(
             row = by_id.get(anchor["candidate_id"], {})
             anchor.update(opening_status=row.get("status"), opening_reason=row.get("reason"))
         trace.meta["calibration_diagnostics"] = calibration_diagnostics
-        from src.opening_evidence import curtained_window_hints
+        from src.opening_evidence import curtained_window_hints, diagnose_window_evidence
         trace.meta["curtained_window_hints"] = curtained_window_hints(window_coverings_raw + lifted, walls_cfg)
+        trace.meta["window_diagnostics"] = diagnose_window_evidence(window_coverings_raw + lifted, walls_cfg)
         trace.meta["entrance_policy"] = entrance_policy
         trace.meta["scale_policy"] = scale_policy
         if suppressed_door_duplicates:

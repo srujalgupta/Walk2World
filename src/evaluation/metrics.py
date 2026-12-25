@@ -95,6 +95,99 @@ def _extract_room_dims(manifest: dict[str, Any]) -> dict[str, float]:
     }
 
 
+def audit_room_dimension_definitions(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Compare alternative room-dimension definitions for irregular & rotated rooms (Phase 6).
+
+    Computes side-by-side:
+    - Axis-aligned bounding-box (AABB) spans & area
+    - Oriented bounding-box / minimum-area rotated rectangle spans & area
+    - Dominant wall-to-wall interior span (weighted by wall length along main axes)
+    - Exact polygon area & rectangularity ratio (`polygon_area / aabb_area`)
+    - Max interior clear diagonal / bounding polygon span
+    """
+    poly_coords = [(float(p[0]), float(p[1])) for p in manifest["floor"]["polygon_xz"]]
+    poly = Polygon(poly_coords)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    minx, minz, maxx, maxz = poly.bounds
+    aabb_x, aabb_z = float(maxx - minx), float(maxz - minz)
+    aabb_l, aabb_w = max(aabb_x, aabb_z), min(aabb_x, aabb_z)
+    aabb_area = aabb_x * aabb_z
+    poly_area = float(poly.area)
+
+    # Minimum-area rotated rectangle (OBB)
+    mrr = poly.minimum_rotated_rectangle
+    mrr_coords = list(mrr.exterior.coords)[:-1]
+    edges = [
+        math.hypot(mrr_coords[(i + 1) % 4][0] - mrr_coords[i][0], mrr_coords[(i + 1) % 4][1] - mrr_coords[i][1])
+        for i in range(4)
+    ]
+    obb_l, obb_w = (max(edges), min(edges)) if edges else (aabb_l, aabb_w)
+    obb_area = float(mrr.area)
+
+    # Dominant wall-to-wall distances (longest parallel wall pairs on X and Z axes)
+    walls = manifest.get("walls", [])
+    x_walls = []  # walls running along Z at fixed X
+    z_walls = []  # walls running along X at fixed Z
+    for w in walls:
+        ax, az = float(w["start_xz"][0]), float(w["start_xz"][1])
+        bx, bz = float(w["end_xz"][0]), float(w["end_xz"][1])
+        dx, dz = bx - ax, bz - az
+        wlen = math.hypot(dx, dz)
+        if wlen < 0.15:
+            continue
+        if abs(dx) <= 0.15 * wlen:
+            x_walls.append((0.5 * (ax + bx), wlen))
+        elif abs(dz) <= 0.15 * wlen:
+            z_walls.append((0.5 * (az + bz), wlen))
+
+    def _dominant_span(items: list[tuple[float, float]], fallback_lo: float, fallback_hi: float) -> float:
+        if len(items) < 2:
+            return fallback_hi - fallback_lo
+        # Take longest-wall-weighted cluster on the low side vs high side
+        mid = 0.5 * (min(v for v, _ in items) + max(v for v, _ in items))
+        lo_side = [(v, l) for v, l in items if v <= mid]
+        hi_side = [(v, l) for v, l in items if v > mid]
+        if not lo_side or not hi_side:
+            return fallback_hi - fallback_lo
+        lo_dom = max(lo_side, key=lambda t: t[1])[0]
+        hi_dom = max(hi_side, key=lambda t: t[1])[0]
+        return max(0.0, hi_dom - lo_dom)
+
+    dom_x = _dominant_span(x_walls, minx, maxx)
+    dom_z = _dominant_span(z_walls, minz, maxz)
+    dom_l, dom_w = max(dom_x, dom_z), min(dom_x, dom_z)
+
+    # Interior clear dimensions (subtract half wall thickness on each side)
+    mean_thick = float(np.mean([float(w.get("thickness_m", 0.14)) for w in walls])) if walls else 0.14
+    clear_l = max(0.0, dom_l - mean_thick)
+    clear_w = max(0.0, dom_w - mean_thick)
+
+    # Max vertex-to-vertex span
+    pts = np.asarray(poly_coords, dtype=np.float64)
+    dmat = np.hypot(pts[:, None, 0] - pts[None, :, 0], pts[:, None, 1] - pts[None, :, 1])
+    max_diag = float(np.max(dmat)) if len(pts) >= 2 else 0.0
+
+    # Local recess / alcove area relative to AABB
+    rectangularity = (poly_area / aabb_area) if aabb_area > 1e-6 else 1.0
+    is_irregular = len(poly_coords) > 4 or rectangularity < 0.94
+
+    return {
+        "vertex_count": len(poly_coords),
+        "is_irregular": is_irregular,
+        "polygon_area_m2": round(poly_area, 4),
+        "aabb": {"length_m": round(aabb_l, 4), "width_m": round(aabb_w, 4), "area_m2": round(aabb_area, 4)},
+        "obb_min_area_rect": {"length_m": round(obb_l, 4), "width_m": round(obb_w, 4), "area_m2": round(obb_area, 4)},
+        "dominant_wall_to_wall": {"length_m": round(dom_l, 4), "width_m": round(dom_w, 4), "area_m2": round(dom_l * dom_w, 4)},
+        "interior_clear": {"length_m": round(clear_l, 4), "width_m": round(clear_w, 4)},
+        "max_polygon_span_m": round(max_diag, 4),
+        "rectangularity_ratio": round(rectangularity, 4),
+        "missing_bbox_area_m2": round(max(0.0, aabb_area - poly_area), 4),
+        "equivalent_rect_length_at_width_m": round(poly_area / max(dom_w, 1e-4), 4),
+        "wall_segments_measured": {"x_facing_count": len(x_walls), "z_facing_count": len(z_walls), "mean_wall_thickness_m": round(mean_thick, 4)},
+    }
+
+
 def room_dimension_errors(
     pred_manifest: dict[str, Any],
     gt_room: dict[str, Any] | None,
@@ -358,6 +451,33 @@ def object_metrics(
     ]
     if gt_objects is None:
         return {"status": "unverified", "predicted_count": len(pred_props)}
+
+    has_coords = all("center_xz" in g or "center_xyz" in g for g in gt_objects)
+    if not has_coords:
+        dim_errs_only: list[float] = []
+        used_p_only: set[int] = set()
+        for g in gt_objects:
+            gcat = str(g["category"]).lower()
+            if not g.get("size_whd"):
+                continue
+            cands = [(i, p) for i, p in enumerate(pred_props) if i not in used_p_only and p["category"] == gcat]
+            if not cands:
+                continue
+            idx_p, best_p = cands[0]
+            used_p_only.add(idx_p)
+            p_h = sorted([best_p["size_whd"][0], best_p["size_whd"][2]])
+            g_h = sorted([float(g["size_whd"][0]), float(g["size_whd"][2])])
+            for pv, gv in ((p_h[0], g_h[0]), (p_h[1], g_h[1]), (best_p["size_whd"][1], float(g["size_whd"][1]))):
+                err = abs_rel_error(pv, gv)
+                if err is not None:
+                    dim_errs_only.append(err)
+        return {
+            "status": "evaluated_dimensions_only",
+            "predicted_count": len(pred_props),
+            "matched_count": len(used_p_only),
+            "mean_dim_abs_rel": round(float(np.mean(dim_errs_only)), 5) if dim_errs_only else None,
+            "median_dim_abs_rel": round(float(np.median(dim_errs_only)), 5) if dim_errs_only else None,
+        }
 
     gt_norm = [
         {

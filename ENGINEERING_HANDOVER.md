@@ -1,5 +1,29 @@
 # Engineering handover
 
+## 2026-12-25 - Engine V2.1 verified (Antigravity)
+
+Built & verified opt-in Reconstruction Engine V2.1 on
+`checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`):
+- `src/portal_anchoring.py` (`boundary_policy="v2_1_portal_anchored"`): recovers
+  both `room_01` doors (`Door_01` `A_retracted_room_wall` score `0.9348`) with
+  zero hallway expansion (`14.85 m²`, `6` walls). Kitchen `36/36` factorial
+  combos preserve `6W / 1D / 1W / 17P`.
+- `src/observation_bounds.py` (`prop_bounds_policy="visibility_aware"`): cuts
+  partial-view shrinkage drift `0.062 m → 0.004 m`, best object accuracy across
+  all 3 splits of 24-scenario suite (`2.37% / 2.11% / 1.94%`).
+- `src/ceiling_estimation.py` (sloped ceiling consensus + kitchen trace),
+  `src/opening_evidence.py` (`diagnose_window_evidence`),
+  `src/evaluation/metrics.py` (`audit_room_dimension_definitions`),
+  `src/evaluation/production_path_suite.py` (24 scenarios, 3 splits),
+  `src/multi_room.py` (shared-wall dedup, exterior doors, combined export),
+  `tools/tester_app.py` (capture assistant + profiles),
+  `tools/run_new_video.py`.
+- Full suite (`outputs/test_suite_1zi1gw63/receipt.json`, exit `0`): Python
+  **`304 passed, 2 skipped`**, Node **`17/17`**, `6/6` strict GLB exports,
+  offline Chromium (`outputs/webgl_obp_4_oh`), `231/231` original hashes matched.
+- Review package: `outputs/engine_v2_1_review_package_20261225` (gitignored,
+  `167` checksummed files). Zero private values in Git.
+
 ## 2026-12-25 - Engine V2 verified (Antigravity)
 
 CI `51762182053` (`af9e084`) passed. Delivered opt-in production upgrades:

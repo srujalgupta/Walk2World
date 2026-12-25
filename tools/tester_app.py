@@ -30,11 +30,14 @@ import uuid
 import zipfile
 
 from src.artifact_io import atomic_json, file_digest
+from src.capture_assistant import assess_capture_quality
 from src.preflight_check import VIDEO_EXTENSIONS, check_video_quality, extract_sharp_keyframes
+from src.processing_profiles import PROCESSING_PROFILES, get_processing_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RUNS_DIR = ROOT / "outputs" / "tester_runs"
 FRAME_PRESETS = ("light", "fixed_16", "balanced", "detail")
+QUALITY_PROFILES = tuple(PROCESSING_PROFILES.keys())
 STYLE_PRESETS = ("low_poly", "ps1_retro", "horror")
 PREPROCESS_MODES = ("pad", "crop")
 BUG_CATEGORIES = (
@@ -172,6 +175,17 @@ def run_preflight_stage(
             report.setdefault("errors", []).append(
                 f"Only {len(frames)} distinct keyframes could be extracted (need at least 3)."
             )
+    try:
+        capture_report = assess_capture_quality(video_path, sample_count=16)
+        atomic_json(run_dir / "capture_quality_report.json", capture_report)
+        report["capture_assistant"] = {
+            "state": capture_report.get("state"),
+            "problematic_timestamps_s": capture_report.get("problematic_timestamps_s", []),
+            "recommendations": capture_report.get("recommendations", []),
+            "warnings": capture_report.get("warnings", []),
+        }
+    except Exception as exc:
+        report["capture_assistant"] = {"state": "unavailable", "error": f"{type(exc).__name__}: {exc}"}
     atomic_json(run_dir / "preflight_report.json", report)
     return report, frames
 
@@ -467,6 +481,9 @@ def collect_run_bundle(
             warnings_rows.append(["CRITICAL", "preflight", str(msg)])
         for msg in preflight_report.get("warnings", []):
             warnings_rows.append(["WARNING", "preflight", str(msg)])
+        ca = preflight_report.get("capture_assistant") or {}
+        for rec in ca.get("recommendations", [])[:4]:
+            warnings_rows.append(["INFO", "capture_assistant", str(rec)])
     if quality_report:
         for item in quality_report.get("critical_errors", []):
             if isinstance(item, dict):
@@ -659,6 +676,7 @@ def process_video(
     *,
     cfg: TesterConfig,
     preset: str = "fixed_16",
+    profile: str = "balanced",
     preprocess: str = "pad",
     style: str = "low_poly",
     passcode: str = "",
@@ -666,6 +684,7 @@ def process_video(
     progress_cb=None,
 ) -> dict:
     """End-to-end single-screen job runner: preflight -> optional GPU -> CPU export -> ZIP."""
+    profile_cfg = get_processing_profile(profile)
     logs: list[str] = []
     backend = "preflight_only" if preflight_only else detect_backend()
     start_time = time.perf_counter()
@@ -728,8 +747,13 @@ def process_video(
                 playable=True,
                 style=style,
                 runs_dir=run_dir / "export",
-                reconstruction_config={"room_id": room_id},
-                run_triposr=False,
+                reconstruction_config={
+                    "room_id": room_id,
+                    "boundary_policy": profile_cfg["boundary_policy"],
+                    "entrance_policy": profile_cfg["entrance_policy"],
+                    "scale_policy": profile_cfg["scale_policy"],
+                },
+                run_triposr=bool(profile_cfg.get("run_triposr", False)),
             )
             log(f"Finished! Exported all 3 GLB modes to {export_dir.name}.")
     except Exception as exc:
@@ -951,6 +975,7 @@ def build_gradio_app(cfg: TesterConfig | None = None):
                         list(FRAME_PRESETS), value=cfg.default_preset, label="Frames",
                     )
                     with gr.Row(elem_classes=["w2w-settings-row"]):
+                        profile_dd = gr.Dropdown(list(QUALITY_PROFILES), value="balanced", label="Profile", min_width=110)
                         preprocess_dd = gr.Dropdown(list(PREPROCESS_MODES), value="pad", label="Crop", min_width=100)
                         style_dd = gr.Dropdown(list(STYLE_PRESETS), value="low_poly", label="Theme", min_width=110)
                     passcode_box = gr.Textbox(
@@ -1016,12 +1041,12 @@ def build_gradio_app(cfg: TesterConfig | None = None):
                 bundle.get("zip_path"),
             )
 
-        def _on_run(video, preset, preprocess, style, code, mode, preflight_only=False, progress=gr.Progress()):
+        def _on_run(video, preset, profile, preprocess, style, code, mode, preflight_only=False, progress=gr.Progress()):
             def cb(msg):
                 progress(0.5, desc=msg)
             try:
                 bundle = process_video(
-                    video, cfg=cfg, preset=preset, preprocess=preprocess,
+                    video, cfg=cfg, preset=preset, profile=profile, preprocess=preprocess,
                     style=style, passcode=code, preflight_only=preflight_only, progress_cb=cb,
                 )
                 return _render_bundle(bundle, mode)
@@ -1064,13 +1089,13 @@ def build_gradio_app(cfg: TesterConfig | None = None):
 
         outputs = [state_bundle, kpi_html, viewer_html, model_view, gallery, warnings_tbl, logs_box, zip_file]
         run_btn.click(
-            lambda v, p, pr, s, c, m, progress=gr.Progress(): _on_run(v, p, pr, s, c, m, False, progress),
-            inputs=[video_input, preset_dd, preprocess_dd, style_dd, passcode_box, mode_radio],
+            lambda v, p, pf, pr, s, c, m, progress=gr.Progress(): _on_run(v, p, pf, pr, s, c, m, False, progress),
+            inputs=[video_input, preset_dd, profile_dd, preprocess_dd, style_dd, passcode_box, mode_radio],
             outputs=outputs, concurrency_limit=1,
         )
         check_btn.click(
-            lambda v, p, pr, s, c, m, progress=gr.Progress(): _on_run(v, p, pr, s, c, m, True, progress),
-            inputs=[video_input, preset_dd, preprocess_dd, style_dd, passcode_box, mode_radio],
+            lambda v, p, pf, pr, s, c, m, progress=gr.Progress(): _on_run(v, p, pf, pr, s, c, m, True, progress),
+            inputs=[video_input, preset_dd, profile_dd, preprocess_dd, style_dd, passcode_box, mode_radio],
             outputs=outputs,
         )
         load_btn.click(_on_load_existing, inputs=[existing_dd, mode_radio], outputs=outputs)

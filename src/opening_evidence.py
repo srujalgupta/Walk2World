@@ -137,6 +137,116 @@ def curtained_window_hints(lifted_detections, walls_cfg, *, min_score=0.38, min_
     return hints
 
 
+def diagnose_window_evidence(lifted_detections, walls_cfg, *, max_wall_dist_m=0.65):
+    """Classify window/curtain/mirror evidence into explicit diagnostic categories (Phase 8).
+
+    Separates:
+    - ``confirmed_window``: already accepted wall opening of type ``window``
+    - ``probable_occluded_window``: multi-view curtain/blinds + co-located sliver window candidate
+    - ``curtain_only_observation``: multi-view curtain/blinds near a wall without window detection
+    - ``reflection_candidate``: mirror detection or window-labeled region overlapping a mirror
+    - ``unsupported_opening``: isolated/weak window detection without corroboration
+
+    Read-only: never punches automatic wall cutouts.
+    """
+    records = []
+    # 1. Confirmed wall openings
+    for w in walls_cfg:
+        for op in w.get('openings', []):
+            if op.get('type') == 'window':
+                records.append({
+                    'wall_id': w['id'],
+                    'opening_id': op.get('id'),
+                    'classification': 'confirmed_window',
+                    'auto_cutout': True,
+                    'width_m': op.get('width_m'),
+                    'height_m': op.get('height_m'),
+                    'sill_m': op.get('sill_m'),
+                    'reason': 'accepted_multi_view_window',
+                })
+
+    # 2. Curtain / blinds hints upgraded with occlusion distinction
+    hints = curtained_window_hints(lifted_detections, walls_cfg, max_wall_dist_m=max_wall_dist_m)
+    for h in hints:
+        cls = 'probable_occluded_window' if h['nearby_window_candidates'] else 'curtain_only_observation'
+        records.append({
+            'wall_id': h['wall_id'],
+            'classification': cls,
+            'auto_cutout': False,
+            'wall_distance_m': h['wall_distance_m'],
+            'supporting_frames': h['supporting_frames'],
+            'covering_candidates': h['covering_candidates'],
+            'nearby_window_candidates': h['nearby_window_candidates'],
+            'sill_estimate_m': h['sill_estimate_m'],
+            'top_estimate_m': h['top_estimate_m'],
+            'max_score': h['max_score'],
+            'reason': 'curtain_with_co_located_window_sliver' if h['nearby_window_candidates'] else 'curtain_or_blinds_without_visible_glazing',
+        })
+
+    # 3. Mirrors & distant/weak unsupported window observations
+    confirmed_walls = {w['id'] for w in walls_cfg if any(o.get('type') == 'window' for o in w.get('openings', []))}
+    mirror_meds = []
+    for det in lifted_detections:
+        raw = str(getattr(det, 'raw_label', '')).lower()
+        lbl = getattr(det, 'label', '')
+        pts = getattr(det, 'points_aligned', ())
+        if (lbl == 'mirror' or 'mirror' in raw) and len(pts) >= 120:
+            mirror_meds.append(np.median(np.asarray(pts, dtype=float), axis=0))
+
+    seen_unsupported = set()
+    for det in lifted_detections:
+        if getattr(det, 'label', '') != 'window' or len(getattr(det, 'points_aligned', ())) < 100:
+            continue
+        med = np.median(np.asarray(det.points_aligned, dtype=float), axis=0)
+        cand_id = f"{str(det.frame_name).rsplit('.', 1)[0]}:{det.det_idx}"
+        if cand_id in seen_unsupported:
+            continue
+        if any(math.hypot(float(med[0] - mm[0]), float(med[2] - mm[2])) <= 0.60 for mm in mirror_meds):
+            seen_unsupported.add(cand_id)
+            records.append({
+                'candidate_id': cand_id,
+                'classification': 'reflection_candidate',
+                'auto_cutout': False,
+                'supporting_frames': [int(det.frame_idx)],
+                'max_score': round(float(getattr(det, 'score', 0.0)), 3),
+                'reason': 'co_located_with_mirror_surface',
+            })
+            continue
+        # Check if already captured inside a hint or confirmed wall
+        in_hint = any(cand_id in h['nearby_window_candidates'] for h in hints)
+        if in_hint:
+            continue
+        # Find nearest wall to detect distant windows seen through doorways or weak candidates
+        best_wall, best_dist = None, float('inf')
+        for w in walls_cfg:
+            wx0, wz0 = w['start_xz']
+            wx1, wz1 = w['end_xz']
+            dx, dz = wx1 - wx0, wz1 - wz0
+            wlen = math.hypot(dx, dz)
+            if wlen < 1e-4:
+                continue
+            ux, uz = dx / wlen, dz / wlen
+            perp = abs((float(med[0]) - wx0) * (-uz) + (float(med[2]) - wz0) * ux)
+            if perp < best_dist:
+                best_dist = perp
+                best_wall = w
+        if best_wall is not None and best_wall['id'] in confirmed_walls and best_dist <= max_wall_dist_m:
+            continue
+        if best_dist > max_wall_dist_m:
+            seen_unsupported.add(cand_id)
+            records.append({
+                'candidate_id': cand_id,
+                'wall_id': best_wall['id'] if best_wall else None,
+                'classification': 'unsupported_opening',
+                'auto_cutout': False,
+                'wall_distance_m': round(float(best_dist), 4),
+                'supporting_frames': [int(det.frame_idx)],
+                'max_score': round(float(getattr(det, 'score', 0.0)), 3),
+                'reason': 'distant_or_off_wall_window_candidate',
+            })
+    return records
+
+
 def _observed_support(points, prop, margin_m):
     """Inspect pre-fit metric evidence; never reinterpret it as final scene bounds."""
     evidence = prop.get('reconstruction_evidence')

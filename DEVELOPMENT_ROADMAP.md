@@ -1,5 +1,17 @@
 # Development roadmap
 
+## 2026-12-25 - Engine V2.1 verified (Antigravity)
+
+Eliminated Engine V2 entrance regression via opt-in multi-hypothesis doorway
+portal anchoring (`v2_1_portal_anchored`), added `visibility_aware` furniture
+bounds, sloped-ceiling consensus, window occlusion diagnostics, room dimension
+definition audit, 24-scenario production-path suite (3 splits), 36-combo
+factorial ablation, capture/profile integration, multi-room shared-wall dedup,
+and reproducible Mode A workflow CLI (`tools/run_new_video.py`). Verified
+`304/2` Python, `17/17` Node, `6/6` strict GLB, offline Chromium, `231/231`
+original hashes. Next: CI verification, authorized metric depth or public
+dataset evaluation, continuous multi-room video, Unity 6 Editor testing.
+
 ## 2026-12-25 - Engine V2 verified (Antigravity)
 
 Completed root-cause forensics, production-path synthetic point-cloud benchmark,

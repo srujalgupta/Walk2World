@@ -1,5 +1,49 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - Engine V2.1 verified: Portal anchoring, visibility-aware bounds, 24-scenario suite, 36-combo factorial & `304/2` suite (Antigravity)
+
+Completed & verified opt-in Reconstruction Engine V2.1 on
+`checkpoint/colab-validation-20261223` (`origin` verified at `3118b13`;
+`main` untouched at `3515e5d`; legacy defaults preserved):
+
+1. **Doorway portal anchoring (`src/portal_anchoring.py`, opt-in `boundary_policy="v2_1_portal_anchored"`)**:
+   separates opening recovery from floor-polygon expansion via 4 explicit
+   hypotheses (`A_retracted_room_wall`, `B_recessed_alcove`,
+   `C_connecting_hallway`, `D_unreliable_candidate`). Recovers **`2/2` legitimate
+   `room_01` doors** (`Door_01` scored **`0.9348`** on `Wall_03`, `0.715 m` out,
+   `thickness=5.9 cm`, `normal_align=1.000`, `158,008` coplanar wall pts,
+   `2/2` clean interior rays) while preserving compact **`14.85 m²`** V2 floor
+   (`6` walls, zero hallway leakage). `room_02` kitchen stays `6W / 1D / 1W / 17P`
+   with `0` false anchors.
+2. **Visibility-aware furniture extent estimation (`src/observation_bounds.py`, opt-in `prop_bounds_policy="visibility_aware"`)**:
+   weights observations by border clipping, 3D spatial coverage, detector score,
+   and frame count (density-invariant). Cuts synthetic `dense_partial_bed_bias`
+   shrinkage drift **`0.062 m → 0.004 m`** (`pooled` vs `visibility_aware`),
+   beats legacy and V2 on object dims in all 3 splits of the 24-scenario suite,
+   and reduces local-only bedroom bed L/W/H relative errors (zero GT in Git).
+3. **Sloped ceiling, window diagnostics, dimension audit, capture/profile wiring, multi-room & CLI workflow**:
+   `src/ceiling_estimation.py` (sloped-ceiling normal consensus + kitchen
+   `3.083 m → 2.692 m` root-cause trace), `src/opening_evidence.py`
+   (`diagnose_window_evidence`), `src/evaluation/metrics.py`
+   (`audit_room_dimension_definitions`), `src/evaluation/production_path_suite.py`
+   (24 scenarios, 3 splits, `96` runs / `0` critical errors), `src/multi_room.py`
+   (shared-wall dedup, exterior doors, combined export), `tools/tester_app.py`
+   (capture assistant + profile dropdown), `tools/run_new_video.py`.
+4. **Verification**:
+   - Full suite (`outputs/test_suite_1zi1gw63/receipt.json`, exit `0`): Python
+     **`304 passed, 2 skipped`** (`127.35 s`), Node **`17 passed`** (`244 ms`),
+     `6/6` strict GLB exports (`31.9 s`).
+   - Offline Chromium Studio (`outputs/webgl_obp_4_oh`, exit `0`).
+   - Original artifacts: **`231/231` SHA-256 matched, `0` mismatched**.
+   - Local interactive review package (`outputs/engine_v2_1_review_package_20261225`,
+     gitignored): `167` checksummed files + 3-mode GLBs + SVG floor-plan overlays.
+   - Reports: `docs/engine_v2_1_report.md` and 5 focused reports.
+
+Exact next task: verify GitHub Actions CI after push; authorize optional real
+metric depth model (Depth Pro / UniDepth) or held-out ARKitScenes/Structured3D
+subset if desired; record real continuous multi-room walkthrough video; Unity 6
+Editor runtime tests when installed.
+
 ## 2026-12-25 - Engine V2 verified (CI 51762182053 passed): Plane-filtered ceiling, boundary v2, production-path synthetic point-cloud bench & controlled ablations (Antigravity)
 
 GitHub Actions CI `51762182053` (`af9e084`) **completed / success** (4th

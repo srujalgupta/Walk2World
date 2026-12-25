@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-25 - Engine V2.1: Portal anchoring, visibility-aware bounds, 24-scenario suite, factorial ablation & workflow CLI (Antigravity)
+
+- `src/portal_anchoring.py` & `src/scene_reconstructor.py` (opt-in
+  `boundary_policy="v2_1_portal_anchored"`): multi-hypothesis doorway portal
+  anchoring (`A_retracted_room_wall` / `B_recessed_alcove` /
+  `C_connecting_hallway` / `D_unreliable_candidate`).
+- `src/observation_bounds.py` & `src/scene_reconstructor.py` (opt-in
+  `prop_bounds_policy="visibility_aware"`): clipping-, coverage-, score-, and
+  density-invariant multi-view extent estimation with uncertainty metadata.
+- `src/ceiling_estimation.py`: sloped-ceiling consensus & ceiling-vs-wall diagnostics.
+- `src/opening_evidence.py`: `diagnose_window_evidence`.
+- `src/evaluation/metrics.py`: `audit_room_dimension_definitions` & dim-only GT guard.
+- `src/evaluation/production_path_suite.py`: 24-scenario 3-split real-pipeline suite.
+- `src/multi_room.py`: shared-wall deduplication, exterior doors & combined export.
+- `tools/tester_app.py`: wired capture assistant & processing profiles.
+- `tools/run_new_video.py`: reproducible isolated Mode A CLI workflow.
+- Added `tests/test_engine_v2_1.py` (10 tests) and 6 docs under `docs/`.
+- Verified: `outputs/test_suite_1zi1gw63/receipt.json` (`304/2` Python, `17/17`
+  Node, `6/6` strict GLB, exit `0`), offline Chromium (`outputs/webgl_obp_4_oh`),
+  `231/231` original hashes matched.
+
 ## 2026-12-25 - Engine V2: Plane-filtered ceiling, boundary v2, production-path benchmark & ablations (Antigravity)
 
 - `src/ceiling_estimation.py`, `src/scene_reconstructor.py` (opt-in
