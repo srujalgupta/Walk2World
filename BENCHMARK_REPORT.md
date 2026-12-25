@@ -1,5 +1,38 @@
 # Benchmark report
 
+## 2026-12-25 - Camera/perimeter quality version 2.3
+
+A read-only cached CPU profile isolated the early-camera cell: occupancy
+0.3482142857 versus acceptance threshold 0.35, containing camera indices 0-3.
+The retained room cell is 0.8074534161; the fine occupancy has one connected
+component. Camera 15 lies outside the initial bounds. Probe:
+outputs/perimeter_probe_r_h8indc/cells.json, exit 0, structural geometry unchanged.
+An initial probe exited 1 because it compared the entire raw reconstruction with
+an enriched playable manifest (extra id/structural/room/door metadata). The corrected
+comparison checks actual floor, wall and opening geometry and scale; it passed.
+Next: controlled occupancy-threshold sensitivity tests, separating early-camera
+cell clipping from camera-15 pose/outside-capture uncertainty. Do not promote a
+larger floor or infer an entrance from this threshold observation alone.
+
+Focused 14 tests passed in 2.95 s, exit 0. Full system 225 passed/2 skipped,
+105.86 s (process 109.102 s); isolated CPU 224/3, 100.57 s (process 101.990 s).
+Node 9 passed, process 0.544 s. All exited 0. Six strict saved-GLB comparisons
+passed, exit 0. Receipts: outputs/test_suite_0a9v9x36 and outputs/test_suite_gbebanc1.
+Concurrent test workloads are not a speed benchmark. Gradio is missing in both;
+symlink privilege unavailable; isolated CPU also lacks the optional torch shim.
+
+Read-only cached export assessments (not reconstruction or GPU inference) wrote
+outputs/camera_coverage_055l5264; bedroom 0.196 s, kitchen 0.239 s. Bedroom fitted
+area 14.50596 m2, outside camera indices [0,1,2,3,15], distances [0.203678,
+0.769675,0.535987,0.393779,1.632858] m. Segment-wise interpolated path 12.577250 m,
+outside length 3.149737 m (fraction 0.25043132). Kitchen area 19.62252 m2,
+4.238995 m interpolated path, none outside. Shared containment allowance 0.02 m.
+Bedroom gains only camera_floor_disagreement (7 to 8 warnings); kitchen stays 15;
+both zero critical. Pose drift/outside capture can also explain disagreements.
+No source geometry was changed. Original hashes 231/231 matched. No new browser,
+Unity, GPU, memory or physical-accuracy measurement. Previous c3af1a6 passed
+[CI](https://github.com/srujalgupta/Walk2World/actions/runs/51725262559).
+
 ## 2026-12-25 - Observed storage support regression
 
 Six strict archived GLB comparisons passed, exit 0, 32.36 s.

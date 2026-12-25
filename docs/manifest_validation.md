@@ -76,3 +76,11 @@ Quality and schema-adjacent geometry diagnostics now share
 while reported outside area remains the raw unbuffered area in square metres.
 Wall-gap floating-point noise uses 1e-6 m of uncovered boundary length. These
 are diagnostic tolerances; they do not expand physical player clearance.
+
+### Reconstruction camera consistency
+
+Quality diagnostics 2.3 compare the recorded pre-resize floor with the recorded
+camera poses in the same source coordinate space. `camera_floor_disagreement`
+is a review warning, not a manifest failure or permission to extend the perimeter.
+See [camera/perimeter consistency](reconstruction_camera_coverage.md) for missing
+data behavior, interpolation limits and the verified captured-room results.

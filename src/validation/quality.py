@@ -82,7 +82,7 @@ def check_export(m, path):
 def assess(m, root=None):
     root = Path(root) if root else None
     validation = inspect_manifest(m,base_dir=root)
-    result = {"diagnostic_version":"2.2", "room_id":m.get("room_id"), "physical_ground_truth":None,
+    result = {"diagnostic_version":"2.3", "room_id":m.get("room_id"), "physical_ground_truth":None,
               "internal_validation":validation.to_dict(), "warnings":[], "critical_errors":[],
               "exports":{}, "opening_evidence":None, "accessibility":None}
     def issue(code, ids, action, critical=False, **measurements):
@@ -101,7 +101,7 @@ def assess(m, root=None):
         "boundary_gap_m":uncovered, "unpaired_endpoints":loose, "walls":len(segments),
         "floor_tilt_correction_deg":meta.get("floor_tilt_corrected_deg"),
         "alignment_recorded":bool(meta.get("alignment")), "calibration":m.get("calibration_source"),
-        "scale":m["scale_meters_per_unit"], "calibration_error_m":None,
+        "scale":m["scale_meters_per_unit"], "calibration_error_m":None, "camera_floor_coverage":None,
         "openings":[{"wall":w["id"],"id":o["id"],"type":o["type"],"source":o.get("source","unverified")}
                     for w in m["walls"] for o in w.get("openings",[])]}
     if uncovered > WALL_GAP_NOISE_LENGTH_M or loose:
@@ -165,6 +165,23 @@ def assess(m, root=None):
         sum(o["type"]=="door" for o in result["structure"]["openings"]),
         "albedo_references":[i for i,b in bundles.items() if b.get("albedo")],"observed_pixel_coverage":None}
     if root:
+        diagnostics = root/"opening_diagnostics.json"
+        if diagnostics.is_file():
+            from src.validation.reconstruction_support import camera_floor_coverage
+            try:
+                source = json.loads(diagnostics.read_text(encoding="utf-8"))
+            except (ValueError, UnicodeError):
+                source = None
+            coverage = camera_floor_coverage(source)
+            result["structure"]["camera_floor_coverage"] = coverage
+            if coverage['status'] != 'available':
+                issue("camera_coverage_unavailable", [], "Regenerate missing or malformed source-space camera diagnostics.",
+                      reason=coverage['reason'])
+            elif coverage['outside_frame_indices'] or coverage['interpolated_path_outside_m'] > WALL_GAP_NOISE_LENGTH_M:
+                issue("camera_floor_disagreement", ["Floor"],
+                      "Review source poses, perimeter clipping and capture outside the room before changing the floor.",
+                      outside_frame_indices=coverage['outside_frame_indices'],
+                      interpolated_path_outside_m=coverage['interpolated_path_outside_m'])
         candidates = root/"opening_candidates.json"
         if candidates.is_file():
             rows = json.loads(candidates.read_text(encoding="utf-8"))

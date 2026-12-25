@@ -1,5 +1,42 @@
 # Walk2World development status
 
+## 2026-12-25 - Camera/perimeter quality diagnostics verified
+
+A read-only cached CPU profile isolated the early-camera cell: occupancy
+0.3482142857 versus acceptance threshold 0.35, containing camera indices 0-3.
+The retained room cell is 0.8074534161; the fine occupancy has one connected
+component. Camera 15 lies outside the initial bounds. Probe:
+outputs/perimeter_probe_r_h8indc/cells.json, exit 0, structural geometry unchanged.
+An initial probe exited 1 because it compared the entire raw reconstruction with
+an enriched playable manifest (extra id/structural/room/door metadata). The corrected
+comparison checks actual floor, wall and opening geometry and scale; it passed.
+Next: controlled occupancy-threshold sensitivity tests, separating early-camera
+cell clipping from camera-15 pose/outside-capture uncertainty. Do not promote a
+larger floor or infer an entrance from this threshold observation alone.
+
+Quality version 2.3 now reports source-space camera/floor disagreement through
+src/validation/reconstruction_support.py and src/validation/quality.py. It compares
+recorded cameras only with the recorded pre-resize fitted polygon, never the final
+resized/edited manifest. Missing data stays unknown; malformed data is explicitly
+unavailable. The warning is nonfatal and never changes floor/walls/openings.
+Tests in tests/test_reconstruction_support.py cover concavity, retraced and repeated
+poses, the 2 cm tolerance, invalid data and source/final-coordinate isolation.
+Focused 14 passed in 2.95 s; full system 225 passed/2 skipped in 105.86 s; isolated
+CPU 224/3 in 100.57 s. Node 9 and six strict saved-GLB comparisons passed; all exit 0.
+Receipts: outputs/test_suite_0a9v9x36 (system) and outputs/test_suite_gbebanc1 (isolated).
+Same optional Gradio/torch/OS-privilege skips as the prior batch; no live UI claim.
+Separate read-only assessments in outputs/camera_coverage_055l5264: bedroom has
+camera indices 0,1,2,3,15 outside the fit and 3.149737 of 12.577250 m interpolated
+path outside; warnings 7 to 8. Kitchen has no camera/path disagreement, 4.238995 m
+path, 15 warnings unchanged. Both zero critical. This is consistency evidence,
+not a measured room-size or camera-trajectory accuracy result. No archived output
+was rewritten; all 231 original hashes match. See docs/reconstruction_camera_coverage.md,
+docs/manifest_validation.md and BENCHMARK_REPORT.md for limits and measurements.
+Previous c3af1a6 passed GitHub CI 51725262559. No dependency/model/cloud changes,
+new GPU/Unity/browser execution or review packages. Publish under standing approval.
+Next: inspect occupancy cells containing the omitted entrance/early cameras and
+separate sparse cell rejection from outlying camera poses before changing geometry.
+
 ## 2026-12-25 - Observed storage support safeguard verified
 
 src/opening_evidence.py now records observed versus provisional containment and
