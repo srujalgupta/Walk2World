@@ -311,7 +311,7 @@ export function parseProjectEnvelope(rawJson, expectedRoomId) {
   if (parsed.schema_version === "1.0" && parsed.room_id === expectedRoomId) {
     return { version: 1, saved_at: null, label: "legacy_v1", scene: parsed };
   }
-  throw Error("Unsupported project schema version or different source room.");
+  throw Error("Invalid Studio project file or different source room.");
 }
 
 export function pushBackupSnapshot(storage, keyPrefix, scene, { maxSlots = 5 } = {}) {

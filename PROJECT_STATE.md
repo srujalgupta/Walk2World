@@ -1,5 +1,22 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-25 - CI fix for Studio v2 envelopes (`fc99c19` follow-up) (Antigravity)
+
+GitHub Actions run `51738111439` (`fc99c19`) passed Python and Node tests but
+failed step 8 (`Test Studio in Chromium with the synthetic sample`). Root causes:
+- `src/pipeline_runner.py` (`--studio-manifest`) expected raw v1 manifests
+  rather than Studio v2 project envelopes (`walk2world_studio_project: true`,
+  `schema_version: 2`). Now unwraps v2 envelopes and strips stale `gameplay`,
+  `modes`, and `floorplan_diagram`.
+- `scripts/verify_studio.py` expected pre-v2 status text and top-level
+  `edit["studio"]`. Updated to accept v2 status strings and unwrap `edit["scene"]`.
+- `viewer/editor.mjs` keeps `"Invalid Studio project file or different source
+  room."` wording on malformed/empty JSON imports.
+Verified locally: `python -m tools.dev webgl sample` passed (`outputs/webgl_8f7m5fj_`,
+`complete: true`, `errors: []`, exported v2 envelope through `pipeline_runner`
+to `exports/20261225_120212_5c5a117a`), Node `16/16` passed (`128 ms`),
+`test_py_js_parity.py` + `test_manifest_validation.py` `54 passed, 1 skipped`.
+
 ## 2026-12-25 - Milestones E–K verified: Live cutouts, editor, walkthrough, v2 recovery & E2E (Antigravity)
 
 Previous `ebd0087` passed GitHub CI `51736796850`. Implemented and wired

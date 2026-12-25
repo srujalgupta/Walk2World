@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-25 - CI fix: Studio v2 envelope support in pipeline_runner & verify_studio (Antigravity)
+
+- `src/pipeline_runner.py`: unwrap Studio v2 envelopes (`walk2world_studio_project:
+  true`, `schema_version: 2`) passed to `--studio-manifest` and strip stale
+  `gameplay`/`modes`/`floorplan_diagram`.
+- `scripts/verify_studio.py`: accept v2 status messages and read `edit["scene"]`.
+- `viewer/editor.mjs`: keep `"Invalid Studio project file or different source
+  room."` message on malformed/empty JSON imports.
+- Verified: `python -m tools.dev webgl sample` (`outputs/webgl_8f7m5fj_`,
+  exit `0`, `errors: []`), Node `16/16`, targeted pytest `54 passed, 1 skipped`.
+
 ## 2026-12-25 - Milestones E–K verified (Antigravity)
 
 - Added `viewer/editor.mjs` and `tests/test_studio_editor.mjs` (unit conversion,

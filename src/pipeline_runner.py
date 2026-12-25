@@ -187,9 +187,17 @@ def run_project(source: str | Path, *, runs_dir: str | Path | None = None,
     if studio_manifest is not None:
         if reconstruct:
             raise ValueError("Reconstruction would discard Studio edits")
-        edited = json.loads(Path(studio_manifest).read_text(encoding="utf-8"))
+        raw = json.loads(Path(studio_manifest).read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and raw.get("walk2world_studio_project") is True and raw.get("schema_version") == 2:
+            if not isinstance(raw.get("scene"), dict):
+                raise ValueError("Invalid Studio v2 envelope")
+            edited = raw["scene"]
+        else:
+            edited = raw
         if not isinstance(edited, dict) or not isinstance(edited.get("studio"), dict) or edited["studio"].get("version") != 1:
-            raise ValueError("Expected a Studio version 1 manifest")
+            raise ValueError("Expected a Studio version 1 manifest or version 2 project envelope")
+        for stale in ("gameplay", "modes", "floorplan_diagram"):
+            edited.pop(stale, None)
         if previous is None and (source / "sample_manifest.json").is_file():
             previous = json.loads((source / "sample_manifest.json").read_text(encoding="utf-8"))
         if not previous or edited.get("room_id") != previous.get("room_id"):

@@ -19,7 +19,7 @@ def exercise(page, folder, url, room, evidence, source):
     page.goto(url + "?room=" + room + "&mode=greybox")
     def el(key):
         return page.locator("#"+key)
-    ready = re.compile("Project ready|Restored browser|Saved in this browser")
+    ready = re.compile("Project ready|Restored browser|Saved in this browser|Saved v2 project|Loaded v2 project")
     expect(el("status")).to_have_text(ready, timeout=60000)
     assert page.locator("canvas").first.evaluate("c => !!c.getContext('webgl2')")
     base = json.loads((source/("sample_manifest.json" if room=="sample" else "scene_manifest.json")).read_text(encoding="utf-8"))
@@ -91,7 +91,8 @@ def exercise(page, folder, url, room, evidence, source):
         event.value.save_as(target)
         return target,json.loads(target.read_text(encoding="utf-8"))
     saved,edit = download("_edit")
-    assert edit["studio"]["measurement"]["meters"] == measured
+    edit_scene = edit["scene"] if edit.get("walk2world_studio_project") else edit
+    assert edit_scene["studio"]["measurement"]["meters"] == measured
     el("undo").click()
     el("restore").set_input_files(saved)
     expect(el("calibration")).to_contain_text(str(measured))
@@ -99,7 +100,9 @@ def exercise(page, folder, url, room, evidence, source):
         el("mode"+mode+"Btn").click()
     expect(el("modeBadge")).to_have_text(badges["Stylized"],timeout=60000)
     expect(el("status")).to_have_text(ready,timeout=60000)
-    assert download("_reload")[1] == edit
+    reload_edit = download("_reload")[1]
+    reload_scene = reload_edit["scene"] if reload_edit.get("walk2world_studio_project") else reload_edit
+    assert reload_scene == edit_scene
     el("fileInput").set_input_files({"name":"bad.glb","mimeType":"model/gltf-binary","buffer":bytes(40)})
     expect(el("status")).to_contain_text("Invalid GLB")
     el("restore").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})

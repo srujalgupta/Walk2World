@@ -1,5 +1,16 @@
 # Engineering handover
 
+## 2026-12-25 - CI fix for Studio v2 envelopes (Antigravity)
+
+CI `51738111439` (`fc99c19`) failed step 8 (sample Chromium Studio check).
+Updated `src/pipeline_runner.py` to unwrap Studio v2 envelopes cleanly and
+strip stale `gameplay`/`modes`/`floorplan_diagram`; updated
+`scripts/verify_studio.py` for v2 status text and envelope shape; aligned
+`viewer/editor.mjs` error string for invalid/empty imports. Verified locally:
+`python -m tools.dev webgl sample` exit `0` (`outputs/webgl_8f7m5fj_`,
+`complete: true`, `errors: []`), Node `16/16` (`128 ms`), pytest `54 passed,
+1 skipped` (`2.73 s`).
+
 ## 2026-12-25 - Milestones E–K verified (Antigravity)
 
 CI `51736796850` (`ebd0087`) passed. Completed `viewer/editor.mjs`,

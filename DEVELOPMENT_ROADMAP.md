@@ -1,5 +1,11 @@
 # Development roadmap
 
+## 2026-12-25 - CI fix: Studio v2 envelope unwrapping in pipeline & harness (Antigravity)
+
+Fixed CI run `51738111439` (`fc99c19`) step 8 by supporting Studio v2 project
+envelopes directly in `src/pipeline_runner.py --studio-manifest` and updating
+`scripts/verify_studio.py` assertions (`outputs/webgl_8f7m5fj_` passed, exit `0`).
+
 ## 2026-12-25 - Milestones E–K verified (Antigravity)
 
 Completed modular Studio editor, multi-ref calibration (`m`/`cm`/`mm`) + 2-point
