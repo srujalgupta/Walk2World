@@ -1738,6 +1738,7 @@
       const sel = $("engineVersionSelect");
       const row = $("versionSelectorRow");
       if (!sel || !row) return;
+      if (new URLSearchParams(window.location.search).get("room") === "sample") return;
       const options = [
         { key: "phase0", label: "Bedroom — Archived (phase0, 9.94 m²)" },
         { key: "room_02", label: "Kitchen — Archived (room_02, 19.62 m²)" },
