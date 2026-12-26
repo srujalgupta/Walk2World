@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-26 - Deep engineering cleanup, logic audit & cache safety (Antigravity)
+
+Completed full repo inventory (`19,128` files / `5,239.4 MB`, `0` SHA-256 code dupes), fixed Studio `rebuildScene()` crash, multi-instance observation indexing bug, and 3 silent `except Exception: pass` blocks, consolidated 4 duplicate IoU helpers into `src/geometry_tolerances.py::box_iou_xyxy`, added strictly non-destructive `tools/cache_audit.py` (`3/3` inference caches healthy, `0` deleted), verified math/geometry (`det(R)=1`, `2.22e-16`), and profiled `reconstruct_scene` (`5.8–6.6 s`) vs texture/GLB (`~75–85 s`). Next: CI verification, optional PBR texture caching / V2.7 polish, then user-authorized reserved holdout validation on `friend_bedroom_02.mp4`.
+
 ## 2026-12-26 - Engine V2.6.1 + Studio verified (Antigravity)
 
 Delivered opt-in Engine V2.6.1 (`room_ownership.py`, `opening_classification.py`, `apply_semantic_validation_v261`, `classify_scene_overlaps_v261`, mirror PBR, bedcover upscale cap, and Studio inspection/diagnostics/restore UI). Uniform 4-way benchmark across all 3 authorized rooms confirms zero regressions on `room_01`/`room_02` and major cleanups on `friend_bedroom_01` (`7 → 0` problematic overlaps, `7 → 3` legacy eval, `Appliance_02` & `Stove_01` rejected with restore evidence, `Tv_01` `tv → mirror`, `Sink_01`/`Counter_01` preserved `adjacent_room`, `Door_01` flagged sliding wardrobe `0.90`). Verified `342/2` Python, `21/21` Node, `6/6` GLBs, offline Chromium, `21` Playwright shots (`0` errors). Next: CI verification, optional V2.7 polish (`Door_01` wardrobe demotion/walkthrough, seamless bedcover tiling, `room_02` wall-snap audit), then user-approved reserved holdout validation on `friend_bedroom_02.mp4`.

@@ -1,5 +1,12 @@
 # Walk2World development status
 
+## 2026-12-26 - Engineering cleanup, logic audit & cache safety complete (Antigravity)
+
+- **Strictly non-destructive**: `0 bytes` deleted; `tools/cache_audit.py --verify-inference` confirmed **`3/3` authorized inference caches healthy** (`0` corrupt/missing/mismatched).
+- **Bugs fixed**: `viewer/index.html:1889` (`rebuildScene()` → `save()`), `src/scene_reconstructor.py` (indexed closest-match V2.6.1 observation lookup), `src/triposr_runner.py` (3 silent `except Exception: pass` → warnings).
+- **Consolidated**: 4 duplicate IoU helpers → `src/geometry_tolerances.py::box_iou_xyxy`; `tests/test_cleanup_logic_audit.py` added.
+- **Reports**: `engineering_cleanup_report.md`, `code_logic_audit.md`, `performance_optimization_report.md`, `cache_management.md`.
+
 ## 2026-12-26 - Engine V2.6.1 + Studio verified across all 3 rooms (Antigravity)
 
 - **Opt-in `relation_policy="v2_6_1_clean"` (`engine_version="2.6.1"`)**: zero regressions on `room_01` (`14.8516 m²`, `6W/2D/0Win/6P`, `0` prob) and `room_02` (`22.9862 m²`, `6W/1D/1Win/15P`, `0` prob, `+0/-0/~0` vs V2.6).

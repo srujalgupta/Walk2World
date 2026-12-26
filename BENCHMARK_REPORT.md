@@ -1,5 +1,13 @@
 # Benchmark report
 
+## 2026-12-26 - Stage-level CPU profiling & post-fix invariance (Engine V2.6.1)
+
+- **Baseline → post-fix profiler (`tracemalloc` + `time.perf_counter()`, cached Mode A, identical quality)**:
+  - `room_01`: `reconstruct 6.021 → 5.813 s`, `overlap 0.7 ms`, `reproj 0.560 → 0.552 s`, `peak RAM 426.4 MB` (`6 props, 28 matched, IoU=0.5793`).
+  - `room_02`: `reconstruct 6.025 → 6.028 s`, `overlap 1.6 ms`, `reproj 0.344 → 0.337 s`, `peak RAM 396.0 MB` (`15 props, 61 matched, IoU=0.4756`).
+  - `friend_bedroom_01`: `reconstruct 6.602 → 6.641 s`, `overlap 1.4 ms`, `reproj 0.378 → 0.374 s`, `peak RAM 427.5 MB` (`11 props, 45 matched, IoU=0.5423`).
+- **Bottleneck confirmed**: texture extraction + 3-mode GLB export account for `~90–92%` (`~75–85 s`) of full `run_project` runtime. Details: `docs/performance_optimization_report.md`.
+
 ## 2026-12-26 - Engine V2.6.1 uniform 4-way cross-house benchmark (cached Mode A, strict 1-to-1 eval)
 
 - **Full regression (`outputs/test_suite_2s3_a9p5/receipt.json`, exit `0`)**: Python **`342 passed, 2 skipped`** (`154.57 s`), Node **`21/21`** (`638.1 ms`), `6/6` strict GLB exports (`44.43 s`), offline Chromium (`outputs/webgl_iroer8ju`, exit `0`), Unity static `3/3`, Playwright **`21` screenshots / `0` console errors / `0` failed requests**.

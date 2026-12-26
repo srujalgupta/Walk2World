@@ -1,5 +1,18 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-26 - Deep engineering cleanup, logic/math audit & non-destructive cache safety (Antigravity)
+
+Completed comprehensive non-destructive engineering cleanup & audit integrated into Engine V2.6.1 on `checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`; **zero caches/weights/inference/historical outputs deleted**):
+
+- **P1/P2 bugs fixed**:
+  - `viewer/index.html:1889`: fixed `ReferenceError: rebuildScene is not defined` inside save-migration confirmation handler (`save()` now renders + persists migrated v2 project + backup).
+  - `src/scene_reconstructor.py`: replaced `O(P×O×D)` first-match observation lookup with `O(D)` `(frame_idx, raw_label)` pre-indexing ranked by `(score_diff, 3D_centroid_distance)` (fixes multi-instance box/elevation mismatches).
+  - `src/triposr_runner.py`: replaced 3 silent `except Exception: pass` blocks with `except ImportError` + `RuntimeWarning` diagnostics.
+- **Duplicate consolidation & hygiene**: consolidated 4 duplicate 2D box IoU implementations into `src/geometry_tolerances.py::box_iou_xyxy` (explicit zero-area & inverted-box guards); removed verified unused imports in `object_relations.py`, `opening_classification.py`, and `tests/test_engine_v2_6_1.py`.
+- **Non-destructive cache safety (`tools/cache_audit.py`)**: dry-run-by-default audit utility with protected-path, symlink, and traversal guards; verified **`3/3` authorized inference caches healthy** (`0` missing, `0` corrupt, `0` digest mismatches, `0` deleted); reported `7` disposable dirs (`3.09 MB`) & `26` `webgl_*` dirs (`726.08 MB`) untouched.
+- **Math & profiling**: `det(R)=1.000000`, `‖RᵀR−I‖∞=2.22e-16`, `area == signed_area` across all 3 real rooms; exact `Sim(3)` recovery; profiled `reconstruct_scene` (`5.8–6.6 s`, `396–427 MB` peak RAM) vs texture/GLB export (`~75–85 s`, `90%+` of wall-clock).
+- **Reports**: `docs/engineering_cleanup_report.md`, `docs/code_logic_audit.md`, `docs/performance_optimization_report.md`, `docs/cache_management.md`.
+
 ## 2026-12-26 - Engine V2.6.1 + Studio verified across all 3 authorized rooms (Antigravity)
 
 Implemented & verified opt-in **Engine V2.6.1** (`relation_policy="v2_6_1_clean"`, `engine_version="2.6.1"`) and Studio inspection/diagnostics on `checkpoint/colab-validation-20261223` (base `7f32225`; `main` untouched at `3515e5d`; zero GPU runs; `friend_bedroom_02.mp4` & `friend_full_house_01.mp4` kept locked):

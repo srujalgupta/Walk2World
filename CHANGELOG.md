@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26 - Engineering cleanup, logic/math audit, IoU consolidation & cache audit utility (Antigravity)
+
+- `viewer/index.html`: fixed `ReferenceError: rebuildScene is not defined` inside save-migration confirmation handler (`→ save()`).
+- `src/scene_reconstructor.py`: replaced `O(P×O×D)` first-match observation lookup with `O(D)` `(frame_idx, raw_label)` pre-indexing ranked by `(score_diff, 3D_centroid_distance)`.
+- `src/triposr_runner.py`: replaced 3 silent `except Exception: pass` blocks with `except ImportError` + `RuntimeWarning` diagnostics.
+- `src/geometry_tolerances.py`: added canonical `box_iou_xyxy` (explicit zero-area/inverted-box guards); reused in `opening_classification.py`, `semantic_classification.py`, `opening_evidence.py`, and `reprojection.py`.
+- Removed verified unused imports in `src/object_relations.py`, `src/opening_classification.py`, and `tests/test_engine_v2_6_1.py`.
+- Added strictly read-only `tools/cache_audit.py`, `tests/test_cleanup_logic_audit.py`, and 4 engineering audit reports (`engineering_cleanup_report.md`, `code_logic_audit.md`, `performance_optimization_report.md`, `cache_management.md`).
+
 ## 2026-12-26 - Engine V2.6.1 + Studio: semantic validation, room ownership, opening differentiation & diagnostics (Antigravity)
 
 - `src/room_ownership.py`: pre-clamp ownership states (`current_room`, `shared_boundary`, `adjacent_room`, `uncertain_ownership`) + `summarize_boundary_clamp_trace` preventing cross-wall teleportation.
