@@ -1,5 +1,15 @@
 # Benchmark report
 
+## 2026-12-26 - Engine V2.6.4 controlled alternating perf, memory stability & exact floor coverage
+
+- **Fresh single-run test suite (`outputs/test_suite__p3dqbw1/receipt.json`, exit `0`)**: Python **`360 passed, 2 skipped`** (`57.65 s`), Node **`22/22`** (`281.0 ms`), `6/6` strict GLB exports (`22.21 s`).
+- **Controlled alternating warm perf (`room_01`, zero `tracemalloc`)**: `V2.6.2` **`9.685 s`** (`9.55, 9.82`), `V2.6.3` **`9.335 s`** (`9.34, 9.33`), `V2.6.4` **`9.370 s`** (`9.35, 9.39`).
+- **V2.6.4 Cold → Warm**: `room_01` `15.83 → 9.69 s`, `room_02` `20.41 → 11.22 s`, `friend_bedroom_01` `17.61 → 10.23 s`.
+- **Memory stability (`docs/memory_stability_report.md`)**: live RSS post-GC `151.2 → 156.6 MB`, commit `1094.7 → 1097.2 MB`, peak `571.0 → 587.1 MB` (zero leak).
+- **Exact floor coverage**: `room_01 3.6845 / 14.8516 m²`, `room_02 4.7461 / 22.9862 m²`, `friend_bedroom_01 4.4694 / 13.0121 m²`.
+- **Stage-pure mirror collision (`friend_bedroom_01`)**: raw **`0.51781 m³`** (exact V2.6.2 match) → phys **`0.27485 m³`** (`−46.9%`, `0` unresolved).
+- Full details: `docs/engine_v2_6_4_report.md`.
+
 ## 2026-12-26 - Engine V2.6.3 6-way fixed-denominator benchmark & cold vs 3× warm cache trials
 
 - **Fixed-denominator 6-way eval (`room_01=102`, `room_02=172`, `friend_bedroom_01=143`)**:

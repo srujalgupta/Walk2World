@@ -1,5 +1,13 @@
 # Walk2World development status
 
+## 2026-12-26 - Engine V2.6.4 + Studio verified across all 3 rooms (Antigravity)
+
+- **CI baseline**: `419bd28` (`51932704411`) **completed / success** (7 consecutive green runs).
+- **Fresh single-run test suite (`outputs/test_suite__p3dqbw1/receipt.json`, exit `0`)**: Python **`360 passed, 2 skipped`**, Node **`22/22`**, `6/6` strict GLBs.
+- **Exact floor coverage**: `room_01 3.6845`, `room_02 4.7461`, `friend_bedroom_01 4.4694 m²`.
+- **Stage-pure collision**: `friend_bedroom_01` raw **`0.51781 m³`** → phys **`0.27485 m³`** (`0` unresolved).
+- **Memory & perf**: zero leak (`151.2 → 156.6 MB` live RSS); alternating warm `V2.6.4 9.370 s` vs `V2.6.2 9.685 s`.
+
 ## 2026-12-26 - Engine V2.6.3 + Studio verified across all 3 rooms (Antigravity)
 
 - **CI baseline**: `4fcbee8` (`51927062336`) **completed / success** (6th consecutive green run).

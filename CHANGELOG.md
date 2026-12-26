@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-26 - Engine V2.6.4 + Studio: exact floor coverage, boundary hypotheses, stage-pure mirror geometry, memory/perf proofs & strict release validator (Antigravity)
+
+- `src/floor_coverage.py`: exact Shapely polygon-clipped floor coverage metrics (`quad_segs=16`, zero double counting) + colour-coded PNG diagrams.
+- `src/boundary_hypotheses.py`: non-circular independent floor-polygon scoring across candidate hypotheses.
+- `src/evaluation/release_validator.py`: strict receipt timestamp/status, `engine_version`, and SHA-256 validator rejecting stale receipts.
+- `src/furniture_assemblies.py` & `src/physical_relationships.py`: atomic `raw_observation_geometry` snapshot preventing stage mixing.
+- `src/scene_reconstructor.py` & `src/room_builder.py`: opt-in `relation_policy="v2_6_4_clean"` (`engine_version="2.6.4"`) and `counter_stone` `roughness_override=0.50` test.
+- `viewer/index.html`: added `v2_6_4_summary.json` discovery probe.
+- Added `tests/test_engine_v2_6_4.py` (`4/4`) and docs: `engine_v2_6_4_report.md`, `floor_coverage_methodology.md`, `memory_stability_report.md`.
+
 ## 2026-12-26 - Engine V2.6.3 + Studio: furniture assemblies, physical collision engine, thin front-mounted mirror, kitchen wall-attach cap, parametric furniture & 20-ray camera composition (Antigravity)
 
 - `src/furniture_assemblies.py`: non-destructive parent-child assemblies and thin-surface geometry separation (`mirror` `0.355 → 0.045 m`, front-mounted flush on host cabinet).

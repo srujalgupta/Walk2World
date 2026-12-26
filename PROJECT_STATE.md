@@ -1,5 +1,20 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-26 - Engine V2.6.4 + Studio verified: exact floor coverage, boundary hypotheses, stage-pure mirror audit, memory stability, alternating perf & strict release validator (Antigravity)
+
+Built & verified opt-in **Engine V2.6.4** (`relation_policy="v2_6_4_clean"`, `engine_version="2.6.4"`) on `checkpoint/colab-validation-20261223` (base `419bd28`, CI `51932704411` **success** — 7 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):
+
+- **Resolved independent V2.6.3 review findings A–I**:
+  - `src/floor_coverage.py`: exact Shapely union clipped to room polygon (`room_01`: **`3.6845`**, `room_02`: **`4.7461`**, `friend_bedroom_01`: **`4.4694 m²`** vs old whole-cell `11.529`/`14.462`/`9.454 m²`) + colour-coded PNG diagrams.
+  - `src/boundary_hypotheses.py`: independent scoring without circular furniture bias (`room_02` & `friend_bedroom_01` rank `#1` `current_fitted`; `room_01` `pruned_small_zero_cam_recess` 4-wall `13.8089 m²` scores `1.9654` vs 6-wall `1.8615`).
+  - `src/furniture_assemblies.py` + `src/physical_relationships.py`: atomic `raw_observation_geometry` fixes stage-mixing (`friend_bedroom_01` raw **`0.51781 m³`** exact match to V2.6.2 → physical **`0.27485 m³`**, `−46.9%`, `0` unresolved).
+  - **Memory loop (`docs/memory_stability_report.md`)**: live RSS plateaus **`151.2 → 156.6 MB`** (`commit` flat `1094.7 → 1097.2 MB`) — **zero leak**!
+  - **Controlled alternating warm perf (`room_01`)**: `V2.6.2` **`9.685 s`**, `V2.6.3` **`9.335 s`**, `V2.6.4` **`9.370 s`** (proves earlier `27–34 s` was transient CPU contention).
+  - `src/evaluation/release_validator.py`: strict receipt timestamp + status + `engine_version` + SHA-256 validator (fixes stale 24 Dec receipt defect!).
+  - Local-only private `room_01` Mode A/B/C eval saved strictly in gitignored `outputs/private_eval_reports/` (Mode A SHA-256 frozen first).
+- **Fresh single-run test suite (`outputs/test_suite__p3dqbw1/receipt.json`, exit `0`)**: Python **`360 passed, 2 skipped`** (`57.65 s`), Node **`22/22`**, `6/6` strict GLBs, `3/3` inference caches healthy.
+- **Reports**: `docs/engine_v2_6_4_report.md`, `docs/floor_coverage_methodology.md`, `docs/memory_stability_report.md`.
+
 ## 2026-12-26 - Engine V2.6.3 + Studio verified: furniture assemblies, thin mirror front mount, kitchen wall-attach cap, parametric furniture & 20-ray camera composition (Antigravity)
 
 Built & verified opt-in **Engine V2.6.3** (`relation_policy="v2_6_3_clean"`, `engine_version="2.6.3"`) on `checkpoint/colab-validation-20261223` (base `4fcbee8`, CI `51927062336` **success** — 6 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):

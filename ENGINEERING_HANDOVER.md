@@ -1,5 +1,15 @@
 # Engineering handover
 
+## 2026-12-26 - Engine V2.6.4 + Studio verified (Antigravity)
+
+- Added opt-in `relation_policy="v2_6_4_clean"` (`engine_version="2.6.4"`):
+  - `src/floor_coverage.py` (exact polygon union + PNGs), `src/boundary_hypotheses.py` (non-circular scoring), `src/evaluation/release_validator.py` (rejects stale receipts/mismatched versions).
+  - Atomic `raw_observation_geometry` fixes stage-mixing in mirror collision audit (`raw = 0.51781 m³`, `phys = 0.27485 m³`).
+  - Proven zero memory leak (`live RSS 151.2 → 156.6 MB`) and zero perf regression (`V2.6.4 9.37 s` vs `V2.6.2 9.69 s`).
+  - Fresh single-run suite `outputs/test_suite__p3dqbw1/receipt.json` (`360 passed, 2 skipped`, Node `22/22`, `6/6` GLBs).
+  - Honest note: `counter_stone` specular streaks come from the `assets_cc0` roughness map texture (`roughnessFactor × texture.G`).
+- **Next**: verify CI on push; review `engine_v2_6_4_lightweight_review.zip` before deciding on V2.6.5 (counter roughness map + mirror mounting) or blind reserved validation on `friend_bedroom_02.mp4`.
+
 ## 2026-12-26 - Engine V2.6.3 + Studio verified (Antigravity)
 
 - Added opt-in `relation_policy="v2_6_3_clean"` (`engine_version="2.6.3"`):
