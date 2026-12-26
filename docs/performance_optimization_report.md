@@ -25,8 +25,14 @@ Measured directly via `tracemalloc` + `time.perf_counter()` over identical cache
   - `friend_bedroom_01`: `reconstruct 6.602 → 6.641 s`, `reprojection 0.378 → 0.374 s`, `RAM 427.5 MB` (`11 props, 45 matched, IoU=0.5423` exact match).
   *(Honest note: the `O(D)` indexing fix removes quadratic observation scanning AND fixes multi-instance association bugs; end-to-end wall-clock remains dominated by texture extraction + GLB export, not reconstruction geometry.)*
 
-## 3. Recommended High-Impact Future Optimizations (Measured Targets)
+## 4. Measured Cold vs Warm Derivative Texture Cache (Engine V2.6.2, `src/texture_cache.py`)
 
-1. Cache unchanged extracted PBR texture tiles across engine versions that share identical prop crops & masks (largest win: could cut re-runs from `~85 s` down to `~15–20 s` without affecting geometry).
-2. Avoid recomputing `np.median(det.points_aligned, axis=0)` across multiple downstream passes by caching per-detection aligned centroids once per `reconstruct_scene` call.
-3. Optional lazy loading of `room_realistic.glb` in Studio only after initial manifest/GLB load settles.
+Strictly separate, atomic, SHA-256-verified derivative texture cache (never touches protected raw inference caches):
+
+| Room | Cold (s) | Warm (s) | Textures Cold → Warm (s) | Overall Speedup | Cache Status |
+|---|---:|---:|---|---:|---|
+| `room_01` | `19.71` | **`12.71`** | `7.471 → 0.848` (`8.8×`) | **`−35.5%`** | `verified_derivative_cache_hit` |
+| `room_02` | `28.80` | **`19.31`** | `11.021 → 1.326` (`8.3×`) | **`−33.0%`** | `verified_derivative_cache_hit` |
+| `friend_bedroom_01` | `23.26` | **`15.05`** | `9.153 → 0.949` (`9.6×`) | **`−35.3%`** | `verified_derivative_cache_hit` |
+
+*(Zero quality loss — identical SHA-256 verified textures & GLB geometry!)*

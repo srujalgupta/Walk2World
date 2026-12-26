@@ -1,5 +1,12 @@
 # Walk2World development status
 
+## 2026-12-26 - Engine V2.6.2 + Studio verified across all 3 rooms (Antigravity)
+
+- **CI baseline**: `474ffdf` (`51923291296`) **completed / success** (5th consecutive green run).
+- **Fixed-denominator 5-way benchmark**: zero regressions on `room_01` (`33/102`, `mIoU=0.5385`) and `room_02` (`74/172`, `mIoU=0.4580`); `friend_bedroom_01` `Cabinet_02 → Cabinet_04` regression resolved (`V2.6.1→V2.6.2` `+0.0227` common-obs IoU; `Door_01` demoted to `ambiguous_opening_candidates`).
+- **Derivative texture cache (measured cold → warm)**: `room_01 19.71→12.71 s (−35.5%)`, `room_02 28.80→19.31 s (−33.0%)`, `friend_bedroom_01 23.26→15.05 s (−35.3%)`.
+- **Full suite (`outputs/test_suite_u4ohahdx/receipt.json`, exit `0`)**: Python **`351 passed, 2 skipped`**, Node **`21/21`**, `6/6` strict GLBs.
+
 ## 2026-12-26 - Engineering cleanup, logic audit & cache safety complete (Antigravity)
 
 - **Strictly non-destructive**: `0 bytes` deleted; `tools/cache_audit.py --verify-inference` confirmed **`3/3` authorized inference caches healthy** (`0` corrupt/missing/mismatched).

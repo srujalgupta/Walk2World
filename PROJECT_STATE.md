@@ -1,5 +1,19 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-26 - Engine V2.6.2 + Studio verified: fixed evaluator, cabinet merge fix, sliding-wardrobe demotion, derivative texture cache & verified screenshots (Antigravity)
+
+Built & verified opt-in **Engine V2.6.2** (`relation_policy="v2_6_2_clean"`, `engine_version="2.6.2"`) on `checkpoint/colab-validation-20261223` (base `474ffdf`, CI `51923291296` **success** — 5 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):
+
+- **Fixed independent review defects**:
+  - `src/evaluation/fixed_reprojection.py`: frozen raw-detection observation set per room (`room_01=102`, `room_02=172`, `friend_bedroom_01=143`) — eliminates denominator shifts across all 5 versions (`Legacy | V2.5 | V2.6 | V2.6.1 | V2.6.2`).
+  - `src/object_relations.py::merge_overlapping_same_wall_storage_v262`: fixed `Cabinet_02 → Cabinet_04` regression (`f02:d04 0.4726→0.8169`, `f03:d02 0.3379→0.8033`, `f15:d05 0.2897→0.7715`; common-obs `V2.6.1→V2.6.2` `n=57` `0.4657→0.4884`, **`+0.0227`**; `V2.6→V2.6.2` `46/47` identical, sole diff `f02:d12` `tv→mirror`).
+  - `src/scene_reconstructor.py`: demotes `ambiguous_sliding_wardrobe_suspected` doors out of active `walls[].openings` into `ambiguous_opening_candidates` (`friend_bedroom_01`: `doors 1→0`, `ambiguous_openings 1`).
+  - `viewer/index.html` + `viewer/editor.mjs`: `getSceneIdentity()` / `loadExplicitPreset()` with hard identity assertions (fixes V2.6.1 fallback screenshot defect!), hides `adjacent_room` meshes in default single-room view (revealed via Ownership toggle), `v2_6_2_summary.json` probe.
+  - `src/room_builder.py` & `src/texture_extractor.py`: thin framed reflective `mirror` (`depth <= 0.045 m`) + cosine-blended seamless bedcover tiling (zero colour bias).
+  - `src/texture_cache.py` + `src/pipeline_runner.py`: atomic, SHA-256-verified derivative texture cache (**measured cold → warm**: `room_01 19.71→12.71 s` (`−35.5%`), `room_02 28.80→19.31 s` (`−33.0%`), `friend_bedroom_01 23.26→15.05 s` (`−35.3%`)!).
+- **Verification**: `outputs/test_suite_u4ohahdx/receipt.json` exit `0` (**`351 passed, 2 skipped`** Python, **`21/21`** Node, **`6/6`** strict GLBs); `166/166` `colab_baseline_riwljr4z` input SHA-256 hashes verified matched (`phase0=75`, `room_02=154`, `sample_bedroom*=3` untouched).
+- **Reports**: `docs/engine_v2_6_2_report.md`, `docs/evaluation_methodology.md`, `docs/visual_validation_report.md`, `docs/known_limitations.md`.
+
 ## 2026-12-26 - Deep engineering cleanup, logic/math audit & non-destructive cache safety (Antigravity)
 
 Completed comprehensive non-destructive engineering cleanup & audit integrated into Engine V2.6.1 on `checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`; **zero caches/weights/inference/historical outputs deleted**):

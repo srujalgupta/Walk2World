@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-26 - Engine V2.6.2 + Studio verified (Antigravity)
+
+Resolved all independent V2.6.1 review defects: fixed-denominator evaluator (`src/evaluation/fixed_reprojection.py`), identity-verified paired screenshot harness (`getSceneIdentity()` / `loadExplicitPreset()`), evidence-gated cabinet merge fixing `Cabinet_02 → Cabinet_04` regression, sliding-wardrobe door demotion, default-hidden `adjacent_room` meshes in single-room view, thin framed reflective mirror, cosine-blended seamless bedcover tiling, and derivative texture cache (`−33%` to `−35.5%` warm-run speedup across all 3 rooms, hitting `12.7–19.3 s`!). Next: verify CI, independent review of V2.6.2 archive, then authorized blind holdout validation on `friend_bedroom_02.mp4`.
+
 ## 2026-12-26 - Deep engineering cleanup, logic audit & cache safety (Antigravity)
 
 Completed full repo inventory (`19,128` files / `5,239.4 MB`, `0` SHA-256 code dupes), fixed Studio `rebuildScene()` crash, multi-instance observation indexing bug, and 3 silent `except Exception: pass` blocks, consolidated 4 duplicate IoU helpers into `src/geometry_tolerances.py::box_iou_xyxy`, added strictly non-destructive `tools/cache_audit.py` (`3/3` inference caches healthy, `0` deleted), verified math/geometry (`det(R)=1`, `2.22e-16`), and profiled `reconstruct_scene` (`5.8–6.6 s`) vs texture/GLB (`~75–85 s`). Next: CI verification, optional PBR texture caching / V2.7 polish, then user-authorized reserved holdout validation on `friend_bedroom_02.mp4`.

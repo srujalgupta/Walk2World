@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-26 - Engine V2.6.2 + Studio: fixed evaluator, cabinet merge fix, wardrobe demotion, mirror/tiling polish & derivative texture cache (Antigravity)
+
+- `src/evaluation/fixed_reprojection.py`: frozen raw-detection fixed-denominator reprojection evaluator + `compare_fixed_reports`.
+- `src/object_relations.py`: `merge_overlapping_same_wall_storage_v262` (evidence-gated merge preserving distinct cabinets with `assembly_candidate_reviews`).
+- `src/scene_reconstructor.py`: added opt-in `relation_policy="v2_6_2_clean"` (`engine_version="2.6.2"`), demoting `ambiguous_sliding_wardrobe_suspected` doors into `ambiguous_opening_candidates`.
+- `src/room_builder.py` & `src/texture_extractor.py`: sleek thin framed reflective `mirror` geometry and cosine-blended seamless bedcover tiling.
+- `src/texture_cache.py` & `src/pipeline_runner.py`: atomic SHA-256-verified derivative texture cache (`texture_cache_dir`, `−33.0%` to `−35.5%` warm-run speedup).
+- `viewer/index.html` & `viewer/editor.mjs`: `getSceneIdentity()`, `loadExplicitPreset()`, default-hidden `adjacent_room` meshes revealed via Ownership toggle, `v2_6_2_summary.json` probe.
+- Added `tests/test_engine_v2_6_2.py` (`4/4`) and docs: `engine_v2_6_2_report.md`, `evaluation_methodology.md`, `visual_validation_report.md`, `known_limitations.md`.
+
 ## 2026-12-26 - Engineering cleanup, logic/math audit, IoU consolidation & cache audit utility (Antigravity)
 
 - `viewer/index.html`: fixed `ReferenceError: rebuildScene is not defined` inside save-migration confirmation handler (`→ save()`).

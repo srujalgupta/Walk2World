@@ -1,5 +1,17 @@
 # Engineering handover
 
+## 2026-12-26 - Engine V2.6.2 + Studio verified (Antigravity)
+
+- Added opt-in `relation_policy="v2_6_2_clean"` (`engine_version="2.6.2"`):
+  - `src/evaluation/fixed_reprojection.py`: fixed-denominator raw-detection evaluator + `compare_fixed_reports`.
+  - `src/object_relations.py::merge_overlapping_same_wall_storage_v262`: resolves `Cabinet_02 → Cabinet_04` regression (`+0.0227` common-obs IoU vs V2.6.1; `46/47` identical vs V2.6).
+  - `src/scene_reconstructor.py`: demotes `ambiguous_sliding_wardrobe_suspected` doors into `ambiguous_opening_candidates`.
+  - `src/room_builder.py` (thin framed reflective `mirror`), `src/texture_extractor.py` (cosine-blended seamless bedcover tiling).
+  - `src/texture_cache.py` + `src/pipeline_runner.py`: versioned derivative texture cache (`−33.0%` to `−35.5%` warm-run speedup; `8.3–9.6×` faster textures!).
+  - `viewer/index.html` + `viewer/editor.mjs`: `getSceneIdentity()`, `loadExplicitPreset()`, default-hidden `adjacent_room` meshes revealed via Ownership toggle, `v2_6_2_summary.json` probe.
+  - Tests: `tests/test_engine_v2_6_2.py` (`4/4`); full suite `351 passed, 2 skipped` Python, `21/21` Node, `6/6` strict GLBs (`outputs/test_suite_u4ohahdx/receipt.json`).
+- **Next**: verify CI on push; review `engine_v2_6_2_lightweight_review.zip` before authorizing reserved holdout validation on `friend_bedroom_02.mp4`.
+
 ## 2026-12-26 - Deep engineering cleanup, logic audit & cache safety (Antigravity)
 
 - **Bug fixes (`fix:`)**: fixed undefined `rebuildScene()` in `viewer/index.html:1889` (`→ save()`); replaced first-match `O(P×O×D)` observation lookup in `src/scene_reconstructor.py` with indexed closest-match `O(D)`; replaced 3 silent `except Exception: pass` blocks in `src/triposr_runner.py` with warnings.

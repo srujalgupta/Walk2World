@@ -1,5 +1,18 @@
 # Benchmark report
 
+## 2026-12-26 - Engine V2.6.2 5-way fixed-denominator benchmark & cold/warm texture cache
+
+- **Full regression (`outputs/test_suite_u4ohahdx/receipt.json`, exit `0`)**: Python **`351 passed, 2 skipped`** (`103.11 s`), Node **`21/21`** (`505.9 ms`), `6/6` strict GLB exports.
+- **Cold vs Warm derivative texture cache (`src/texture_cache.py`, identical quality)**:
+  - `room_01`: `19.71 → 12.71 s` (`textures: 7.471 → 0.848 s`, **`−35.5%`**)
+  - `room_02`: `28.80 → 19.31 s` (`textures: 11.021 → 1.326 s`, **`−33.0%`**)
+  - `friend_bedroom_01`: `23.26 → 15.05 s` (`textures: 9.153 → 0.949 s`, **`−35.3%`**)
+- **Fixed-denominator 5-way eval (`room_01=102`, `room_02=172`, `friend_bedroom_01=143`)**:
+  - `room_01` V2.5–V2.6.2: `33/102`, `mIoU=0.5385`, `zIoU=0.1742`, `cErr=0.0699` (Legacy `15/102`, `0.3624`).
+  - `room_02` V2.5–V2.6.2: `74/172`, `mIoU=0.4580`, `zIoU=0.1971`, `cErr=0.0842` (Legacy `81/172`, `0.5009`).
+  - `friend_bedroom_01`: V2.6 `69/143 mIoU=0.4634 cErr=0.1081` → V2.6.1 `61/143 mIoU=0.4701 cErr=0.0822` → **V2.6.2 `57/143 mIoU=0.4884 zIoU=0.1947 cErr=0.0791`** (`doors: 1→0`, `amb: 1`, `asm_reviews: 1`, `V2.6.1→V2.6.2` common `n=57` **`+0.0227`**; `V2.6→V2.6.2` `46/47` identical).
+- Full details: `docs/engine_v2_6_2_report.md`, `docs/evaluation_methodology.md`.
+
 ## 2026-12-26 - Stage-level CPU profiling & post-fix invariance (Engine V2.6.1)
 
 - **Baseline → post-fix profiler (`tracemalloc` + `time.perf_counter()`, cached Mode A, identical quality)**:
