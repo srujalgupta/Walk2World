@@ -6,7 +6,7 @@ import {
   applyMultiReferenceCalibration, resetCalibrationToBase,
   updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
   reclassifyProp, mergeDuplicateProps, transformWithChildren,
-  isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline, scoreWalkthroughViewpoint,
+  isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline, scoreWalkthroughViewpoint, scoreCameraFrustumComposition,
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
   setPropRoomOwnership, restorePropToBase, restoreRejectedCandidate, setPropSupport, computeVersionDiff,
 } from "../viewer/editor.mjs";
@@ -305,4 +305,30 @@ test("V2.6.1 room ownership, support, restore base, and rejected candidate resto
   assert.equal(restored.restored_from_rejected, true);
   assert.equal(m.props.length, 3);
   assert.equal(m.reconstruction_meta.rejected_semantic_candidates.length, 0);
+});
+
+test("V2.6.3 frustum camera composition penalizes foreground cupboard & blank wall", () => {
+  const room = {
+    room_id: "frustum_test",
+    floor: { y: 0, polygon_xz: [[0, 0], [4, 0], [4, 4], [0, 4]] },
+    ceiling_height_m: 2.7,
+    walls: [
+      { id: "W_N", start_xz: [0, 0], end_xz: [4, 0], thickness_m: 0.14, openings: [] },
+      { id: "W_E", start_xz: [4, 0], end_xz: [4, 4], thickness_m: 0.14, openings: [] },
+      { id: "W_S", start_xz: [4, 4], end_xz: [0, 4], thickness_m: 0.14, openings: [] },
+      { id: "W_W", start_xz: [0, 4], end_xz: [0, 0], thickness_m: 0.14, openings: [] },
+    ],
+    props: [
+      { id: "Wardrobe_FG", category: "wardrobe", center_xyz: [0.35, 1.0, 2.0], size_whd: [0.55, 2.0, 1.4], elevation_m: 0, yaw_deg: 0 },
+      { id: "Bed_1", category: "bed", center_xyz: [3.0, 0.3, 1.6], size_whd: [1.5, 0.6, 1.8], elevation_m: 0, yaw_deg: 0 },
+      { id: "Desk_1", category: "desk", center_xyz: [3.2, 0.38, 3.3], size_whd: [1.0, 0.76, 0.6], elevation_m: 0, yaw_deg: 0 },
+      { id: "Mirror_1", category: "mirror", center_xyz: [3.75, 1.1, 3.3], size_whd: [0.7, 0.9, 0.04], elevation_m: 0.65, yaw_deg: -90 },
+    ],
+  };
+  // Standing at (1.3, 2.0): yaw=+PI/2 looks -X straight into foreground wardrobe (0.7m away); yaw=-PI/2 looks +X across room at bed, desk & mirror!
+  const towardWardrobe = scoreCameraFrustumComposition(room, 1.3, 2.0, Math.PI / 2);
+  const towardInterior = scoreCameraFrustumComposition(room, 1.3, 2.0, -Math.PI / 2);
+  assert.ok(towardWardrobe.foreground_occlusion_fraction > towardInterior.foreground_occlusion_fraction);
+  assert.ok(towardInterior.visible_props >= 2);
+  assert.ok(towardInterior.viewpoint_score > towardWardrobe.viewpoint_score);
 });

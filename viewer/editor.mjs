@@ -299,35 +299,200 @@ export function measureForwardSightline(m, x, z, yawRad, { maxDistM = 6.0, stepM
 
 /** Score how informative a camera yaw is (major visible props, windows/doors, plus open sightline). */
 export function scoreWalkthroughViewpoint(m, cx, cz, yawRad, { fovDeg = 72, maxDistM = 6.0, playerHeightM = 1.75 } = {}) {
-  const sight = measureForwardSightline(m, cx, cz, yawRad, { maxDistM, playerHeightM });
-  if (sight < 0.85) return { sightline_m: sight, visible_props: 0, visible_openings: 0, viewpoint_score: sight * 0.25 };
-  const fx = -Math.sin(yawRad), fz = -Math.cos(yawRad);
-  const cosHalf = Math.cos(((fovDeg * 0.5) * Math.PI) / 180);
-  let visProps = 0;
-  let visOpenings = 0;
-  for (const p of m.props ?? []) {
-    if (m.studio?.hidden?.includes(p.id)) continue;
-    const vx = p.center_xyz[0] - cx, vz = p.center_xyz[2] - cz;
-    const dist = Math.hypot(vx, vz);
-    if (dist < 0.45 || dist > maxDistM) continue;
-    const dot = (vx * fx + vz * fz) / dist;
-    if (dot >= cosHalf) visProps += 1;
-  }
-  for (const w of m.walls ?? []) {
-    const [ax, az] = w.start_xz, [bx, bz] = w.end_xz;
-    const wlen = Math.max(Math.hypot(bx - ax, bz - az), 1e-6);
-    const ux = (bx - ax) / wlen, uz = (bz - az) / wlen;
-    for (const o of w.openings ?? []) {
-      const mid = o.offset_m + 0.5 * o.width_m;
-      const vx = ax + ux * mid - cx, vz = az + uz * mid - cz;
-      const dist = Math.hypot(vx, vz);
-      if (dist < 0.45 || dist > maxDistM) continue;
-      if ((vx * fx + vz * fz) / dist >= cosHalf) visOpenings += 1;
+  return scoreCameraFrustumComposition(m, cx, cz, yawRad, { fovDeg, maxDistM, playerHeightM });
+}
+
+/**
+ * Ray-AABB intersection in local XZ box space for a 3D ray starting at (cx, eyeY, cz)
+ * with normalized direction (dx, dy, dz). Returns hit distance t >= 0 or null.
+ */
+function rayPropHitDist(m, prop, cx, eyeY, cz, dx, dy, dz, maxDistM) {
+  const elev = Number(prop.elevation_m ?? 0);
+  const h = Number(prop.size_whd?.[1] ?? 0);
+  if (h <= 0.02) return null;
+  const fy = Number(m?.floor?.y ?? 0);
+  const yMin = fy + elev, yMax = fy + elev + h;
+  const px = Number(prop.center_xyz?.[0] ?? 0), pz = Number(prop.center_xyz?.[2] ?? 0);
+  const yaw = ((Number(prop.yaw_deg ?? 0)) * Math.PI) / 180;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const rx = cx - px, rz = cz - pz;
+  const ox = rx * c - rz * s, oz = rx * s + rz * c;
+  const ldx = dx * c - dz * s, ldz = dx * s + dz * c;
+  const hx = 0.5 * Number(prop.size_whd?.[0] ?? 0);
+  const hz = 0.5 * Number(prop.size_whd?.[2] ?? 0);
+
+  let tMin = 0, tMax = maxDistM;
+  const slab = (o, d, b0, b1) => {
+    if (Math.abs(d) < 1e-8) return o >= b0 && o <= b1;
+    let t0 = (b0 - o) / d, t1 = (b1 - o) / d;
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    tMin = Math.max(tMin, t0);
+    tMax = Math.min(tMax, t1);
+    return tMin <= tMax;
+  };
+  if (!slab(ox, ldx, -hx, hx)) return null;
+  if (!slab(eyeY, dy, yMin, yMax)) return null;
+  if (!slab(oz, ldz, -hz, hz)) return null;
+  return tMin > 0.05 ? tMin : null;
+}
+
+/**
+ * Ray-wall segment intersection (skipping open doors/windows along the opening span).
+ */
+function rayWallsHitDist(m, cx, eyeY, cz, dx, dy, dz, maxDistM) {
+  const fy = Number(m?.floor?.y ?? 0);
+  const ceilY = fy + Number(m?.ceiling_height_m ?? 2.65);
+  let bestT = Infinity, bestKind = "open", bestId = null;
+  if (Math.abs(dy) > 1e-6) {
+    if (dy < 0) {
+      const tf = (fy - eyeY) / dy;
+      if (tf > 0.05 && tf < bestT && tf <= maxDistM) { bestT = tf; bestKind = "floor"; bestId = "Floor"; }
+    } else {
+      const tc = (ceilY - eyeY) / dy;
+      if (tc > 0.05 && tc < bestT && tc <= maxDistM) { bestT = tc; bestKind = "ceiling"; bestId = "Ceiling"; }
     }
   }
-  // Reward viewpoints that balance depth clearance AND visible furniture/openings (avoids staring at bare wing walls!).
-  const vpScore = Math.min(sight, 4.5) * 0.55 + Math.min(visProps, 6) * 0.65 + Math.min(visOpenings, 3) * 0.40;
-  return { sightline_m: Number(sight.toFixed(3)), visible_props: visProps, visible_openings: visOpenings, viewpoint_score: Number(vpScore.toFixed(3)) };
+  const hLen = Math.hypot(dx, dz);
+  if (hLen < 1e-6) return { t: bestT <= maxDistM ? bestT : maxDistM, kind: bestKind, id: bestId };
+
+  for (const w of m?.walls ?? []) {
+    const [ax, az] = w.start_xz, [bx, bz] = w.end_xz;
+    const wx = bx - ax, wz = bz - az;
+    const wlen = Math.hypot(wx, wz);
+    if (wlen < 1e-4) continue;
+    const denom = dx * wz - dz * wx;
+    if (Math.abs(denom) < 1e-7) continue;
+    const qpx = ax - cx, qpz = az - cz;
+    const t = (qpx * wz - qpz * wx) / denom;
+    const u = (qpx * dz - qpz * dx) / denom;
+    if (t <= 0.05 || t >= bestT || t > maxDistM || u < 0 || u > 1) continue;
+    const hy = eyeY + dy * t;
+    if (hy < fy || hy > ceilY) continue;
+    const sAlong = u * wlen;
+    let openingHit = null;
+    for (const o of w.openings ?? []) {
+      const oy0 = fy + Number(o.sill_m ?? 0);
+      const oy1 = oy0 + Number(o.height_m ?? 2.0);
+      if (sAlong >= o.offset_m && sAlong <= o.offset_m + o.width_m && hy >= oy0 && hy <= oy1) {
+        openingHit = o;
+        break;
+      }
+    }
+    if (openingHit) {
+      bestT = t;
+      bestKind = "opening";
+      bestId = openingHit.id ?? w.id;
+    } else {
+      bestT = t;
+      bestKind = "wall";
+      bestId = w.id;
+    }
+  }
+  return { t: bestT <= maxDistM ? bestT : maxDistM, kind: bestKind, id: bestId };
+}
+
+/**
+ * Multi-ray 3D frustum composition scorer (Engine V2.6.3).
+ * Casts a 5x3 grid of rays across the camera FOV against actual walls, openings,
+ * floor/ceiling, and oriented prop boxes to reject blank-wall or foreground
+ * cupboard viewpoints that fool single-ray clearance checks.
+ */
+export function scoreCameraFrustumComposition(m, cx, cz, yawRad, { fovDeg = 72, vFovDeg = 58, maxDistM = 6.0, playerHeightM = 1.75, eyeY = null } = {}) {
+  const sight = measureForwardSightline(m, cx, cz, yawRad, { maxDistM, playerHeightM });
+  const fy = Number(m?.floor?.y ?? 0);
+  const ey = eyeY ?? (fy + Math.min(1.56, playerHeightM * 0.9));
+  const fx = -Math.sin(yawRad), fz = -Math.cos(yawRad);
+  const rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
+
+  const yawAngles = [-0.45, -0.225, 0, 0.225, 0.45].map(f => (f * fovDeg * Math.PI) / 180);
+  // Sample lower-half vertical angles (-32deg .. +10deg) so beds, laptops, desks, counters & floors are seen!
+  const pitchAngles = [-0.56, -0.34, -0.14, 0.14].map(f => (f * vFovDeg * Math.PI) / 180);
+  const activeProps = (m?.props ?? []).filter(p => {
+    if (m?.studio?.hidden?.includes(p.id)) return false;
+    if (p.room_ownership === "adjacent_room") return false;
+    return true;
+  });
+
+  const nRays = yawAngles.length * pitchAngles.length;
+  let wallRays = 0, propRays = 0, floorRays = 0, openingRays = 0, fgOccRays = 0;
+  let depthSum = 0;
+  const distinctProps = new Set();
+  const distinctOpenings = new Set();
+  const propRayCounts = new Map();
+  const depths = [];
+
+  for (const pitch of pitchAngles) {
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    for (const dyaw of yawAngles) {
+      const cy = Math.cos(dyaw), sy = Math.sin(dyaw);
+      const dx = (fx * cy + rx * sy) * cp;
+      const dz = (fz * cy + rz * sy) * cp;
+      const dy = sp;
+      const wHit = rayWallsHitDist(m, cx, ey, cz, dx, dy, dz, maxDistM);
+      let bestT = wHit.t, bestKind = wHit.kind, bestId = wHit.id;
+      for (const p of activeProps) {
+        const pt = rayPropHitDist(m, p, cx, ey, cz, dx, dy, dz, bestT);
+        if (pt !== null && pt < bestT) {
+          bestT = pt;
+          bestKind = "prop";
+          bestId = p.id;
+        }
+      }
+      depthSum += bestT;
+      depths.push(bestT);
+      if (bestKind === "wall") wallRays += 1;
+      else if (bestKind === "floor") floorRays += 1;
+      else if (bestKind === "opening") { openingRays += 1; if (bestId) distinctOpenings.add(bestId); }
+      else if (bestKind === "prop") {
+        propRays += 1;
+        distinctProps.add(bestId);
+        propRayCounts.set(bestId, (propRayCounts.get(bestId) ?? 0) + 1);
+      }
+      if (bestT < 1.75 && (bestKind === "prop" || bestKind === "wall")) fgOccRays += 1;
+    }
+  }
+
+  const wallFrac = wallRays / nRays;
+  const propFrac = propRays / nRays;
+  const floorFrac = floorRays / nRays;
+  const fgOccFrac = fgOccRays / nRays;
+  const meanDepth = depthSum / nRays;
+  const varDepth = depths.reduce((s, d) => s + (d - meanDepth) ** 2, 0) / nRays;
+  const depthStd = Math.sqrt(varDepth);
+  const maxSinglePropFrac = propRayCounts.size ? Math.max(...propRayCounts.values()) / nRays : 0;
+
+  // Deduplicate co-walled assembly panels so 4 overlapping cupboard detections don't dominate diversity
+  const propById = new Map(activeProps.map(p => [p.id, p]));
+  const distinctLandmarks = new Set();
+  for (const pid of distinctProps) {
+    const p = propById.get(pid);
+    distinctLandmarks.add(p?.assembly_id ? `asm:${p.assembly_id}` : `prop:${pid}`);
+  }
+
+  // Heavy penalty when camera stares at a blank wall or a single foreground wardrobe/cabinet
+  const blankWallPenalty = wallFrac > 0.55 ? (wallFrac - 0.55) * 4.5 : 0.0;
+  const fgDomPenalty = maxSinglePropFrac > 0.30 ? (maxSinglePropFrac - 0.30) * 5.5 : 0.0;
+  const closeOccPenalty = fgOccFrac * 3.4;
+  const openViewBonus = sight >= 1.85 ? 1.4 : (sight >= 1.2 ? Math.min(sight, 4.5) * 0.35 : -0.6);
+  const clearBonus = Math.min(sight, 4.5) * 0.42 + openViewBonus;
+  const diversityBonus = Math.min(distinctLandmarks.size, 6) * 0.72 + Math.min(distinctOpenings.size, 3) * 0.35;
+  const balanceBonus = Math.min(propFrac, 0.55) * 1.3 + Math.min(floorFrac, 0.35) * 0.9 + Math.min(depthStd, 1.5) * 0.5;
+  const vpScore = clearBonus + diversityBonus + balanceBonus - blankWallPenalty - fgDomPenalty - closeOccPenalty;
+
+  return {
+    sightline_m: Number(sight.toFixed(3)),
+    visible_props: distinctProps.size,
+    visible_openings: distinctOpenings.size,
+    wall_fraction: Number(wallFrac.toFixed(3)),
+    prop_fraction: Number(propFrac.toFixed(3)),
+    floor_fraction: Number(floorFrac.toFixed(3)),
+    foreground_occlusion_fraction: Number(fgOccFrac.toFixed(3)),
+    max_single_prop_fraction: Number(maxSinglePropFrac.toFixed(3)),
+    mean_depth_m: Number(meanDepth.toFixed(3)),
+    depth_diversity_m: Number(depthStd.toFixed(3)),
+    viewpoint_score: Number(vpScore.toFixed(3)),
+    visible_prop_ids: [...distinctProps].sort(),
+  };
 }
 
 /**

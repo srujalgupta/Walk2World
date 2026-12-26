@@ -435,7 +435,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 0.94;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     viewport.appendChild(renderer.domElement);
 
@@ -456,7 +456,7 @@
     dirLight.position.set(5, 9, 6);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
-    dirLight.shadow.radius = 2.5;
+    dirLight.shadow.radius = 3.0;
     renderer.shadowMap.autoUpdate = false;
     dirLight.shadow.bias = -0.00035;
     dirLight.shadow.normalBias = 0.02;
@@ -1023,6 +1023,8 @@
           `Orig → Refined: ${p.original_category ?? sa.original_category ?? p.category ?? "unknown"} → ${p.category ?? "unknown"}`,
         ];
         if (p.attached_to) lines.push(`Attached to: ${p.attached_to}`);
+        if (p.assembly_id) lines.push(`Assembly: ${p.assembly_id} (${p.assembly_role ?? "member"})`);
+        if (p.physical_geometry_kind) lines.push(`Geometry: ${p.physical_geometry_kind}${p.observed_extent_whd_m ? ` (obs depth ${p.observed_extent_whd_m[2]}m)` : ""}`);
         if (ev.supporting_frames?.length) lines.push(`Frames: [${ev.supporting_frames.join(", ")}]`);
         if (sa.supporting_evidence?.length) lines.push(`Why: ${sa.supporting_evidence.join("; ")}`);
         if (sa.candidate_labels?.length > 1) lines.push(`Alternatives: ${sa.candidate_labels.map(c => `${c.category}(${c.score})`).join(", ")}`);
@@ -1997,6 +1999,7 @@
         { url: "../outputs/engine_v2_6_20261225/v2_6_summary.json", suffix: "v2_6", tag: "Engine V2.6" },
         { url: "../outputs/engine_v2_6_1_20261226/v2_6_1_summary.json", suffix: "v2_6_1", tag: "Engine V2.6.1" },
         { url: "../outputs/engine_v2_6_2_20261226/v2_6_2_summary.json", suffix: "v2_6_2", tag: "Engine V2.6.2" },
+        { url: "../outputs/engine_v2_6_3_20261226/v2_6_3_summary.json", suffix: "v2_6_3", tag: "Engine V2.6.3" },
       ];
       for (const probe of probes) {
         try {
@@ -2089,6 +2092,10 @@
           total_tri_count: totalTriCount,
           version_badge: $("versionBadge")?.textContent ?? "",
         };
+      },
+      getCameraCompositionReport: () => {
+        if (!project) return null;
+        return selectWalkthroughSpawn(project.scene);
       },
       loadExplicitPreset: async (roomKey, presetObj, modeKey = "realistic") => {
         ROOM_PRESETS[roomKey] = presetObj;
