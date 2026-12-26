@@ -1010,6 +1010,7 @@ def build_prop_node(
     catalog: dict[str, Any] | None = None,
     realistic_tex_bundle: dict[str, Any] | None = None,
     hero_crop: str | None = None,
+    use_parametric: bool = False,
 ) -> tuple[list[tuple[str, trimesh.Trimesh]] | trimesh.Trimesh, np.ndarray]:
     """Build a floor-snapped or elevated oriented prop mesh/group with local bottom-center origin."""
     w, h, d = [float(v) for v in prop_cfg["size_whd"]]
@@ -1049,9 +1050,9 @@ def build_prop_node(
             prop_cfg.setdefault("requires_review", False)
             prop_cfg.pop("geometry_fallback_reason", None)
 
-        # Engine V2.6.2: sleek thin framed mirror instead of a thick TV/box placeholder
+        # Engine V2.6.2+: sleek thin framed mirror instead of a thick TV/box placeholder
         if cat_lower == "mirror":
-            frame_thick = min(0.045, max(0.022, d * 0.16))
+            frame_thick = min(0.045, max(0.022, d if prop_cfg.get("physical_geometry_kind") == "thin_surface" else d * 0.16))
             border = max(0.025, min(0.055, min(w, h) * 0.06))
             frame_mat = PBRMaterial(name=f"{prop_cfg['id']}_MirrorFrame", baseColorFactor=[0.09, 0.07, 0.06, 1.0], metallicFactor=0.22, roughnessFactor=0.40)
             glass_mat = PBRMaterial(name=f"{prop_cfg['id']}_MirrorGlass", baseColorFactor=[0.82, 0.88, 0.92, 1.0], metallicFactor=0.95, roughnessFactor=0.04)
@@ -1063,6 +1064,49 @@ def build_prop_node(
                 ("frame", _assign_material(frame_mesh, frame_mat)),
                 ("glass", _assign_material(glass_mesh, glass_mat)),
             ], tf
+
+        # Engine V2.6.3 opt-in parametric multi-part furniture generator preserving real extracted PBR textures
+        if use_parametric and not locked and cat_lower in {"bed", "wardrobe", "cabinet", "refrigerator", "desk", "table", "chair", "counter"}:
+            from src.parametric_furniture import build_parametric_prop_parts
+            fb_rgba = tuple(DEFAULT_PROP_COLORS.get(cat_lower, [150, 150, 160, 255]))
+            prim_rgba = (realistic_tex_bundle or {}).get("primary_rgba") or prop_cfg.get("color_rgba")
+            sec_rgba = (realistic_tex_bundle or {}).get("secondary_rgba") or prim_rgba
+            prim_ints = [int(v) for v in (prim_rgba if prim_rgba and len(prim_rgba) >= 3 else fb_rgba)[:3]] + [255]
+            sec_ints = [int(v) for v in (sec_rgba if sec_rgba and len(sec_rgba) >= 3 else fb_rgba)[:3]] + [255]
+            bc_img = None
+            nrm_img = None
+            if realistic_tex_bundle and base_dir is not None:
+                bc_rel = realistic_tex_bundle.get("bedcover_albedo")
+                if bc_rel and (base_dir / bc_rel).is_file():
+                    bc_img = _optional_image(base_dir / bc_rel)
+                nrm_rel = realistic_tex_bundle.get("normal")
+                if nrm_rel and (base_dir / nrm_rel).is_file():
+                    nrm_img = _optional_image(base_dir / nrm_rel)
+            if cat_lower == "bed":
+                if bc_img is not None:
+                    prim_mat = PBRMaterial(name=f"{prop_cfg['id']}_BedCoverReal", baseColorTexture=bc_img, baseColorFactor=[1.0, 1.0, 1.0, 1.0], metallicFactor=0.0, roughnessFactor=0.84, normalTexture=nrm_img)
+                else:
+                    prim_mat = load_stylized_pbr_material("fabric_bed", name=f"{prop_cfg['id']}_BedCoverPBR", tint_rgba=prim_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.84, tint_strength=0.85, apply_theme=False)
+                sec_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_BedFramePBR", tint_rgba=sec_ints if max(sec_ints[:3]) - min(sec_ints[:3]) >= 10 else [96, 72, 54, 255], style_preset="low_poly", assets_dir=a_dir, roughness_override=0.56, tint_strength=0.86, apply_theme=False)
+            elif cat_lower == "counter":
+                prim_mat = load_stylized_pbr_material("counter_stone", name=f"{prop_cfg['id']}_CounterTopPBR", tint_rgba=prim_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.30, tint_strength=0.88, apply_theme=False)
+                cab_ints = sec_ints if not ((max(sec_ints[:3]) - min(sec_ints[:3])) < 14 and max(sec_ints[:3]) > 170) else [104, 86, 76, 255]
+                sec_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_CounterCabPBR", tint_rgba=cab_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.48, tint_strength=0.86, apply_theme=False)
+            elif cat_lower == "refrigerator":
+                prim_mat = _load_realistic_pbr_material(realistic_tex_bundle, base_dir, name=f"{prop_cfg['id']}_FridgeFront", fallback_rgba=prim_ints, default_rgba=fb_rgba, default_roughness=0.28)
+                sec_mat = PBRMaterial(name=f"{prop_cfg['id']}_FridgeBody", baseColorFactor=[c / 255.0 * 0.88 for c in prim_ints[:3]] + [1.0], metallicFactor=0.22, roughnessFactor=0.34)
+            elif cat_lower in {"wardrobe", "cabinet", "desk", "table"}:
+                prim_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_FrontPBR", tint_rgba=prim_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.48, tint_strength=0.86, apply_theme=False)
+                sec_ints_d = [max(24, int(c * 0.82)) for c in sec_ints[:3]] + [255]
+                sec_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_BodyPBR", tint_rgba=sec_ints_d, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.56, tint_strength=0.86, apply_theme=False)
+            else:
+                prim_mat = _load_realistic_pbr_material(realistic_tex_bundle, base_dir, name=f"{prop_cfg['id']}_SeatPBR", fallback_rgba=prim_ints, default_rgba=fb_rgba, default_roughness=0.72)
+                sec_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_LegsPBR", tint_rgba=[78, 60, 46, 255], style_preset="low_poly", assets_dir=a_dir, roughness_override=0.54, tint_strength=0.85, apply_theme=False)
+            param_parts = build_parametric_prop_parts(prop_cfg, w, h, d, primary_mat=prim_mat, secondary_mat=sec_mat, assign_fn=_assign_material)
+            if param_parts:
+                prop_cfg["geometry_source"] = "procedural"
+                prop_cfg["parametric_generator"] = "v263"
+                return param_parts, tf
 
         # Build 3D multi-part furniture geometry reskinned with the room's real extracted PBR textures/colors
         try:
@@ -1099,6 +1143,16 @@ def build_prop_node(
         return [("body", mesh)], tf
 
     if mode_l == "stylized":
+        if use_parametric and not locked and cat_lower in {"bed", "wardrobe", "cabinet", "refrigerator", "desk", "table", "chair", "counter", "mirror"}:
+            from src.parametric_furniture import build_parametric_prop_parts
+            fb_rgba = tuple(DEFAULT_PROP_COLORS.get(cat_lower, [150, 150, 160, 255]))
+            prim_mat = _make_material(f"{prop_cfg['id']}_StyPrim", prop_cfg.get("color_rgba"), fb_rgba, roughness=0.62)
+            sec_rgba = [max(24, int(c * 0.78)) for c in (prop_cfg.get("color_rgba") or fb_rgba)[:3]] + [255]
+            sec_mat = _make_material(f"{prop_cfg['id']}_StySec", sec_rgba, fb_rgba, roughness=0.68)
+            param_parts = build_parametric_prop_parts(prop_cfg, w, h, d, primary_mat=prim_mat, secondary_mat=sec_mat, assign_fn=_assign_material)
+            if param_parts:
+                prop_cfg["stylized_asset_id"] = f"parametric/{cat_lower}_v263"
+                return param_parts, tf
         try:
             if modular:
                 parts = _build_modular_stylized_counter(prop_cfg, w, h, d, assets_dir=a_dir, style_preset=style_preset)
@@ -1306,6 +1360,8 @@ def build_scene_from_manifest(
             _add_node_parts(scene, door_id, door_parts, door_tf)
 
     # 4. Props (seat bed-top laptops/lamps directly onto mattress height for 3D furniture)
+    eng_ver = str((manifest.get("reconstruction_meta") or {}).get("engine_version", ""))
+    use_parametric_v263 = eng_ver.startswith("2.6.3")
     beds = [p for p in manifest.get("props", []) if str(p.get("category", "")).lower() == "bed"]
     for raw_prop in manifest.get("props", []):
         prop_cfg = dict(raw_prop)
@@ -1331,6 +1387,7 @@ def build_scene_from_manifest(
             catalog=catalog,
             realistic_tex_bundle=real_tex.get("props", {}).get(prop_id),
             hero_crop=real_tex.get("triposr_crops", {}).get(prop_id),
+            use_parametric=use_parametric_v263,
         )
         if prop_cfg.get("stylized_asset_id"):
             raw_prop["stylized_asset_id"] = prop_cfg["stylized_asset_id"]
