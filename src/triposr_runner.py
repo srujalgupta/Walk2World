@@ -65,8 +65,11 @@ def install_rembg_fallback(force: bool = False) -> bool:
         try:
             import rembg  # type: ignore  # noqa: F401
             return False
-        except Exception:
+        except ImportError:
             pass
+        except Exception as exc:
+            import warnings
+            warnings.warn(f"rembg import failed unexpectedly ({type(exc).__name__}: {exc}); using passthrough shim.", RuntimeWarning)
 
     shim = types.ModuleType("rembg")
     shim.remove = lambda image, *args, **kwargs: image  # type: ignore[attr-defined]
@@ -85,8 +88,11 @@ def install_torchmcubes_fallback(force: bool = False) -> bool:
             import torchmcubes  # type: ignore  # noqa: F401
             if hasattr(torchmcubes, "marching_cubes"):
                 return False
-        except Exception:
+        except ImportError:
             pass
+        except Exception as exc:
+            import warnings
+            warnings.warn(f"torchmcubes import failed unexpectedly ({type(exc).__name__}: {exc}); using skimage fallback.", RuntimeWarning)
 
     import torch
     from skimage.measure import marching_cubes as sk_marching_cubes
@@ -153,8 +159,9 @@ def postprocess_triposr_mesh(
                 _, nn_idx = cKDTree(orig_verts).query(np.asarray(dec.vertices, dtype=np.float64))
                 dec.visual = trimesh.visual.ColorVisuals(mesh=dec, vertex_colors=orig_vcols[nn_idx])
             out = dec
-        except Exception:
-            pass
+        except Exception as exc:
+            import warnings
+            warnings.warn(f"TripoSR mesh decimation failed ({type(exc).__name__}: {exc}); keeping undecimated mesh.", RuntimeWarning)
 
     trimesh.repair.fix_normals(out)
 

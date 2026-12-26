@@ -1886,7 +1886,7 @@
                     ].filter(Boolean).join("\n");
                     if (confirm(summary)) {
                       const n = applySaveMigration(project, plan);
-                      rebuildScene();
+                      save();
                       status(`Migrated ${n} edit(s) from backed-up save (${plan.unresolved.length} unresolved preserved in backup).`);
                     }
                   };

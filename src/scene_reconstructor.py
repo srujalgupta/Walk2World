@@ -3569,26 +3569,42 @@ def reconstruct_scene(
         if relation_policy == "v2_6_1_clean":
             # Collect per-observation median elevations from aligned lifted detections so
             # cross-height fragmented clusters (e.g. blanket + ceiling fan) are detected honestly.
+            # Index aligned detections by (frame_idx, raw_label) in O(D) once instead of O(P*O*D),
+            # and pick the closest match by (score diff, 3D centroid distance) so multi-instance frames
+            # never attach the wrong detection's box_xyxy or elevation!
             obs_elevs: dict[str, list[float]] = {}
-            det_by_frame_key: dict[tuple[int, str], list[LiftedDetection]] = {}
+            det_by_frame_raw: dict[tuple[int, str], list[tuple[LiftedDetection, np.ndarray]]] = {}
             for det in lifted:
-                det_by_frame_key.setdefault((det.frame_idx, det.label), []).append(det)
+                if len(det.points_aligned) >= 40:
+                    key = (det.frame_idx, det.raw_label.strip().lower())
+                    det_by_frame_raw.setdefault(key, []).append((det, np.median(det.points_aligned, axis=0)))
             for p in props_final:
                 pid = p["id"]
+                p_ctr = np.array(p["center_xyz"], dtype=np.float64)
                 ev = p.get("reconstruction_evidence") or {}
                 elevs_p: list[float] = []
+                used_det_ids: set[int] = set()
                 for o in (ev.get("observations") or []):
                     if not isinstance(o, dict) or o.get("frame_index") is None:
                         continue
                     fi = int(o["frame_index"])
                     raw_l = str(o.get("raw_label", "")).strip().lower()
-                    for det in lifted:
-                        if det.frame_idx == fi and det.raw_label.strip().lower() == raw_l and len(det.points_aligned) >= 40:
-                            # Attach box_xyxy to observation dict so mirror/curtain co-location runs cleanly!
-                            if not o.get("box_xyxy"):
-                                o["box_xyxy"] = [round(float(v), 1) for v in det.box_xyxy]
-                            elevs_p.append(float(np.median(det.points_aligned[:, 1])))
-                            break
+                    cands = det_by_frame_raw.get((fi, raw_l))
+                    if not cands:
+                        continue
+                    o_score = float(o.get("score", 0.0))
+                    available = [(d, med) for (d, med) in cands if id(d) not in used_det_ids] or cands
+                    best_det, best_med = min(
+                        available,
+                        key=lambda pair: (
+                            round(abs(float(pair[0].score) - o_score), 3),
+                            float(np.linalg.norm(pair[1] - p_ctr)),
+                        ),
+                    )
+                    used_det_ids.add(id(best_det))
+                    if not o.get("box_xyxy"):
+                        o["box_xyxy"] = [round(float(v), 1) for v in best_det.box_xyxy]
+                    elevs_p.append(float(best_med[1]))
                 if elevs_p:
                     obs_elevs[pid] = elevs_p
             props_final, rejected_semantic_candidates, semantic_audit = apply_semantic_validation_v261(
