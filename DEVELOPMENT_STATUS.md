@@ -1,5 +1,12 @@
 # Walk2World development status
 
+## 2026-12-26 - Engine V2.6.1 + Studio verified across all 3 rooms (Antigravity)
+
+- **Opt-in `relation_policy="v2_6_1_clean"` (`engine_version="2.6.1"`)**: zero regressions on `room_01` (`14.8516 m²`, `6W/2D/0Win/6P`, `0` prob) and `room_02` (`22.9862 m²`, `6W/1D/1Win/15P`, `0` prob, `+0/-0/~0` vs V2.6).
+- **`friend_bedroom_01` (unseen)**: `rej=2` (`Appliance_02`, `Stove_01` restorable), `Tv_01` `tv → mirror`, `Cabinet_02` merged into `Cabinet_04`, `Sink_01`/`Counter_01` preserved outside `Wall_North` (`adjacent_room`, `clamp_shift_m=0.0`), `Door_01` flagged `ambiguous_sliding_wardrobe_suspected (0.90)`, problematic overlaps `7 → 0` (`7 → 3` legacy eval), non-mirror vol `0.5965 → 0.0863 m³`.
+- **Verification**: `outputs/test_suite_2s3_a9p5/receipt.json` exit `0` (`342 passed, 2 skipped` Python, `21/21` Node, `6/6` GLBs), offline Chromium (`outputs/webgl_iroer8ju`), Unity static `3/3`, Playwright `21` shots (`0` errors), privacy scan `0 flagged`, `166/166` `colab_baseline_riwljr4z` SHA-256 hashes verified.
+- **Packages**: `outputs/review/engine_v2_6_1_lightweight_review.zip` (`2.32 MB`, `92` entries) & `outputs/review/engine_v2_6_1_complete_review/` (`210` files). Report: `docs/engine_v2_6_1_report.md`.
+
 ## 2026-12-26 - External T4 validation complete for development room 1 (Antigravity)
 
 - **CI baseline**: `5213e00`, `d29c478`, `94ad146` — **3 consecutive `completed / success` runs**.

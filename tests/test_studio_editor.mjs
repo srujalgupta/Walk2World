@@ -8,6 +8,7 @@ import {
   reclassifyProp, mergeDuplicateProps, transformWithChildren,
   isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline, scoreWalkthroughViewpoint,
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
+  setPropRoomOwnership, restorePropToBase, restoreRejectedCandidate, setPropSupport, computeVersionDiff,
 } from "../viewer/editor.mjs";
 import { Project, doorAngle, planSaveMigration, applySaveMigration } from "../viewer/project.mjs";
 import { attachParent, addManualOpening, detectReconstructionMode, summarizeScaleUncertainty } from "../viewer/diagnostics.mjs";
@@ -265,4 +266,43 @@ test("scoreWalkthroughViewpoint prefers informative furniture/openings over bare
   assert.ok(towardFurniture.visible_props >= 2);
   assert.equal(towardBareWall.visible_props, 0);
   assert.ok(towardFurniture.viewpoint_score > towardBareWall.viewpoint_score);
+});
+
+test("V2.6.1 room ownership, support, restore base, and rejected candidate restore", () => {
+  const base = {
+    room_id: "test_r",
+    reconstruction_meta: {
+      engine_version: "2.6.1",
+      rejected_semantic_candidates: [
+        { id: "Ghost_1", category: "stove", center_xyz: [0, 1.8, 0], size_whd: [0.5, 0.5, 0.5], yaw_deg: 0, semantic_decision_state: "rejected_with_evidence" },
+      ],
+    },
+    floor: { y: 0, polygon_xz: [[0, 0], [4, 0], [4, 4], [0, 4]] },
+    walls: [],
+    props: [
+      { id: "Sink_1", category: "sink", center_xyz: [1, 0.9, 5], size_whd: [0.5, 0.2, 0.4], room_ownership: "adjacent_room" },
+      { id: "Counter_1", category: "counter", center_xyz: [1, 0.45, 5], size_whd: [0.6, 0.9, 0.5], room_ownership: "adjacent_room" },
+    ],
+    studio: { version: 1, hidden: [] },
+  };
+  const m = JSON.parse(JSON.stringify(base));
+  setPropRoomOwnership(m, "Sink_1", "shared_boundary");
+  assert.equal(m.props[0].room_ownership, "shared_boundary");
+  assert.equal(m.props[0].original_room_ownership, "adjacent_room");
+  setPropSupport(m, "Sink_1", "Counter_1");
+  assert.equal(m.props[0].supported_by, "Counter_1");
+
+  const diff = computeVersionDiff(base, m);
+  assert.equal(diff.changed.length, 1);
+  assert.equal(diff.changed[0].ownership_after, "shared_boundary");
+
+  restorePropToBase(m, base, "Sink_1");
+  assert.equal(m.props[0].room_ownership, "adjacent_room");
+  assert.equal(m.props[0].supported_by, undefined);
+
+  const restored = restoreRejectedCandidate(m, "Ghost_1");
+  assert.equal(restored.semantic_decision_state, "ambiguous");
+  assert.equal(restored.restored_from_rejected, true);
+  assert.equal(m.props.length, 3);
+  assert.equal(m.reconstruction_meta.rejected_semantic_candidates.length, 0);
 });

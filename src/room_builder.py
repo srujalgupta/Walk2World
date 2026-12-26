@@ -52,6 +52,7 @@ DEFAULT_PROP_COLORS: dict[str, list[int]] = {
     "appliance": [180, 185, 192, 255],
     "tv": [38, 42, 52, 255],
     "laptop": [46, 52, 66, 255],
+    "mirror": [205, 218, 228, 255],
     "lamp": [220, 200, 150, 255],
     "bookshelf": [140, 105, 72, 255],
     "rug": [160, 130, 110, 255],
@@ -947,6 +948,17 @@ def _reskin_realistic_parts(
                 mat = PBRMaterial(name=f"{prop_cfg['id']}_Chassis", baseColorFactor=prim_f, metallicFactor=0.42, roughnessFactor=0.28)
             else:
                 mat = PBRMaterial(name=f"{prop_cfg['id']}_DisplayScreen", baseColorFactor=[0.014, 0.018, 0.028, 1.0], metallicFactor=0.28, roughnessFactor=0.08)
+            reskinned.append((pname, _assign_material(mesh, mat)))
+            continue
+
+        if cat == "mirror":
+            mat = PBRMaterial(
+                name=f"{prop_cfg['id']}_MirrorGlass",
+                baseColorFactor=[0.78, 0.84, 0.88, 1.0],
+                metallicFactor=0.92,
+                roughnessFactor=0.06,
+                doubleSided=False,
+            )
             reskinned.append((pname, _assign_material(mesh, mat)))
             continue
 

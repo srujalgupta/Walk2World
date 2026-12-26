@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-26 - Engine V2.6.1 + Studio: semantic validation, room ownership, opening differentiation & diagnostics (Antigravity)
+
+- `src/room_ownership.py`: pre-clamp ownership states (`current_room`, `shared_boundary`, `adjacent_room`, `uncertain_ownership`) + `summarize_boundary_clamp_trace` preventing cross-wall teleportation.
+- `src/opening_classification.py`: `evaluate_door_vs_wardrobe`, `is_thin_storage_artifact`, and `build_opening_classification_audit`.
+- `src/semantic_classification.py`: additive `apply_semantic_validation_v261` with decision states, cross-height cluster guard, compound conflicting kitchen-label guard, mirror-vs-TV co-location disambiguation, curtain-vs-chair ambiguity guard, and honest laptop confidence.
+- `src/object_relations.py`: `merge_overlapping_same_wall_storage_v261` and `classify_scene_overlaps_v261`.
+- `src/room_builder.py` & `src/texture_extractor.py`: reflective `"mirror"` PBR material, `2×` native cap upscale penalty for crisp bedcovers, and bedcover quality metadata.
+- `src/scene_reconstructor.py`: wired opt-in `relation_policy="v2_6_1_clean"` (`engine_version="2.6.1"`).
+- `viewer/editor.mjs` & `viewer/index.html`: ownership/support/restore controls, semantic provenance readout, 7 optional diagnostic overlays (default OFF), rejected-candidate restore list, honest `"unknown"` badge fallback, and `v2_6_1_summary.json` discovery.
+- Added `tests/test_engine_v2_6_1.py` (`9/9`), 21st JS test in `tests/test_studio_editor.mjs`, and `docs/engine_v2_6_1_report.md`.
+
 ## 2026-12-26 - Colab subpath fix (`94ad146`) & external unseen-house T4 validation (Antigravity)
 
 - `tools/colab_bootstrap.py` & `tools/run_colab_tests.py`: honored `drive_videos_subpath` and `local_videos_dir` during bootstrap & recovery verification (`49/49` Colab tests passed).

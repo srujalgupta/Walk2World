@@ -1344,7 +1344,12 @@ def extract_realistic_textures(
                         mix_ratio = min(top_std, bot_std) / max(1.0, max(top_std, bot_std))
                         homog_w = 0.5 + 0.5 * mix_ratio
                         crop_area = float(cov_crop.shape[0] * cov_crop.shape[1])
-                        crop_score = homog_w * (crop_area ** 0.5) * (0.25 + 0.28 * c_lap_med + 0.08 * c_int_std)
+                        min_dim = float(min(ch, cw))
+                        # Engine V2.6.1: mild upscale penalty so crisp native-scale crops beat small
+                        # stretched patches (keeps motif scale realistic & reduces softness; zero hue bias).
+                        upscale_ratio = float(tile_size) / max(1.0, min_dim)
+                        upscale_penalty = 1.0 / (1.0 + 0.25 * max(0.0, upscale_ratio - 1.5))
+                        crop_score = homog_w * upscale_penalty * (crop_area ** 0.5) * (0.25 + 0.28 * c_lap_med + 0.08 * c_int_std)
                         if crop_score > best_score:
                             # Use the central 60% for dominant color so border bleed never skews albedo
                             crgb = cov_crop[ch // 5 : max(ch // 5 + 2, 4 * ch // 5), cw // 5 : max(cw // 5 + 2, 4 * cw // 5), [2, 1, 0]].reshape(-1, 3).astype(np.float32)
@@ -1352,7 +1357,21 @@ def extract_realistic_textures(
                             best_score = crop_score
                             best_basis = cand_basis
                             best_cov_rgba = [int(np.clip(round(float(v)), 28, 235)) for v in cov_med] + [255]
-                            best_cov_patch = make_tileable_patch(delight_patch_bgr(cov_crop, strength=0.65, min_target_l=72.0), out_size=tile_size)
+                            # When source patch is significantly smaller than tile_size, limit upscale
+                            # to 2x native before tiling so fabric pattern scale stays natural & crisp.
+                            patch_target = tile_size if min_dim >= tile_size * 0.5 else max(128, min(tile_size, int(min_dim * 2.0)))
+                            rect_patch = make_tileable_patch(delight_patch_bgr(cov_crop, strength=0.65, min_target_l=72.0), out_size=patch_target)
+                            if patch_target < tile_size:
+                                rep = max(1, int(np.ceil(tile_size / float(patch_target))))
+                                tiled = np.tile(rect_patch, (rep, rep, 1))[:tile_size, :tile_size]
+                                best_cov_patch = tiled
+                            else:
+                                best_cov_patch = rect_patch
+                            extra_prop["bedcover_source_frame"] = int(fd_idx)
+                            extra_prop["bedcover_crop_hw"] = [int(ch), int(cw)]
+                            extra_prop["bedcover_upscale_ratio"] = round(upscale_ratio, 2)
+                            extra_prop["bedcover_laplacian_med"] = round(c_lap_med, 2)
+                            extra_prop["bedcover_material_confidence"] = round(min(0.95, max(0.25, 0.45 * homog_w + 0.35 * min(1.0, c_lap_med / 12.0) + 0.20 * min(1.0, min_dim / 180.0))), 3)
 
                             frame_mask = f_bed & (~cand_mask)
                             if int(np.count_nonzero(frame_mask)) >= 120:

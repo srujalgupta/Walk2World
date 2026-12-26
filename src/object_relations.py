@@ -430,6 +430,182 @@ def audit_entrance_orientation(manifest: dict[str, Any]) -> list[dict[str, Any]]
     return results
 
 
+# --- Engine V2.6.1 Relationship & Overlap Extensions ---
+
+
+def merge_overlapping_same_wall_storage_v261(
+    props: list[dict[str, Any]],
+    *,
+    min_intersection_vol_m3: float = 0.10,
+    min_vertical_overlap_m: float = 0.90,
+    min_containment: float = 0.35,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Merge clearly overlapping same-wall wardrobe/cabinet clusters sharing raw storage intent.
+
+    Distinct from side-by-side cabinets: requires large 3D intersection volume, tall
+    vertical overlap, floor alignment, compatible wardrobe/cabinet raw labels, and at
+    least one shared or immediately adjacent observation frame. Preserves merged
+    observations and full provenance.
+    """
+    storage_cats = {"cabinet", "wardrobe"}
+    shapes = {p["id"]: footprint(p) for p in props}
+    candidates: list[dict[str, Any]] = []
+    for a, b in combinations(props, 2):
+        ca, cb = str(a.get("category", "")).lower(), str(b.get("category", "")).lower()
+        if ca not in storage_cats or cb not in storage_cats:
+            continue
+        ya0, yb0 = float(a.get("elevation_m", 0.0)), float(b.get("elevation_m", 0.0))
+        if abs(ya0 - yb0) > 0.10:
+            continue
+        ha, hb = float(a["size_whd"][1]), float(b["size_whd"][1])
+        v_ov = min(ya0 + ha, yb0 + hb) - max(ya0, yb0)
+        if v_ov < min_vertical_overlap_m:
+            continue
+        pa, pb = shapes[a["id"]], shapes[b["id"]]
+        inter = float(pa.intersection(pb).area)
+        if inter <= 1e-4:
+            continue
+        ivol = inter * v_ov
+        cont = inter / max(1e-6, min(float(pa.area), float(pb.area)))
+        if ivol < min_intersection_vol_m3 or cont < min_containment:
+            continue
+        fa, fb = _observation_frame_set(a), _observation_frame_set(b)
+        shared = sorted(fa & fb)
+        adj = any(abs(i - j) <= 1 for i in fa for j in fb) if (fa and fb) else False
+        if not shared and not adj:
+            continue
+        # Ensure both carry compatible wardrobe/cabinet labels
+        def _raws(p: dict[str, Any]) -> str:
+            return " ".join(str(o.get("raw_label", "")).lower() for o in ((p.get("reconstruction_evidence") or {}).get("observations") or []))
+        if not (("wardrobe" in _raws(a) and "wardrobe" in _raws(b)) or ca == cb):
+            continue
+        # Prefer the larger, higher-confidence observed cluster (never discard coverage!)
+        score_a = (float(a.get("confidence", 0.0)) * 0.5 + min(1.0, float(pa.area)) * 0.5, float(pa.area) * ha)
+        score_b = (float(b.get("confidence", 0.0)) * 0.5 + min(1.0, float(pb.area)) * 0.5, float(pb.area) * hb)
+        keep, drop = (a, b) if score_a >= score_b else (b, a)
+        candidates.append({
+            "keep_id": keep["id"],
+            "keep_category": keep.get("category"),
+            "duplicate_id": drop["id"],
+            "duplicate_category": drop.get("category"),
+            "intersection_volume_m3": round(ivol, 5),
+            "containment_min": round(cont, 4),
+            "vertical_overlap_m": round(v_ov, 4),
+            "shared_frames": shared,
+            "adjacent_frames": adj,
+            "classification": "same_wall_overlapping_storage",
+        })
+
+    if not candidates:
+        return [deepcopy(p) for p in props], []
+
+    dropped: dict[str, dict[str, Any]] = {}
+    targets: dict[str, list[dict[str, Any]]] = {}
+    for f in sorted(candidates, key=lambda r: r["intersection_volume_m3"], reverse=True):
+        kid, did = f["keep_id"], f["duplicate_id"]
+        if kid in dropped or did in dropped:
+            continue
+        dropped[did] = f
+        targets.setdefault(kid, []).append(f)
+
+    by_id = {p["id"]: p for p in props}
+    merged: list[dict[str, Any]] = []
+    audit: list[dict[str, Any]] = []
+    for p in props:
+        if p["id"] in dropped:
+            continue
+        item = deepcopy(p)
+        if p["id"] in targets:
+            alts = item.setdefault("alternative_semantic_labels", [])
+            ev = item.setdefault("reconstruction_evidence", {})
+            fset = set(ev.get("supporting_frames") or [])
+            for f in targets[p["id"]]:
+                dp = by_id[f["duplicate_id"]]
+                fset.update(_observation_frame_set(dp))
+                alts.append({
+                    "merged_from_id": f["duplicate_id"],
+                    "category": f["duplicate_category"],
+                    "confidence": round(float(dp.get("confidence", 0.0)), 3),
+                    "intersection_volume_m3": f["intersection_volume_m3"],
+                    "shared_frames": f["shared_frames"],
+                    "classification": f["classification"],
+                    "observations": (dp.get("reconstruction_evidence") or {}).get("observations", []),
+                })
+                audit.append(f)
+            if fset:
+                ev["supporting_frames"] = sorted(fset)
+        merged.append(item)
+    return merged, audit
+
+
+def classify_scene_overlaps_v261(props: list[dict[str, Any]]) -> dict[str, Any]:
+    """Engine V2.6.1 overlap classification distinguishing attached/stacked/adjacent pairs.
+
+    Strictly backward-compatible output structure with ``classify_scene_overlaps``.
+    """
+    base = classify_scene_overlaps(props)
+    by_id = {p["id"]: p for p in props}
+    counts: dict[str, int] = {}
+    updated_pairs: list[dict[str, Any]] = []
+
+    for pair in base["pairs"]:
+        a = by_id.get(pair["a"], {})
+        b = by_id.get(pair["b"], {})
+        ca, cb = str(a.get("category", "")).lower(), str(b.get("category", "")).lower()
+        cats = {ca, cb}
+        cls = pair["classification"]
+        own_a = str(a.get("room_ownership", "current_room"))
+        own_b = str(b.get("room_ownership", "current_room"))
+
+        # 1) Mirror attached/mounted onto dressing table, cabinet, or wardrobe
+        if "mirror" in cats and (cats & {"cabinet", "wardrobe", "desk", "counter"}):
+            mirror_p = a if ca == "mirror" else b
+            host_p = b if ca == "mirror" else a
+            if mirror_p.get("attached_to") == host_p.get("id") or pair["containment_min"] >= 0.55:
+                cls = "mirror_on_furniture"
+        # 2) Upper shelf/cabinet vertically stacked on lower storage with modest overlap
+        elif ca in {"cabinet", "bookshelf"} and cb in {"cabinet", "bookshelf"} and pair["vertical_overlap_m"] <= 0.14 and pair["containment_min"] >= 0.45:
+            ya, yb = float(a.get("elevation_m", 0.0)), float(b.get("elevation_m", 0.0))
+            if abs(ya - yb) >= 0.85:
+                cls = "vertical_stack_supported"
+        # 3) Attached component declared explicitly via attached_to
+        elif a.get("attached_to") == b.get("id") or b.get("attached_to") == a.get("id"):
+            cls = "attached_component"
+        # 4) Adjacent-room valid relationship (e.g. bathroom washbasin outside bedroom wall)
+        if own_a == "adjacent_room" and own_b == "adjacent_room" and cls == "embedded_sink_in_counter":
+            pair = {**pair, "room_ownership_pair": "adjacent_room"}
+
+        # 5) Check chair vs curtain-ambiguous review flag
+        if cls == "physical_collision_or_uncertain":
+            if (a.get("semantic_decision_state") == "ambiguous" or b.get("semantic_decision_state") == "ambiguous") and pair["intersection_volume_m3"] <= 0.08:
+                cls = "uncertain_relationship_review"
+
+        counts[cls] = counts.get(cls, 0) + 1
+        updated_pairs.append({**pair, "classification": cls, "room_ownership_a": own_a, "room_ownership_b": own_b})
+
+    problem_count = sum(counts.get(k, 0) for k in (
+        "duplicate_detection",
+        "upper_cabinet_duplicate",
+        "split_storage_duplicate",
+        "invalid_appliance_interpenetration",
+        "physical_collision_or_uncertain",
+    ))
+    review_count = sum(counts.get(k, 0) for k in (
+        "partially_embedded_appliance_review",
+        "grazing_contact_review",
+        "uncertain_relationship_review",
+    ))
+    return {
+        "total_overlaps": len(updated_pairs),
+        "problematic_overlaps": problem_count,
+        "review_overlaps": review_count,
+        "grazing_contacts": counts.get("grazing_contact_review", 0),
+        "counts_by_class": counts,
+        "pairs": updated_pairs,
+    }
+
+
+
 def infer_support_relationships(
     props: list[dict[str, Any]],
     walls: list[dict[str, Any]] | None = None,

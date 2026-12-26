@@ -211,9 +211,26 @@
           <input class="dim-input" id="catInput" placeholder="category (e.g. laptop)" aria-label="Semantic category" />
           <button class="secondary" id="reclassifyBtn">Reclassify</button>
         </div>
-        <button class="secondary" id="mergeDupBtn" hidden style="margin-top:6px;width:100%">Merge Suspected Duplicate</button>
+        <div class="btn-row" style="margin-top:6px">
+          <select class="dim-input" id="ownershipSelect" aria-label="Room ownership">
+            <option value="current_room">current_room</option>
+            <option value="shared_boundary">shared_boundary</option>
+            <option value="adjacent_room">adjacent_room</option>
+            <option value="uncertain_ownership">uncertain_ownership</option>
+          </select>
+          <button class="secondary" id="setOwnershipBtn">Set Ownership</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px">
+          <select class="dim-input" id="supportTarget" aria-label="Support object"></select>
+          <button class="secondary" id="setSupportBtn">Set Support</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px">
+          <button class="secondary" id="mergeDupBtn" hidden>Merge Duplicate</button>
+          <button class="secondary" id="restoreObjBtn" style="grid-column:span 2">Restore Original Object</button>
+        </div>
         <div id="supportInfo" class="hint"></div>
         <div id="evidence" class="hint"></div>
+        <div id="semanticDetails" class="hint" style="margin-top:4px;white-space:pre-line;color:#cbd5e1"></div>
       </div>
       <div class="btn-row">
         <button class="secondary" id="rotLeftBtn">Rotate -15°</button>
@@ -315,6 +332,22 @@
       <div id="existingOpeningsList" style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;"></div>
     </div>
 
+    <div class="card" id="diagOverlaysCard">
+      <h2>Diagnostic Overlays (Optional)</h2>
+      <div class="hint">All overlays default off to keep realistic renders uncluttered.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;color:#cbd5e1">
+        <label><input type="checkbox" id="diagBoxesChk" /> Boxes</label>
+        <label><input type="checkbox" id="diagCollisionsChk" /> Collisions</label>
+        <label><input type="checkbox" id="diagUncertainChk" /> Uncertain</label>
+        <label><input type="checkbox" id="diagRejectedChk" /> Rejected</label>
+        <label><input type="checkbox" id="diagOwnershipChk" /> Ownership</label>
+        <label><input type="checkbox" id="diagCamerasChk" /> Cameras</label>
+        <label><input type="checkbox" id="diagSupportsChk" /> Supports</label>
+      </div>
+      <div id="rejectedList" class="hint" style="margin-top:6px"></div>
+      <div id="versionDiffBox" class="hint" style="margin-top:6px;white-space:pre-line;color:#93c5fd"></div>
+    </div>
+
     <div class="card" style="flex:1;">
       <h2>Scene Hierarchy (<span id="nodeCount">0</span>)</h2>
       <input class="dim-input" id="nodeSearch" type="search" placeholder="Filter objects…" aria-label="Filter scene hierarchy" />
@@ -363,6 +396,7 @@
       reclassifyProp, mergeDuplicateProps, transformWithChildren, isWalkPositionClear,
       selectWalkthroughSpawn, measureForwardSightline,
       createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
+      setPropRoomOwnership, restorePropToBase, restoreRejectedCandidate, setPropSupport, computeVersionDiff,
     } from "./editor.mjs";
 
     const ROOM_PRESETS = {
@@ -813,7 +847,7 @@
       const propCount = selectableNodes.filter((n) => !n.name.toLowerCase().startsWith("wall") && !n.name.toLowerCase().startsWith("door") && n.name.toLowerCase() !== "floor").length;
       const modeSum = project ? summarizeScaleUncertainty(project.scene) : null;
       const modeLine = modeSum ? `<br/><span style="color:${modeSum.automatic_ai_only ? "#fbbf24" : "#4ade80"};font-weight:600">${modeSum.label}</span> · <span style="color:#94a3b8">${modeSum.summary}</span>` : "";
-      const engVer = project?.base?.reconstruction_meta?.engine_version || (activeRoomKey === "sample" ? "sample" : "1.0-archived");
+      const engVer = project?.base?.reconstruction_meta?.engine_version ?? "unknown";
       const vBadge = document.getElementById("versionBadge");
       if (vBadge && project) {
         const pol = project.base.reconstruction_meta?.policies;
@@ -956,10 +990,17 @@
       const [x,,z] = p.center_xyz;
       const values = [x,z,p.elevation_m ?? 0,...p.size_whd,p.yaw_deg ?? 0];
       values.forEach((v,i) => { inputs[i].value = Number(v.toFixed(6)); });
-      $("selectedLabel").textContent = p.id + " · " + p.category;
+      $("selectedLabel").textContent = p.id + " · " + (p.display_name || p.category || "unknown");
       const pOpts = [new Option("— None (Floor/Independent) —", ""), ...targets.map(item => new Option(item.id, item.id))];
       $("parentTarget").replaceChildren(...pOpts);
       $("parentTarget").value = p.parent_id ?? "";
+      if ($("supportTarget")) {
+        $("supportTarget").replaceChildren(new Option("— Floor / None —", ""), ...targets.map(item => new Option(item.id, item.id)));
+        $("supportTarget").value = p.supported_by ?? "";
+      }
+      if ($("ownershipSelect")) {
+        $("ownershipSelect").value = p.room_ownership ?? "current_room";
+      }
       if (project) {
         const q = evaluateQualityGates(project.scene);
         const rel = q.supports.find(r => r.entity_id === p.id);
@@ -972,13 +1013,29 @@
         (p.texture_source ?? "unknown") + (p.requires_review ? " · Review needed" : "") +
         (p.original_ai_classification ? ` · AI orig: ${p.original_ai_classification.category} (${p.original_ai_classification.confidence ?? "?"})` : "") +
         (p.alternative_semantic_labels?.length ? ` · Merged: ${p.alternative_semantic_labels.map(x => `${x.merged_from_id}(${x.category})`).join(", ")}` : "");
+      if ($("semanticDetails")) {
+        const sa = p.semantic_audit || {};
+        const ev = p.reconstruction_evidence || {};
+        const ovPairs = (project?.scene?.reconstruction_meta?.overlap_audit?.pairs || []).filter(o => o.a === p.id || o.b === p.id);
+        const lines = [
+          `State: ${p.semantic_decision_state ?? sa.decision_state ?? "unknown"} · Ownership: ${p.room_ownership ?? "current_room"}`,
+          `Orig → Refined: ${p.original_category ?? sa.original_category ?? p.category ?? "unknown"} → ${p.category ?? "unknown"}`,
+        ];
+        if (p.attached_to) lines.push(`Attached to: ${p.attached_to}`);
+        if (ev.supporting_frames?.length) lines.push(`Frames: [${ev.supporting_frames.join(", ")}]`);
+        if (sa.supporting_evidence?.length) lines.push(`Why: ${sa.supporting_evidence.join("; ")}`);
+        if (sa.candidate_labels?.length > 1) lines.push(`Alternatives: ${sa.candidate_labels.map(c => `${c.category}(${c.score})`).join(", ")}`);
+        if (ovPairs.length) lines.push(`Overlaps: ${ovPairs.map(o => `${o.a === p.id ? o.b : o.a}:${o.classification}(${o.intersection_volume_m3}m³)`).join("; ")}`);
+        $("semanticDetails").textContent = lines.join("\n");
+      }
       $("catInput").value = p.category ?? "";
       const qDups = project ? evaluateQualityGates(project.scene).duplicates : [];
       const dupMatch = qDups.find(d => d.a === p.id || d.b === p.id);
       $("mergeDupBtn").hidden = !dupMatch;
+      $("restoreObjBtn").style.gridColumn = dupMatch ? "span 1" : "span 2";
       if (dupMatch) {
         const other = dupMatch.a === p.id ? dupMatch.b : dupMatch.a;
-        $("mergeDupBtn").textContent = `Merge duplicate ${other}`;
+        $("mergeDupBtn").textContent = `Merge ${other}`;
         $("mergeDupBtn").dataset.other = other;
       }
       if (tool && selectedNode.visible && stretch.every(x => x === 1)) {
@@ -1336,6 +1393,7 @@
       selectNode(selectableNodes.find(n => n.name === select) ?? selectableNodes[0] ?? null);
       if (m) renderPlan({ ...m, studio: m.studio ?? { version: 1, hidden: [] } });
       renderDiagnosticsUI();
+      refreshDiagnosticOverlays();
       if (compareOriginal) $("modeBadge").textContent = "COMPARING: ORIGINAL";
       else syncModeUI();
       if ($("nodeSearch").value.trim()) $("nodeSearch").oninput();
@@ -1412,6 +1470,147 @@
       if (!selectedProp()) return;
       edit(m => reclassifyProp(m, selectedNode.name, $("catInput").value), selectedNode.name);
     };
+    $("setOwnershipBtn").onclick = () => {
+      if (!selectedProp()) return;
+      edit(m => setPropRoomOwnership(m, selectedNode.name, $("ownershipSelect").value), selectedNode.name);
+      status(`Updated room ownership of ${selectedNode.name}.`);
+    };
+    $("setSupportBtn").onclick = () => {
+      if (!selectedProp()) return;
+      edit(m => setPropSupport(m, selectedNode.name, $("supportTarget").value || null), selectedNode.name);
+    };
+    $("restoreObjBtn").onclick = () => {
+      if (!selectedNode || !project) return;
+      edit(m => restorePropToBase(m, project.base, selectedNode.name), selectedNode.name);
+      status(`Restored ${selectedNode.name} to generated state.`);
+    };
+
+    const diagOverlayGroup = new THREE.Group();
+    diagOverlayGroup.name = "__diag_overlays__";
+    scene.add(diagOverlayGroup);
+
+    function refreshDiagnosticOverlays() {
+      while (diagOverlayGroup.children.length) {
+        const ch = diagOverlayGroup.children.pop();
+        if (ch.geometry) ch.geometry.dispose();
+        if (ch.material) {
+          if (Array.isArray(ch.material)) ch.material.forEach(mt => mt.dispose());
+          else ch.material.dispose();
+        }
+      }
+      const m = project?.scene;
+      if (!m) return;
+      const showBoxes = $("diagBoxesChk")?.checked;
+      const showColl = $("diagCollisionsChk")?.checked;
+      const showUnc = $("diagUncertainChk")?.checked;
+      const showRej = $("diagRejectedChk")?.checked;
+      const showOwn = $("diagOwnershipChk")?.checked;
+      const showCams = $("diagCamerasChk")?.checked;
+      const showSup = $("diagSupportsChk")?.checked;
+      const floorY = m.floor?.y ?? 0;
+
+      const addWireBox = (p, color, opacity = 0.85, fill = false) => {
+        const [w, h, d] = p.size_whd || [0.3, 0.3, 0.3];
+        const [cx, cy, cz] = p.center_xyz || [0, floorY + h / 2, 0];
+        const geo = new THREE.BoxGeometry(w, h, d);
+        if (fill) {
+          const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opacity * 0.3, depthWrite: false }));
+          mesh.position.set(cx, cy, cz);
+          mesh.rotation.y = THREE.MathUtils.degToRad(p.yaw_deg ?? 0);
+          diagOverlayGroup.add(mesh);
+        }
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+        edges.position.set(cx, cy, cz);
+        edges.rotation.y = THREE.MathUtils.degToRad(p.yaw_deg ?? 0);
+        diagOverlayGroup.add(edges);
+      };
+
+      if (showBoxes) {
+        for (const p of m.props || []) addWireBox(p, 0x38bdf8, 0.8);
+      }
+      if (showUnc) {
+        for (const p of m.props || []) {
+          if (p.requires_review || p.manual_review_required || ["ambiguous", "unsupported"].includes(p.semantic_decision_state)) {
+            addWireBox(p, 0xf59e0b, 0.95, true);
+          }
+        }
+      }
+      if (showColl) {
+        const pairs = m.reconstruction_meta?.overlap_audit?.pairs || [];
+        const hitIds = new Set();
+        for (const o of pairs) {
+          if (["physical_collision_or_uncertain", "invalid_appliance_interpenetration", "duplicate_detection", "split_storage_duplicate"].includes(o.classification)) {
+            hitIds.add(o.a); hitIds.add(o.b);
+          }
+        }
+        for (const p of m.props || []) {
+          if (hitIds.has(p.id)) addWireBox(p, 0xef4444, 0.95, true);
+        }
+      }
+      const rejected = m.reconstruction_meta?.rejected_semantic_candidates || [];
+      if ($("rejectedList")) {
+        $("rejectedList").replaceChildren();
+        if (rejected.length) {
+          const hdr = document.createElement("div");
+          hdr.textContent = `Rejected (${rejected.length}):`;
+          $("rejectedList").append(hdr);
+          for (const rc of rejected) {
+            const btn = document.createElement("button");
+            btn.className = "secondary";
+            btn.style.cssText = "margin-top:3px;width:100%;font-size:10px;padding:3px 6px";
+            btn.textContent = `Restore ${rc.id} (${rc.category})`;
+            btn.onclick = () => edit(nm => restoreRejectedCandidate(nm, rc.id), rc.id);
+            $("rejectedList").append(btn);
+          }
+        }
+      }
+      if (showRej) {
+        for (const rc of rejected) addWireBox(rc, 0xf43f5e, 0.75, true);
+      }
+      if (showOwn) {
+        const poly = m.floor?.polygon_xz || [];
+        if (poly.length >= 3) {
+          const pts = poly.map(([x, z]) => new THREE.Vector3(x, floorY + 0.04, z));
+          pts.push(pts[0].clone());
+          diagOverlayGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x22c55e })));
+        }
+        for (const p of m.props || []) {
+          if (p.room_ownership === "adjacent_room") addWireBox(p, 0xa855f7, 0.95, true);
+          else if (p.room_ownership === "shared_boundary") addWireBox(p, 0x06b6d4, 0.85, false);
+        }
+      }
+      if (showCams) {
+        const cams = m.reconstruction_meta?.camera_centers_m || [];
+        if (cams.length) {
+          const pts = cams.map(c => new THREE.Vector3(c[0], c[1], c[2]));
+          diagOverlayGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xfacc15 })));
+          for (const pt of pts) {
+            const sph = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+            sph.position.copy(pt);
+            diagOverlayGroup.add(sph);
+          }
+        }
+      }
+      if (showSup) {
+        const byId = new Map((m.props || []).map(p => [p.id, p]));
+        for (const p of m.props || []) {
+          const host = byId.get(p.supported_by || p.attached_to || p.parent_id);
+          if (!host) continue;
+          const pts = [new THREE.Vector3(...p.center_xyz), new THREE.Vector3(...host.center_xyz)];
+          diagOverlayGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2dd4bf })));
+        }
+      }
+      if ($("versionDiffBox") && project?.base) {
+        const diff = computeVersionDiff(project.base, project.scene);
+        const editsCount = diff.added.length + diff.removed.length + diff.changed.length;
+        $("versionDiffBox").textContent = editsCount
+          ? `Manual edits vs generated (${diff.engine_before}): +${diff.added.length} / -${diff.removed.length} / ~${diff.changed.length}`
+          : `Active matches generated (${diff.engine_before}): ${diff.props_after} objects`;
+      }
+    }
+    for (const id of ["diagBoxesChk", "diagCollisionsChk", "diagUncertainChk", "diagRejectedChk", "diagOwnershipChk", "diagCamerasChk", "diagSupportsChk"]) {
+      if ($(id)) $(id).onchange = refreshDiagnosticOverlays;
+    }
     $("mergeDupBtn").onclick = () => {
       const other = $("mergeDupBtn").dataset.other;
       if (!selectedProp() || !other) return;
@@ -1781,6 +1980,7 @@
         { url: "../outputs/engine_v2_4_20261225/v2_4_summary.json", suffix: "v2_4", tag: "Engine V2.4" },
         { url: "../outputs/engine_v2_5_20261225/v2_5_summary.json", suffix: "v2_5", tag: "Engine V2.5" },
         { url: "../outputs/engine_v2_6_20261225/v2_6_summary.json", suffix: "v2_6", tag: "Engine V2.6" },
+        { url: "../outputs/engine_v2_6_1_20261226/v2_6_1_summary.json", suffix: "v2_6_1", tag: "Engine V2.6.1" },
       ];
       for (const probe of probes) {
         try {

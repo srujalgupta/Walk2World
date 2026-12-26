@@ -1,5 +1,20 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-26 - Engine V2.6.1 + Studio verified across all 3 authorized rooms (Antigravity)
+
+Implemented & verified opt-in **Engine V2.6.1** (`relation_policy="v2_6_1_clean"`, `engine_version="2.6.1"`) and Studio inspection/diagnostics on `checkpoint/colab-validation-20261223` (base `7f32225`; `main` untouched at `3515e5d`; zero GPU runs; `friend_bedroom_02.mp4` & `friend_full_house_01.mp4` kept locked):
+
+- **Key root-cause fixes**:
+  - `src/room_ownership.py`: pre-clamp ownership prevents cross-wall teleportation (`friend_bedroom_01` `Sink_01` & `Counter_01` were at raw `z=+1.34..1.54 m`, dragged `1.31..1.41 m` through `Wall_North` by legacy clamping; now preserved at `z=+1.449..1.469 m` as `adjacent_room`, `clamp_shift_m=0.0`).
+  - `src/semantic_classification.py` (`apply_semantic_validation_v261`): explicit decision states; rejected `Appliance_02` (cross-height blanket + ceiling-fan `range hood` merge) and `Stove_01` (compound conflicting `range hood water purifier` floating at `1.82 m`) with full restore evidence; preserved genuine AC `Appliance_01` (`probable`); refined `Tv_01` `tv → mirror` (`attached_to="Cabinet_01"`); kept `Tv_02` `laptop` honest as `probable`.
+  - `src/opening_classification.py`: flagged `friend_bedroom_01 Door_01` as `ambiguous_sliding_wardrobe_suspected (0.90)` vs `room_01 Door_02` `confirmed_door (0.00)` and `room_02 Door_01` `probable_door (0.00)`.
+  - `src/object_relations.py`: `merge_overlapping_same_wall_storage_v261` (merged `Cabinet_02` → `Cabinet_04`, `0.152 m³`, preserving provenance) + `classify_scene_overlaps_v261` (`mirror_on_furniture`, `vertical_stack_supported`, `attached_component`, `uncertain_relationship_review`).
+  - `src/room_builder.py` & `src/texture_extractor.py`: added reflective `"mirror"` PBR material and colour-independent `2×` native cap upscale penalty for crisp bedcovers (both maroon diamond and navy floral verified).
+  - `viewer/editor.mjs` & `viewer/index.html`: ownership/support/restore controls, semantic provenance readout, 7 optional diagnostic overlays (default OFF), rejected-candidate ghost boxes + restore buttons, honest `"unknown"` engine badge fallback, `v2_6_1_summary.json` discovery.
+- **Uniform 4-way benchmark (`room_01`, `room_02`, `friend_bedroom_01`, identical strict 1-to-1 eval)**: zero regressions on `room_01` (`14.8516 m²`, `6W/2D/0Win/6P`, `0` prob overlaps) and `room_02` (`22.9862 m²`, `6W/1D/1Win/15P`, `0` prob overlaps, `+0/-0/~0` vs V2.6); `friend_bedroom_01` problematic overlaps **`7 → 0`** (`7 → 3` under unmodified legacy eval), non-mirror overlap vol `0.5965 → 0.0863 m³`, `cErr 0.1087 → 0.0776` (`52/103 → 45/98`, denominator shift disclosed).
+- **Verification**: `outputs/test_suite_2s3_a9p5/receipt.json` exit `0` (**`342 passed, 2 skipped`** Python, **`21/21`** Node, **`6/6`** strict GLBs), offline Chromium (`outputs/webgl_iroer8ju`, exit `0`), Unity static `3/3`, Playwright **`21` shots / `0` errors / `0` failed reqs**, privacy scan `0 flagged`, `166/166` `colab_baseline_riwljr4z` input SHA-256 hashes verified matched (`phase0=75`, `room_02=154` untouched).
+- **Review packages (local, gitignored)**: `outputs/review/engine_v2_6_1_lightweight_review.zip` (`2.32 MB`, `92` entries, CRC OK) & `outputs/review/engine_v2_6_1_complete_review/` (`210` checksummed files). Report: `docs/engine_v2_6_1_report.md`.
+
 ## 2026-12-26 - Real free T4 external validation (unseen house development room 1) (Antigravity)
 
 Completed the **single authorized free Tesla T4 Colab run** (`fe291902417341979592afdba0507ae4`, `balance=0.0`, `allow_downloads=false`, Drive privacy verified **owner-only**, runtime auto-terminated, `94ad146` CI **success**) on the external development bedroom clip (`iPhone 15 Pro`, `1080×1920`, `59.99 fps`, `33.32 s`, mirror + attached bathroom doorway; `friend_bedroom_02` stays **locked**, `friend_full_house_01` stays **deferred**):

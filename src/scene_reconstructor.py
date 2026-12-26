@@ -2728,6 +2728,10 @@ def _finalize_prop_orientations_and_bounds(
     props: list[dict[str, Any]],
     floor_cfg: dict[str, Any],
     walls_cfg: list[dict[str, Any]],
+    *,
+    preserve_adjacent_room: bool = False,
+    camera_centers_m: np.ndarray | list[Any] | None = None,
+    clamp_trace_out: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Apply wall attachment + orientation and clamp prop footprints cleanly inside perimeter polygon."""
     import shapely.geometry as sg
@@ -2747,6 +2751,7 @@ def _finalize_prop_orientations_and_bounds(
         dx = prop.pop("_dx")
         dz = prop.pop("_dz")
         cx, cy, cz = prop["center_xyz"]
+        raw_cx, raw_cy, raw_cz = float(cx), float(cy), float(cz)
         cat = prop["category"]
         elev = float(prop.get("elevation_m", 0.0))
         h_m = float(prop["size_whd"][1])
@@ -2760,6 +2765,49 @@ def _finalize_prop_orientations_and_bounds(
             cy = round(0.5 * h_m, 3)
         else:
             cy = round(elev + 0.5 * h_m, 3)
+
+        # Engine V2.6.1: evaluate room ownership *before* wall clamping so clearly exterior
+        # fixtures (e.g. attached bathroom vanity) are preserved at real coordinates rather
+        # than silently dragged across a room wall!
+        ownership_info = None
+        if preserve_adjacent_room:
+            from src.room_ownership import OWNERSHIP_ADJACENT, classify_prop_room_ownership
+            probe_prop = {
+                **prop,
+                "pre_clamp_center_xyz": [raw_cx, cy, raw_cz],
+                "size_whd": [round(w_m, 3), round(h_m, 3), round(d_m, 3)],
+                "yaw_deg": round(yaw_deg, 1),
+            }
+            ownership_info = classify_prop_room_ownership(
+                probe_prop,
+                floor_cfg["polygon_xz"],
+                walls_cfg,
+                camera_centers_m=camera_centers_m.tolist() if isinstance(camera_centers_m, np.ndarray) else camera_centers_m,
+            )
+            prop["pre_clamp_center_xyz"] = [round(raw_cx, 3), round(cy, 3), round(raw_cz, 3)]
+            prop["room_ownership"] = ownership_info["state"]
+            prop["room_ownership_evidence"] = ownership_info
+
+            if ownership_info["state"] == OWNERSHIP_ADJACENT:
+                prop["center_xyz"] = [round(raw_cx, 3), cy, round(raw_cz, 3)]
+                prop["size_whd"] = [round(w_m, 3), round(h_m, 3), round(d_m, 3)]
+                prop["yaw_deg"] = round(yaw_deg, 1)
+                if prop.get("elevation_m", 0.0) == 0.0:
+                    prop.pop("elevation_m", None)
+                if clamp_trace_out is not None:
+                    clamp_trace_out.append({
+                        "prop_id": prop["id"],
+                        "category": cat,
+                        "ownership_state": OWNERSHIP_ADJACENT,
+                        "pre_clamp_xz": [round(raw_cx, 3), round(raw_cz, 3)],
+                        "post_clamp_xz": [round(raw_cx, 3), round(raw_cz, 3)],
+                        "clamp_shift_m": 0.0,
+                        "signed_distance_m": ownership_info["signed_distance_m"],
+                        "preserved_outside": True,
+                        "reason": ownership_info["reason"],
+                    })
+                final_props.append(prop)
+                continue
 
         cx, cz, w_m, d_m, attached = _attach_wall_prop_flush(cat, cx, cz, w_m, d_m, yaw_deg, walls_cfg)
         if abs(abs(yaw_deg) - 90.0) < 1e-3:
@@ -2784,6 +2832,20 @@ def _finalize_prop_orientations_and_bounds(
             if not inner.contains(pt):
                 snapped = nearest_points(inner, pt)[0]
                 cx, cz = float(snapped.x), float(snapped.y)
+
+        if clamp_trace_out is not None:
+            shift_m = math.hypot(cx - raw_cx, cz - raw_cz)
+            clamp_trace_out.append({
+                "prop_id": prop["id"],
+                "category": cat,
+                "ownership_state": (ownership_info or {}).get("state", "current_room"),
+                "pre_clamp_xz": [round(raw_cx, 3), round(raw_cz, 3)],
+                "post_clamp_xz": [round(cx, 3), round(cz, 3)],
+                "clamp_shift_m": round(shift_m, 4),
+                "signed_distance_m": (ownership_info or {}).get("signed_distance_m"),
+                "preserved_outside": False,
+                "reason": (ownership_info or {}).get("reason", "clamped_inside_room"),
+            })
 
         prop["center_xyz"] = [round(cx, 3), cy, round(cz, 3)]
         prop["size_whd"] = [round(w_m, 3), round(h_m, 3), round(d_m, 3)]
@@ -3362,13 +3424,23 @@ def reconstruct_scene(
                 continue
             kept_props.append(p)
         props_m = kept_props
-    props_final = _finalize_prop_orientations_and_bounds(props_m, floor_cfg, walls_cfg)
+    clamp_trace_rows: list[dict[str, Any]] = []
+    props_final = _finalize_prop_orientations_and_bounds(
+        props_m,
+        floor_cfg,
+        walls_cfg,
+        preserve_adjacent_room=(relation_policy == "v2_6_1_clean"),
+        camera_centers_m=cam_centers_m,
+        clamp_trace_out=clamp_trace_rows if relation_policy == "v2_6_1_clean" else None,
+    )
     merged_dup_audit: list[dict[str, Any]] = []
     counter_merges_audit: list[dict[str, Any]] = []
     semantic_audit: list[dict[str, Any]] = []
+    rejected_semantic_candidates: list[dict[str, Any]] = []
     decomposition_audit: list[dict[str, Any]] = []
     completion_audit: list[dict[str, Any]] = []
     overlap_audit: dict[str, Any] | None = None
+    opening_classification_audit: dict[str, Any] | None = None
     if relation_policy == "v2_2_clean":
         from src.object_relations import classify_scene_overlaps, merge_confirmed_duplicates
         props_final, merged_dup_audit = merge_confirmed_duplicates(
@@ -3378,13 +3450,15 @@ def reconstruct_scene(
         # Re-seat countertop fixtures onto any unified slab cleanly
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         overlap_audit = classify_scene_overlaps(props_final)
-    elif relation_policy in ("v2_3_clean", "v2_5_clean", "v2_6_clean"):
+    elif relation_policy in ("v2_3_clean", "v2_5_clean", "v2_6_clean", "v2_6_1_clean"):
         from src.object_relations import (
             classify_scene_overlaps,
+            classify_scene_overlaps_v261,
             infer_support_relationships,
             merge_confirmed_duplicates,
+            merge_overlapping_same_wall_storage_v261,
         )
-        from src.semantic_classification import apply_context_aware_semantics
+        from src.semantic_classification import apply_context_aware_semantics, apply_semantic_validation_v261
         props_final, merged_dup_audit = merge_confirmed_duplicates(
             props_final,
             min_frame_overlap=0.5,
@@ -3392,7 +3466,7 @@ def reconstruct_scene(
             include_split_storage=True,
         )
         props_final, counter_merges_audit = _connect_collinear_counters_v23(props_final, walls=walls_cfg)
-        if relation_policy in ("v2_5_clean", "v2_6_clean"):
+        if relation_policy in ("v2_5_clean", "v2_6_clean", "v2_6_1_clean"):
             from src.object_completion import apply_occlusion_aware_completion
             from src.structural_decomposition import decompose_compound_counters
             # Collect aligned 3D point clouds & per-frame bounds from existing `lifted` observations
@@ -3444,17 +3518,36 @@ def reconstruct_scene(
 
             # 2) Occlusion-aware furniture completion & wall-contact evidence (zero forced snapping)
             cam_pts_xz = [(float(c[0]), float(c[2])) for c in cam_aligned]
-            props_final, completion_audit = apply_occlusion_aware_completion(
-                props_final,
-                floor_cfg.get("polygon_xz", []),
-                walls_cfg,
-                frame_bounds_by_pid,
-                camera_positions_xz=cam_pts_xz,
-            )
+            if relation_policy == "v2_6_1_clean":
+                # Do not run room-wall completion on preserved adjacent-room props!
+                in_room_props = [p for p in props_final if p.get("room_ownership", "current_room") != "adjacent_room"]
+                adj_props = [p for p in props_final if p.get("room_ownership", "current_room") == "adjacent_room"]
+                in_room_props, completion_audit = apply_occlusion_aware_completion(
+                    in_room_props,
+                    floor_cfg.get("polygon_xz", []),
+                    walls_cfg,
+                    frame_bounds_by_pid,
+                    camera_positions_xz=cam_pts_xz,
+                )
+                props_final = in_room_props + adj_props
+            else:
+                props_final, completion_audit = apply_occlusion_aware_completion(
+                    props_final,
+                    floor_cfg.get("polygon_xz", []),
+                    walls_cfg,
+                    frame_bounds_by_pid,
+                    camera_positions_xz=cam_pts_xz,
+                )
+
+        if relation_policy == "v2_6_1_clean":
+            # Merge clearly overlapping same-wall wardrobe/cabinet clusters sharing raw storage intent
+            props_final, sw_merges = merge_overlapping_same_wall_storage_v261(props_final)
+            if sw_merges:
+                merged_dup_audit.extend(sw_merges)
 
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         # In V2.5+, gently seat any `appliance` resting near a decomposed counter top (±0.18 m)
-        if relation_policy in ("v2_5_clean", "v2_6_clean"):
+        if relation_policy in ("v2_5_clean", "v2_6_clean", "v2_6_1_clean"):
             dec_counters = [c for c in props_final if c.get("category") == "counter" and c.get("decomposed_from")]
             for p in props_final:
                 if p.get("category") not in {"appliance", "microwave", "stove"}:
@@ -3473,17 +3566,53 @@ def reconstruct_scene(
                             p["supported_by"] = c["id"]
                             break
         sup_rels = infer_support_relationships(props_final, walls_cfg)
-        props_final, semantic_audit = apply_context_aware_semantics(
-            props_final, sup_rels, apply_safe_refinements=True,
-        )
-        overlap_audit = classify_scene_overlaps(props_final)
+        if relation_policy == "v2_6_1_clean":
+            # Collect per-observation median elevations from aligned lifted detections so
+            # cross-height fragmented clusters (e.g. blanket + ceiling fan) are detected honestly.
+            obs_elevs: dict[str, list[float]] = {}
+            det_by_frame_key: dict[tuple[int, str], list[LiftedDetection]] = {}
+            for det in lifted:
+                det_by_frame_key.setdefault((det.frame_idx, det.label), []).append(det)
+            for p in props_final:
+                pid = p["id"]
+                ev = p.get("reconstruction_evidence") or {}
+                elevs_p: list[float] = []
+                for o in (ev.get("observations") or []):
+                    if not isinstance(o, dict) or o.get("frame_index") is None:
+                        continue
+                    fi = int(o["frame_index"])
+                    raw_l = str(o.get("raw_label", "")).strip().lower()
+                    for det in lifted:
+                        if det.frame_idx == fi and det.raw_label.strip().lower() == raw_l and len(det.points_aligned) >= 40:
+                            # Attach box_xyxy to observation dict so mirror/curtain co-location runs cleanly!
+                            if not o.get("box_xyxy"):
+                                o["box_xyxy"] = [round(float(v), 1) for v in det.box_xyxy]
+                            elevs_p.append(float(np.median(det.points_aligned[:, 1])))
+                            break
+                if elevs_p:
+                    obs_elevs[pid] = elevs_p
+            props_final, rejected_semantic_candidates, semantic_audit = apply_semantic_validation_v261(
+                props_final,
+                sup_rels,
+                raw_detections_by_frame=detections,
+                obs_elevations_by_prop=obs_elevs,
+                apply_safe_refinements=True,
+            )
+            overlap_audit = classify_scene_overlaps_v261(props_final)
+        else:
+            props_final, semantic_audit = apply_context_aware_semantics(
+                props_final, sup_rels, apply_safe_refinements=True,
+            )
+            overlap_audit = classify_scene_overlaps(props_final)
     elif relation_policy != "legacy":
         raise ValueError(f"Unsupported relation_policy: {relation_policy!r}")
 
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_6_clean":
+    if relation_policy == "v2_6_1_clean":
+        engine_version = "2.6.1"
+    elif relation_policy == "v2_6_clean":
         engine_version = "2.6"
     elif relation_policy == "v2_5_clean":
         engine_version = "2.5"
@@ -3584,6 +3713,30 @@ def reconstruct_scene(
         manifest["reconstruction_meta"]["completion_audit"] = completion_audit
     if semantic_audit:
         manifest["reconstruction_meta"]["semantic_audit"] = semantic_audit
+    if relation_policy == "v2_6_1_clean":
+        from src.opening_classification import build_opening_classification_audit
+        from src.room_ownership import summarize_boundary_clamp_trace
+        manifest["reconstruction_meta"]["rejected_semantic_candidates"] = rejected_semantic_candidates
+        state_counts: dict[str, int] = {}
+        for sa in semantic_audit:
+            st = sa.get("decision_state", "unknown")
+            state_counts[st] = state_counts.get(st, 0) + 1
+        manifest["reconstruction_meta"]["semantic_decision_summary"] = state_counts
+        manifest["reconstruction_meta"]["boundary_clamp_trace"] = summarize_boundary_clamp_trace(clamp_trace_rows)
+        opening_classification_audit = build_opening_classification_audit(
+            walls_cfg,
+            props_final,
+            candidate_rows=list(trace.rows.values()) if trace else None,
+            portal_decisions=(trace.meta.get("portal_anchoring_decisions") if trace else None),
+            window_diagnostics=(trace.meta.get("window_diagnostics") if trace else None),
+            raw_detections_by_frame=detections,
+            suppressed_door_duplicates=suppressed_door_duplicates,
+        )
+        manifest["reconstruction_meta"]["opening_classification_audit"] = opening_classification_audit
+        # Tag camera positions inside manifest metadata so Studio camera trajectory toggle works offline!
+        manifest["reconstruction_meta"]["camera_centers_m"] = [
+            [round(float(v), 3) for v in c] for c in cam_centers_m
+        ]
     if camera_pose_repair:
         manifest["reconstruction_meta"]["camera_pose_repair"] = {
             "repaired_frames": sum(1 for d in camera_pose_repair if d.get("was_repaired")),

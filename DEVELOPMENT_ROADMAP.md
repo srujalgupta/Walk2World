@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-26 - Engine V2.6.1 + Studio verified (Antigravity)
+
+Delivered opt-in Engine V2.6.1 (`room_ownership.py`, `opening_classification.py`, `apply_semantic_validation_v261`, `classify_scene_overlaps_v261`, mirror PBR, bedcover upscale cap, and Studio inspection/diagnostics/restore UI). Uniform 4-way benchmark across all 3 authorized rooms confirms zero regressions on `room_01`/`room_02` and major cleanups on `friend_bedroom_01` (`7 → 0` problematic overlaps, `7 → 3` legacy eval, `Appliance_02` & `Stove_01` rejected with restore evidence, `Tv_01` `tv → mirror`, `Sink_01`/`Counter_01` preserved `adjacent_room`, `Door_01` flagged sliding wardrobe `0.90`). Verified `342/2` Python, `21/21` Node, `6/6` GLBs, offline Chromium, `21` Playwright shots (`0` errors). Next: CI verification, optional V2.7 polish (`Door_01` wardrobe demotion/walkthrough, seamless bedcover tiling, `room_02` wall-snap audit), then user-approved reserved holdout validation on `friend_bedroom_02.mp4`.
+
 ## 2026-12-26 - External T4 validation complete for development room 1 (Antigravity)
 
 Completed first unseen-house real T4 validation (`fe291902417341979592afdba0507ae4`): proved `8/8` mirror depth stability, `10 → 4` wall boundary separation, zero-blue maroon/beige fabric generalization, automatic `tv → laptop` refinement, and `+5.68 pp` IoU (`17 → 0` multi-assigned) from 1-to-1 matching. Identified 3 high-leverage generalizable V2.6 fixes (thin door-leaf vs wardrobe, high-elevation kitchen-only guard, curtain/mirror prop overlap suppression) before freezing V2.6 for reserved bedroom 2 validation and V3.0 full-house multi-room reconstruction.

@@ -21,7 +21,7 @@ Privacy: **Zero** frames, screenshots, faces, GPS/location tags, private measure
 
 | Engine | Area (m²) | W/D/Win/P | Ceiling (m) | Overlaps (Total / Prob / Review) | 1-to-1 Matched (Ambig) | Mean IoU | Center Err | Unmatched Entities |
 |---|---:|---|---:|---|---|---:|---:|---|
-| Legacy Baseline | `13.5345` | `10/1/0/15` | `2.613` | `9 / 5 / ...` | evaluated below | — | — | — |
+| Legacy Baseline | `13.5345` | `10/1/0/15` | `2.613` | `5 / 3 / 1` *(corrected from earlier `9 / 5` draft; verified in `external_comparison_summary.json` & V2.6.1 4-way replay)* | evaluated below | — | — | — |
 | Engine V2.5 (`v2_5_clean`) | `13.0121` | `4/1/0/14` | `2.760` | `9 / 7 / 1` | `64 (52)` | `0.4976` | `0.1040` | `Counter_01, Sink_01` |
 | Engine V2.6 (`v2_6_clean`) | `13.0121` | `4/1/0/14` | `2.760` | `9 / 7 / 1` | `64 (52)` | `0.4976` | `0.1040` | `Counter_01, Sink_01` |
 

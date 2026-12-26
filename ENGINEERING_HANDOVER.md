@@ -1,5 +1,17 @@
 # Engineering handover
 
+## 2026-12-26 - Engine V2.6.1 + Studio verified (Antigravity)
+
+- Added opt-in `relation_policy="v2_6_1_clean"` (`engine_version="2.6.1"`) preserving Legacy & V2.0–V2.6 untouched:
+  - `src/room_ownership.py`, `src/opening_classification.py` (new)
+  - `src/semantic_classification.py` (`apply_semantic_validation_v261`), `src/object_relations.py` (`merge_overlapping_same_wall_storage_v261`, `classify_scene_overlaps_v261`), `src/room_builder.py` (`mirror` PBR), `src/texture_extractor.py` (upscale penalty + `2×` native cap tiling), `src/scene_reconstructor.py`.
+  - `viewer/editor.mjs` + `viewer/index.html` (ownership/support/restore controls, semantic provenance, 7 optional diagnostic overlays, honest `"unknown"` badge, `v2_6_1_summary.json` probe).
+  - Tests: `tests/test_engine_v2_6_1.py` (`9/9`) and 21st JS test in `tests/test_studio_editor.mjs`.
+- **Full suite (`outputs/test_suite_2s3_a9p5/receipt.json`, exit `0`)**: Python `342 passed, 2 skipped`, Node `21/21`, `6/6` strict GLB exports, offline Chromium (`outputs/webgl_iroer8ju`, exit `0`), Unity static `3/3`, Playwright `21` shots (`0` errors).
+- **Important forensic corrections**: `Sink_01`/`Counter_01` raw coords were `0.92..1.12 m` outside `Wall_North` (legacy clamped them inside); `Appliance_02` was bed-blanket + ceiling-fan `range hood` cross-height merge; `friend_bedroom_01` Legacy `ov_prob=3` (not `5`); `12/23` weak pairs came from pre-selection `stages.selection.details.stats.motion`.
+- **Report & packages**: `docs/engine_v2_6_1_report.md`, `outputs/review/engine_v2_6_1_lightweight_review.zip` (`2.32 MB`), `outputs/review/engine_v2_6_1_complete_review/` (`210` files).
+- **Next task**: verify GitHub Actions CI after push; decide whether to authorize V2.7 polish (walkthrough vs `Door_01` wardrobe placement, seamless bedcover repeat, `room_02` wall-snap audit) or unlock reserved `friend_bedroom_02.mp4` validation.
+
 ## 2026-12-26 - External unseen-house T4 validation (development room 1) (Antigravity)
 
 - Executed authorized free T4 batch `fe291902417341979592afdba0507ae4` (`94ad146` CI **success**, owner-only Drive permissions verified, runtime auto-terminated).

@@ -444,3 +444,112 @@ export function listBackupSnapshots(storage, keyPrefix) {
     return Array.isArray(ring) ? ring : [];
   } catch { return []; }
 }
+
+// --- Engine V2.6.1 Studio Object Correction Helpers ---
+
+export const VALID_ROOM_OWNERSHIPS = ["current_room", "shared_boundary", "adjacent_room", "uncertain_ownership"];
+
+export function setPropRoomOwnership(m, propId, ownership) {
+  if (!VALID_ROOM_OWNERSHIPS.includes(ownership)) {
+    throw new Error(`Invalid room ownership: ${ownership}`);
+  }
+  const p = m.props.find(x => x.id === propId);
+  if (!p) throw new Error(`Unknown prop: ${propId}`);
+  if (!p.original_room_ownership) {
+    p.original_room_ownership = p.room_ownership ?? "current_room";
+  }
+  p.room_ownership = ownership;
+  p.requires_review = ownership === "uncertain_ownership";
+  p.studio_modified = true;
+  return p;
+}
+
+export function restorePropToBase(m, base, propId) {
+  const orig = base?.props?.find(x => x.id === propId);
+  if (!orig) throw new Error(`No original generated object found for: ${propId}`);
+  const idx = m.props.findIndex(x => x.id === propId);
+  const copy = JSON.parse(JSON.stringify(orig));
+  if (idx >= 0) {
+    m.props[idx] = copy;
+  } else {
+    m.props.push(copy);
+  }
+  if (m.studio?.hidden) {
+    m.studio.hidden = m.studio.hidden.filter(id => id !== propId);
+  }
+  return copy;
+}
+
+export function restoreRejectedCandidate(m, candidateId) {
+  const list = m.reconstruction_meta?.rejected_semantic_candidates;
+  if (!Array.isArray(list)) throw new Error("No rejected semantic candidates in manifest.");
+  const idx = list.findIndex(c => c.id === candidateId);
+  if (idx < 0) throw new Error(`Rejected candidate not found: ${candidateId}`);
+  const [cand] = list.splice(idx, 1);
+  const restored = JSON.parse(JSON.stringify(cand));
+  restored.semantic_decision_state = "ambiguous";
+  restored.restored_from_rejected = true;
+  restored.manual_review_required = true;
+  restored.requires_review = true;
+  m.props.push(restored);
+  return restored;
+}
+
+export function setPropSupport(m, propId, supportedById) {
+  const p = m.props.find(x => x.id === propId);
+  if (!p) throw new Error(`Unknown prop: ${propId}`);
+  if (!p.original_supported_by && p.supported_by !== undefined) {
+    p.original_supported_by = p.supported_by;
+  }
+  if (!supportedById) {
+    delete p.supported_by;
+    delete p.parent_id;
+  } else {
+    if (supportedById === propId) throw new Error("Object cannot support itself.");
+    const host = m.props.find(x => x.id === supportedById);
+    if (!host) throw new Error(`Unknown support object: ${supportedById}`);
+    p.supported_by = supportedById;
+  }
+  p.studio_modified = true;
+  return p;
+}
+
+export function computeVersionDiff(baseManifest, targetManifest) {
+  const bProps = new Map((baseManifest?.props ?? []).map(p => [p.id, p]));
+  const tProps = new Map((targetManifest?.props ?? []).map(p => [p.id, p]));
+  const added = [...tProps.keys()].filter(id => !bProps.has(id));
+  const removed = [...bProps.keys()].filter(id => !tProps.has(id));
+  const changed = [];
+  for (const [id, tp] of tProps.entries()) {
+    const bp = bProps.get(id);
+    if (!bp) continue;
+    const catChanged = bp.category !== tp.category;
+    const ownChanged = (bp.room_ownership ?? "current_room") !== (tp.room_ownership ?? "current_room");
+    const sizeDelta = (bp.size_whd ?? [0, 0, 0]).map((v, i) => Number(((tp.size_whd?.[i] ?? 0) - v).toFixed(3)));
+    const moved = Math.hypot(
+      (tp.center_xyz?.[0] ?? 0) - (bp.center_xyz?.[0] ?? 0),
+      (tp.center_xyz?.[1] ?? 0) - (bp.center_xyz?.[1] ?? 0),
+      (tp.center_xyz?.[2] ?? 0) - (bp.center_xyz?.[2] ?? 0),
+    );
+    if (catChanged || ownChanged || moved > 0.02 || sizeDelta.some(d => Math.abs(d) > 0.02)) {
+      changed.push({
+        id,
+        category_before: bp.category,
+        category_after: tp.category,
+        ownership_before: bp.room_ownership ?? "current_room",
+        ownership_after: tp.room_ownership ?? "current_room",
+        moved_m: Number(moved.toFixed(3)),
+        size_delta_whd: sizeDelta,
+      });
+    }
+  }
+  return {
+    engine_before: baseManifest?.reconstruction_meta?.engine_version ?? "unknown",
+    engine_after: targetManifest?.reconstruction_meta?.engine_version ?? "unknown",
+    props_before: bProps.size,
+    props_after: tProps.size,
+    added,
+    removed,
+    changed,
+  };
+}

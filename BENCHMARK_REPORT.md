@@ -1,5 +1,15 @@
 # Benchmark report
 
+## 2026-12-26 - Engine V2.6.1 uniform 4-way cross-house benchmark (cached Mode A, strict 1-to-1 eval)
+
+- **Full regression (`outputs/test_suite_2s3_a9p5/receipt.json`, exit `0`)**: Python **`342 passed, 2 skipped`** (`154.57 s`), Node **`21/21`** (`638.1 ms`), `6/6` strict GLB exports (`44.43 s`), offline Chromium (`outputs/webgl_iroer8ju`, exit `0`), Unity static `3/3`, Playwright **`21` screenshots / `0` console errors / `0` failed requests**.
+- **Uniform 4-way comparison (identical inputs & identical `evaluate_reprojection_consistency(..., repair_poses=True, one_to_one=True)`)**:
+  - `room_01`: Legacy `14.9966 m² / 6/0/0/9 / prob=2 / 29/65 IoU=0.5006 cErr=0.0737` → V2.5/V2.6/V2.6.1 **`14.8516 m² / 6/2/0/6 / prob=0 / 28/65 IoU=0.5793 cErr=0.0705`**.
+  - `room_02`: Legacy `19.6225 m² / 6/1/1/17 / prob=3 / 70/154 IoU=0.5170 cErr=0.0667` → V2.5/V2.6/V2.6.1 **`22.9862 m² / 6/1/1/15 / prob=0 / 61/154 IoU=0.4756 cErr=0.0625`**.
+  - `friend_bedroom_01`: Legacy `13.5345 m² / 10/1/0/15 / prob=3 / vol=0.3292 / 64/112 IoU=0.4624 cErr=0.1030` → V2.5/V2.6 `13.0121 m² / 4/1/0/14 / prob=7 / vol=0.5965 / 52/103 IoU=0.5182 cErr=0.1087` → **V2.6.1 `13.0121 m² / 4/1/0/11 / rej=2 / prob=0 (leg=3) / vol=0.3293 (non-mirror 0.0863) / 45/98 IoU=0.5423 cErr=0.0776`**.
+- **GLB sizes (V2.6.1)**: `room_01` `19 KB / 1.97 MB / 5.50 MB`; `room_02` `31 KB / 3.75 MB / 7.47 MB`; `friend_bedroom_01` `19 KB / 3.17 MB / 6.77 MB`.
+- **Note**: `friend_bedroom_01` has no tape measurements; reprojection denominator shifted `103 → 98` after rejecting `Appliance_02`/`Stove_01` and refining `Tv_01`. Full details: `docs/engine_v2_6_1_report.md`.
+
 ## 2026-12-26 - External unseen-house development room 1 (real Tesla T4, Mode A)
 
 - **Batch**: `fe291902417341979592afdba0507ae4` (`iPhone 15 Pro`, `1080×1920`, `59.99 fps`, `33.32 s`, `balance=0.0`, `allow_downloads=false`, `triposr=false`).
