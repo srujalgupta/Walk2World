@@ -6,15 +6,7 @@ STORAGE = {'cabinet', 'wardrobe', 'bookshelf', 'refrigerator', 'appliance'}
 FLAT_DOOR_MAX_DEPTH_M = 0.14
 
 
-def _box_iou_xyxy(box_a, box_b):
-    ax1, ay1, ax2, ay2 = [float(v) for v in box_a]
-    bx1, by1, bx2, by2 = [float(v) for v in box_b]
-    iw = max(0.0, min(ax2, bx2) - max(ax1, bx1))
-    ih = max(0.0, min(ay2, by2) - max(ay1, by1))
-    inter = iw * ih
-    aa = max(1e-6, (ax2 - ax1) * (ay2 - ay1))
-    ab = max(1e-6, (bx2 - bx1) * (by2 - by1))
-    return inter / max(1e-6, aa + ab - inter)
+from src.geometry_tolerances import box_iou_xyxy as _box_iou_xyxy
 
 
 def is_flat_door_duplicate_storage(prop, *, max_depth_m=FLAT_DOOR_MAX_DEPTH_M, min_frames=2):

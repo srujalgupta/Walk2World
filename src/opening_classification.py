@@ -13,18 +13,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import numpy as np
-
-
-def _box_iou_xyxy(a: list[float] | tuple[float, ...], b: list[float] | tuple[float, ...]) -> float:
-    ax0, ay0, ax1, ay1 = [float(v) for v in a]
-    bx0, by0, bx1, by1 = [float(v) for v in b]
-    iw = max(0.0, min(ax1, bx1) - max(ax0, bx0))
-    ih = max(0.0, min(ay1, by1) - max(ay0, by0))
-    inter = iw * ih
-    aa = max(1e-6, (ax1 - ax0) * (ay1 - ay0))
-    ab = max(1e-6, (bx1 - bx0) * (by1 - by0))
-    return inter / max(1e-6, aa + ab - inter)
+from src.geometry_tolerances import box_iou_xyxy as _box_iou_xyxy
 
 
 def is_thin_storage_artifact(

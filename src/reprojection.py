@@ -302,13 +302,7 @@ def audit_and_repair_camera_poses(
     return repaired, diagnostics
 
 
-def _box_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
-    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
-    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
-    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
-    aa = max(1e-6, (a[2] - a[0]) * (a[3] - a[1]))
-    ab = max(1e-6, (b[2] - b[0]) * (b[3] - b[1]))
-    return inter / max(1e-6, aa + ab - inter)
+from src.geometry_tolerances import box_iou_xyxy as _box_iou
 
 
 def collect_reprojection_entities(manifest: dict[str, Any]) -> list[tuple[str, str, np.ndarray]]:

@@ -15,7 +15,6 @@ from src.object_relations import (
     merge_overlapping_same_wall_storage_v261,
 )
 from src.opening_classification import (
-    build_opening_classification_audit,
     evaluate_door_vs_wardrobe,
     is_thin_storage_artifact,
 )

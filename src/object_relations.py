@@ -11,7 +11,6 @@ from itertools import combinations
 from typing import Any
 
 import numpy as np
-from shapely.geometry import Polygon
 
 from src.validation.playability import footprint
 
