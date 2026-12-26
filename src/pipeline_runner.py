@@ -176,7 +176,8 @@ def run_project(source: str | Path, *, runs_dir: str | Path | None = None,
                 assets_dir: str | Path = ROOT / "assets_cc0", playable: bool = False,
                 studio_manifest: str | Path | None = None,
                 opening_edits: str | Path | None = None, radius: float | None = None,
-                height: float | None = None, margin: float | None = None) -> tuple[dict, Path]:
+                height: float | None = None, margin: float | None = None,
+                texture_cache_dir: str | Path | None = None) -> tuple[dict, Path]:
     from src.room_builder import export_all_visual_modes
     from src.scene_reconstructor import reconstruct_scene
     from src.texture_extractor import extract_realistic_textures
@@ -324,6 +325,23 @@ def run_project(source: str | Path, *, runs_dir: str | Path | None = None,
                         prop["texture_source"] = "unknown"
                         prop["requires_review"] = True
             return manifest
+        if texture_cache_dir is not None:
+            from src.texture_cache import compute_texture_cache_key, store_textures_atomically, try_restore_textures
+            c_root = Path(texture_cache_dir).resolve()
+            ckey, cpayload = compute_texture_cache_key(source, manifest, keyframes)
+            cached_tex, hit_info = try_restore_textures(c_root, ckey, destination)
+            journal.data["texture_cache"] = hit_info
+            if cached_tex is not None:
+                manifest["realistic_textures"] = cached_tex
+                for p in manifest.get("props", []):
+                    pt = (cached_tex.get("props") or {}).get(p["id"])
+                    if isinstance(pt, dict) and pt.get("source"):
+                        p["texture_source"] = pt["source"]
+                return manifest
+            extracted = extract_realistic_textures(source, manifest, keyframes_dir=keyframes, output_root=destination)
+            store_info = store_textures_atomically(c_root, ckey, destination, extracted.get("realistic_textures") or {}, cpayload)
+            journal.data["texture_cache"].update(store_info)
+            return extracted
         return extract_realistic_textures(source, manifest, keyframes_dir=keyframes, output_root=destination)
 
     manifest = journal.stage("textures", texture_key, textures,
