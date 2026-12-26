@@ -920,6 +920,7 @@
       }
 
       selectableNodes = [];
+      adjacentHiddenCount = 0;
       currentRoot.traverse((obj) => {
         if (obj !== currentRoot && (obj.isMesh || obj.children.some((c) => c.isMesh))) {
           if (obj.parent === currentRoot) selectableNodes.push(obj);
@@ -1112,6 +1113,10 @@
     let qualityIssuesOnly = false;
     let activeOpeningDiagnostics = null;
     let activeQualityReport = null;
+    let activeManifestUrl = null;
+    let activeGlbUrl = null;
+    let adjacentHiddenCount = 0;
+    let studioRenderTicks = 0;
     function renderDiagnosticsUI() {
       const m = project?.scene;
       $("openingEditorCard").hidden = !m;
@@ -1335,6 +1340,7 @@
       copies = [];
       clearLiveCutoutWalls();
       selectableNodes = [];
+      adjacentHiddenCount = 0;
       for (const [id,{node,rotation}] of originals) {
         if (m && prop(project.base,id)) { node.visible=false; continue; }
         if (m) {
@@ -1368,7 +1374,11 @@
           copies.push(node);
           currentRoot.add(node);
         }
-        node.visible = !(m.studio?.hidden ?? []).includes(p.id);
+        const isAdj = p.room_ownership === "adjacent_room";
+        const showAdj = Boolean($("diagOwnershipChk")?.checked);
+        const hiddenByAdj = isAdj && !showAdj;
+        if (hiddenByAdj) adjacentHiddenCount++;
+        node.visible = !(m.studio?.hidden ?? []).includes(p.id) && !hiddenByAdj;
         const [x,,z] = p.center_xyz;
         node.position.set(x/k, ((m.floor.y??0)+(p.elevation_m??0))/k, z/k);
         node.rotation.set(0,THREE.MathUtils.degToRad(p.yaw_deg??0),0);
@@ -1609,7 +1619,10 @@
       }
     }
     for (const id of ["diagBoxesChk", "diagCollisionsChk", "diagUncertainChk", "diagRejectedChk", "diagOwnershipChk", "diagCamerasChk", "diagSupportsChk"]) {
-      if ($(id)) $(id).onchange = refreshDiagnosticOverlays;
+      if ($(id)) $(id).onchange = () => {
+        if (id === "diagOwnershipChk" && project) renderProject();
+        else refreshDiagnosticOverlays();
+      };
     }
     $("mergeDupBtn").onclick = () => {
       const other = $("mergeDupBtn").dataset.other;
@@ -1828,6 +1841,8 @@
         }
         if (request !== sequence) return;
         const glbUrl = preset[modeKey];
+        activeManifestUrl = url;
+        activeGlbUrl = glbUrl;
         const glbResp = await fetch(glbUrl, {cache: "no-store"});
         if (!glbResp.ok) throw Error(`Missing room GLB (${glbResp.status}).`);
         const glbBlobUrl = URL.createObjectURL(await glbResp.blob());
@@ -1981,6 +1996,7 @@
         { url: "../outputs/engine_v2_5_20261225/v2_5_summary.json", suffix: "v2_5", tag: "Engine V2.5" },
         { url: "../outputs/engine_v2_6_20261225/v2_6_summary.json", suffix: "v2_6", tag: "Engine V2.6" },
         { url: "../outputs/engine_v2_6_1_20261226/v2_6_1_summary.json", suffix: "v2_6_1", tag: "Engine V2.6.1" },
+        { url: "../outputs/engine_v2_6_2_20261226/v2_6_2_summary.json", suffix: "v2_6_2", tag: "Engine V2.6.2" },
       ];
       for (const probe of probes) {
         try {
@@ -2049,6 +2065,61 @@
         : "Walkthrough (no wide spawn found): WASD move • Drag look • Q/E turn • Esc exit";
     }
     window.__walk2worldDebug = {
+      getSceneIdentity: () => {
+        if (!project) return null;
+        const m = project.scene;
+        const meta = m.reconstruction_meta || {};
+        const doors = (m.walls || []).flatMap(w => (w.openings || []).filter(o => o.type === "door"));
+        return {
+          room_id: m.room_id,
+          activeRoomKey,
+          activeMode,
+          engine_version: meta.engine_version ?? "unknown",
+          relation_policy: meta.policies?.relation_policy ?? "unknown",
+          manifest_url: activeManifestUrl,
+          glb_url: activeGlbUrl,
+          props_count: (m.props || []).length,
+          doors_count: doors.length,
+          adjacent_hidden_count: adjacentHiddenCount,
+          render_ticks: studioRenderTicks,
+          draw_calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          total_tri_count: totalTriCount,
+          version_badge: $("versionBadge")?.textContent ?? "",
+        };
+      },
+      loadExplicitPreset: async (roomKey, presetObj, modeKey = "realistic") => {
+        ROOM_PRESETS[roomKey] = presetObj;
+        await loadRoomPreset(roomKey, modeKey, false);
+        return window.__walk2worldDebug.getSceneIdentity();
+      },
+      setViewMode: (viewName) => {
+        exitWalkthrough();
+        setCameraView(viewName);
+      },
+      setWalkthrough: (active) => {
+        if (active) enterWalkthrough();
+        else exitWalkthrough();
+      },
+      setOverlays: (flags = {}) => {
+        let needRender = false;
+        for (const [id, val] of Object.entries(flags)) {
+          const el = $(id);
+          if (!el) continue;
+          el.checked = Boolean(val);
+          if (id === "diagOwnershipChk") needRender = true;
+        }
+        if (needRender && project) renderProject();
+        else refreshDiagnosticOverlays();
+      },
+      setCameraPose: (posXYZ, targetXYZ) => {
+        exitWalkthrough();
+        camera.position.set(posXYZ[0], posXYZ[1], posXYZ[2]);
+        controls.target.set(targetXYZ[0], targetXYZ[1], targetXYZ[2]);
+        controls.update();
+      },
       getState: () => {
         if (!project) return null;
         const k = project.factor;
@@ -2270,6 +2341,7 @@
     let lastFrameTs = performance.now();
     function animate(now = performance.now()) {
       requestAnimationFrame(animate);
+      studioRenderTicks++;
       const dt = Math.min(0.05, (now - lastFrameTs) / 1000);
       lastFrameTs = now;
       if (walkActive && project) {

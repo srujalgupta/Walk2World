@@ -357,7 +357,7 @@ export function selectWalkthroughSpawn(m, { radiusM = 0.28, playerHeightM = 1.75
     const sx = Number(m.spawn_xyz[0]), sz = Number(m.spawn_xyz[2]);
     if (Number.isFinite(sx) && Number.isFinite(sz) && isWalkPositionClear(m, sx, sz, radiusM, { playerHeightM }).clear) {
       const info = pickBestYaw(sx, sz);
-      if (info.sightline_m >= 0.85) {
+      if (info.sightline_m >= 1.50 && info.visible_props >= 1) {
         return { x: sx, y: fy, z: sz, clear: true, source: "manifest_spawn_verified", ...info };
       }
     }
