@@ -1011,6 +1011,7 @@ def build_prop_node(
     realistic_tex_bundle: dict[str, Any] | None = None,
     hero_crop: str | None = None,
     use_parametric: bool = False,
+    counter_roughness: float = 0.30,
 ) -> tuple[list[tuple[str, trimesh.Trimesh]] | trimesh.Trimesh, np.ndarray]:
     """Build a floor-snapped or elevated oriented prop mesh/group with local bottom-center origin."""
     w, h, d = [float(v) for v in prop_cfg["size_whd"]]
@@ -1089,7 +1090,7 @@ def build_prop_node(
                     prim_mat = load_stylized_pbr_material("fabric_bed", name=f"{prop_cfg['id']}_BedCoverPBR", tint_rgba=prim_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.84, tint_strength=0.85, apply_theme=False)
                 sec_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_BedFramePBR", tint_rgba=sec_ints if max(sec_ints[:3]) - min(sec_ints[:3]) >= 10 else [96, 72, 54, 255], style_preset="low_poly", assets_dir=a_dir, roughness_override=0.56, tint_strength=0.86, apply_theme=False)
             elif cat_lower == "counter":
-                prim_mat = load_stylized_pbr_material("counter_stone", name=f"{prop_cfg['id']}_CounterTopPBR", tint_rgba=prim_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.30, tint_strength=0.88, apply_theme=False)
+                prim_mat = load_stylized_pbr_material("counter_stone", name=f"{prop_cfg['id']}_CounterTopPBR", tint_rgba=prim_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=counter_roughness, tint_strength=0.88, apply_theme=False)
                 cab_ints = sec_ints if not ((max(sec_ints[:3]) - min(sec_ints[:3])) < 14 and max(sec_ints[:3]) > 170) else [104, 86, 76, 255]
                 sec_mat = load_stylized_pbr_material("door_wood", name=f"{prop_cfg['id']}_CounterCabPBR", tint_rgba=cab_ints, style_preset="low_poly", assets_dir=a_dir, roughness_override=0.48, tint_strength=0.86, apply_theme=False)
             elif cat_lower == "refrigerator":
@@ -1361,7 +1362,8 @@ def build_scene_from_manifest(
 
     # 4. Props (seat bed-top laptops/lamps directly onto mattress height for 3D furniture)
     eng_ver = str((manifest.get("reconstruction_meta") or {}).get("engine_version", ""))
-    use_parametric_v263 = eng_ver.startswith("2.6.3")
+    use_parametric_v263 = eng_ver.startswith(("2.6.3", "2.6.4"))
+    counter_rough = 0.50 if eng_ver.startswith("2.6.4") else 0.30
     beds = [p for p in manifest.get("props", []) if str(p.get("category", "")).lower() == "bed"]
     for raw_prop in manifest.get("props", []):
         prop_cfg = dict(raw_prop)
@@ -1388,6 +1390,7 @@ def build_scene_from_manifest(
             realistic_tex_bundle=real_tex.get("props", {}).get(prop_id),
             hero_crop=real_tex.get("triposr_crops", {}).get(prop_id),
             use_parametric=use_parametric_v263,
+            counter_roughness=counter_rough,
         )
         if prop_cfg.get("stylized_asset_id"):
             raw_prop["stylized_asset_id"] = prop_cfg["stylized_asset_id"]

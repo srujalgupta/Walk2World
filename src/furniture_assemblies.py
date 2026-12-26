@@ -69,13 +69,17 @@ def _wall_back_alignment(prop: dict[str, Any], walls_cfg: list[dict[str, Any]]) 
 def apply_thin_physical_geometry_v263(
     props: list[dict[str, Any]],
     walls_cfg: list[dict[str, Any]] | None = None,
+    *,
+    record_raw_stage: bool = False,
 ) -> list[dict[str, Any]]:
     """Separate observed detection depth from physical collider thickness for thin mounted surfaces.
 
     Never deletes or hides detections: saves original `size_whd` under
     `observed_extent_whd_m`, sets physical `size_whd[2]` to realistic thin-surface
     thickness, and anchors mirrors flush against the front face of their backing
-    furniture (`attached_to`) when available.
+    furniture (`attached_to`) when available. When `record_raw_stage=True` (V2.6.4),
+    snapshots the complete atomic `raw_observation_geometry` (center + size + yaw +
+    elevation) BEFORE any mutation so collision audits never mix geometry stages.
     """
     by_id = {p["id"]: p for p in props}
     audit: list[dict[str, Any]] = []
@@ -95,8 +99,16 @@ def apply_thin_physical_geometry_v263(
             p["collider_size_whd"] = [round(w, 3), round(h, 3), round(d, 3)]
             continue
 
-        new_d = round(min(max_t, max(min_t, d * 0.16)), 3)
         orig_whd = [round(w, 3), round(h, 3), round(d, 3)]
+        if record_raw_stage and "raw_observation_geometry" not in p:
+            p["raw_observation_geometry"] = {
+                "stage": "pre_thin_surface_adjustment",
+                "center_xyz": [round(float(v), 3) for v in p["center_xyz"]],
+                "size_whd": list(orig_whd),
+                "yaw_deg": round(float(p.get("yaw_deg", 0.0)), 1),
+                "elevation_m": round(elev, 3),
+            }
+        new_d = round(min(max_t, max(min_t, d * 0.16)), 3)
         p.setdefault("observed_extent_whd_m", orig_whd)
         p["size_whd"] = [round(w, 3), round(h, 3), new_d]
         p["physical_geometry_kind"] = "thin_surface"

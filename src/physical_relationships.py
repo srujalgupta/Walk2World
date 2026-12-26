@@ -52,10 +52,23 @@ def _overlap_metrics(
     }
 
 
+def _raw_stage_prop_and_size(prop: dict[str, Any]) -> tuple[dict[str, Any], list[float]]:
+    """Return atomic pre-thin-surface observation geometry (NEVER mixing moved center + raw size)."""
+    raw = prop.get("raw_observation_geometry")
+    if isinstance(raw, dict) and raw.get("center_xyz") and raw.get("size_whd"):
+        snap = dict(prop)
+        snap["center_xyz"] = list(raw["center_xyz"])
+        snap["size_whd"] = list(raw["size_whd"])
+        snap["yaw_deg"] = raw.get("yaw_deg", prop.get("yaw_deg", 0.0))
+        snap["elevation_m"] = raw.get("elevation_m", prop.get("elevation_m", 0.0))
+        return snap, list(raw["size_whd"])
+    return prop, list(prop.get("observed_extent_whd_m") or prop["size_whd"])
+
+
 def audit_physical_relationships_v263(
     props: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Compare raw observed-extent overlaps against oriented physical-collider overlaps."""
+    """Compare stage-pure raw observed-extent overlaps against oriented physical-collider overlaps."""
     raw_pairs: list[dict[str, Any]] = []
     phys_pairs: list[dict[str, Any]] = []
     counts_by_class: dict[str, int] = {}
@@ -69,12 +82,12 @@ def audit_physical_relationships_v263(
     review_count = 0
 
     for a, b in combinations(props, 2):
-        raw_sa = list(a.get("observed_extent_whd_m") or a["size_whd"])
-        raw_sb = list(b.get("observed_extent_whd_m") or b["size_whd"])
+        raw_a, raw_sa = _raw_stage_prop_and_size(a)
+        raw_b, raw_sb = _raw_stage_prop_and_size(b)
         phys_sa = list(a.get("collider_size_whd") or a["size_whd"])
         phys_sb = list(b.get("collider_size_whd") or b["size_whd"])
 
-        raw_m = _overlap_metrics(a, b, raw_sa, raw_sb)
+        raw_m = _overlap_metrics(raw_a, raw_b, raw_sa, raw_sb)
         phys_m = _overlap_metrics(a, b, phys_sa, phys_sb)
         if raw_m:
             raw_total_vol += raw_m["intersection_volume_m3"]
