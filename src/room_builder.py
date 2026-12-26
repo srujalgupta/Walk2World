@@ -1049,6 +1049,21 @@ def build_prop_node(
             prop_cfg.setdefault("requires_review", False)
             prop_cfg.pop("geometry_fallback_reason", None)
 
+        # Engine V2.6.2: sleek thin framed mirror instead of a thick TV/box placeholder
+        if cat_lower == "mirror":
+            frame_thick = min(0.045, max(0.022, d * 0.16))
+            border = max(0.025, min(0.055, min(w, h) * 0.06))
+            frame_mat = PBRMaterial(name=f"{prop_cfg['id']}_MirrorFrame", baseColorFactor=[0.09, 0.07, 0.06, 1.0], metallicFactor=0.22, roughnessFactor=0.40)
+            glass_mat = PBRMaterial(name=f"{prop_cfg['id']}_MirrorGlass", baseColorFactor=[0.82, 0.88, 0.92, 1.0], metallicFactor=0.95, roughnessFactor=0.04)
+            frame_mesh = trimesh.creation.box(extents=[w, h, frame_thick])
+            frame_mesh.apply_translation([0.0, 0.5 * h, 0.0])
+            glass_mesh = trimesh.creation.box(extents=[max(0.05, w - 2.0 * border), max(0.05, h - 2.0 * border), 0.008])
+            glass_mesh.apply_translation([0.0, 0.5 * h, 0.5 * frame_thick + 0.002])
+            return [
+                ("frame", _assign_material(frame_mesh, frame_mat)),
+                ("glass", _assign_material(glass_mesh, glass_mat)),
+            ], tf
+
         # Build 3D multi-part furniture geometry reskinned with the room's real extracted PBR textures/colors
         try:
             if modular:

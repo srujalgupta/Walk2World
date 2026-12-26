@@ -537,6 +537,172 @@ def merge_overlapping_same_wall_storage_v261(
     return merged, audit
 
 
+def merge_overlapping_same_wall_storage_v262(
+    props: list[dict[str, Any]],
+    walls_cfg: list[dict[str, Any]] | None = None,
+    *,
+    min_intersection_vol_m3: float = 0.12,
+    min_vertical_overlap_m: float = 0.90,
+    min_iou_disjoint_frames: float = 0.55,
+    max_wall_dist_diff_m: float = 0.20,
+    min_depth_ratio: float = 0.65,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Evidence-gated reversible storage merging (Engine V2.6.2).
+
+    Fixes the V2.6.1 Cabinet_02 -> Cabinet_04 regression where two distinct units
+    with disjoint observation frames, different depths, and different wall offsets
+    were merged purely on box overlap volume + adjacent frame indices.
+
+    Returns ``(props, merged_audit, rejected_merge_reviews)``.
+    Requires:
+    - Shared observation frame(s) OR high 2D footprint IoU (>= 0.55)
+    - Compatible horizontal depth profile (min/max >= 0.65)
+    - Compatible backing-wall offset (|d_a - d_b| <= 0.20 m when walls provided)
+    Otherwise preserves both objects intact and records an ``assembly_candidate_review``.
+    """
+    import math as _m
+
+    def _min_wall_dist(p: dict[str, Any]) -> float | None:
+        if not walls_cfg:
+            return None
+        cx, _, cz = (float(v) for v in p["center_xyz"])
+        best = float("inf")
+        for w in walls_cfg:
+            ax, az = float(w["start_xz"][0]), float(w["start_xz"][1])
+            bx, bz = float(w["end_xz"][0]), float(w["end_xz"][1])
+            abx, abz = bx - ax, bz - az
+            den = abx * abx + abz * abz
+            if den < 1e-8:
+                continue
+            t = max(0.0, min(1.0, ((cx - ax) * abx + (cz - az) * abz) / den))
+            d = _m.hypot(cx - (ax + t * abx), cz - (az + t * abz))
+            if d < best:
+                best = d
+        return best if best < float("inf") else None
+
+    storage_cats = {"cabinet", "wardrobe"}
+    shapes = {p["id"]: footprint(p) for p in props}
+    accepted_cands: list[dict[str, Any]] = []
+    rejected_reviews: list[dict[str, Any]] = []
+
+    for a, b in combinations(props, 2):
+        ca, cb = str(a.get("category", "")).lower(), str(b.get("category", "")).lower()
+        if ca not in storage_cats or cb not in storage_cats:
+            continue
+        ya0, yb0 = float(a.get("elevation_m", 0.0)), float(b.get("elevation_m", 0.0))
+        if abs(ya0 - yb0) > 0.12:
+            continue
+        ha, hb = float(a["size_whd"][1]), float(b["size_whd"][1])
+        v_ov = min(ya0 + ha, yb0 + hb) - max(ya0, yb0)
+        if v_ov < min_vertical_overlap_m:
+            continue
+        pa, pb = shapes[a["id"]], shapes[b["id"]]
+        inter = float(pa.intersection(pb).area)
+        if inter <= 1e-4:
+            continue
+        union = max(1e-6, float(pa.area + pb.area - inter))
+        iou = inter / union
+        ivol = inter * v_ov
+        if ivol < min_intersection_vol_m3:
+            continue
+
+        fa, fb = _observation_frame_set(a), _observation_frame_set(b)
+        shared = sorted(fa & fb)
+        da = min(float(a["size_whd"][0]), float(a["size_whd"][2]))
+        db = min(float(b["size_whd"][0]), float(b["size_whd"][2]))
+        depth_ratio = min(da, db) / max(1e-6, max(da, db))
+        wa, wb = _min_wall_dist(a), _min_wall_dist(b)
+        wall_diff = abs(wa - wb) if (wa is not None and wb is not None) else 0.0
+
+        reasons_blocked: list[str] = []
+        if not shared and iou < min_iou_disjoint_frames:
+            reasons_blocked.append(f"disjoint_frames_low_iou={iou:.3f}<{min_iou_disjoint_frames}")
+        if depth_ratio < min_depth_ratio:
+            reasons_blocked.append(f"depth_mismatch_ratio={depth_ratio:.3f}<{min_depth_ratio}")
+        if wall_diff > max_wall_dist_diff_m:
+            reasons_blocked.append(f"wall_offset_diff={wall_diff:.3f}m>{max_wall_dist_diff_m}")
+
+        def _raws(p: dict[str, Any]) -> str:
+            return " ".join(str(o.get("raw_label", "")).lower() for o in ((p.get("reconstruction_evidence") or {}).get("observations") or []))
+
+        label_compat = ("wardrobe" in _raws(a) and "wardrobe" in _raws(b)) or (ca == cb)
+        if not label_compat:
+            reasons_blocked.append("incompatible_raw_labels")
+
+        if reasons_blocked:
+            rejected_reviews.append({
+                "a_id": a["id"],
+                "b_id": b["id"],
+                "intersection_volume_m3": round(ivol, 5),
+                "iou_2d": round(iou, 4),
+                "shared_frames": shared,
+                "depth_ratio": round(depth_ratio, 3),
+                "wall_offset_diff_m": round(wall_diff, 3),
+                "decision": "preserved_both_assembly_review",
+                "reasons_blocked": reasons_blocked,
+            })
+            continue
+
+        # Accept merge only when evidence passes ALL gates — prefer higher confidence + more observations
+        score_a = (len(fa), float(a.get("confidence", 0.0)), float(pa.area) * ha)
+        score_b = (len(fb), float(b.get("confidence", 0.0)), float(pb.area) * hb)
+        keep, drop = (a, b) if score_a >= score_b else (b, a)
+        accepted_cands.append({
+            "keep_id": keep["id"],
+            "keep_category": keep.get("category"),
+            "duplicate_id": drop["id"],
+            "duplicate_category": drop.get("category"),
+            "intersection_volume_m3": round(ivol, 5),
+            "iou_2d": round(iou, 4),
+            "vertical_overlap_m": round(v_ov, 4),
+            "shared_frames": shared,
+            "depth_ratio": round(depth_ratio, 3),
+            "wall_offset_diff_m": round(wall_diff, 3),
+            "classification": "evidence_verified_storage_duplicate",
+        })
+
+    if not accepted_cands:
+        return [deepcopy(p) for p in props], [], rejected_reviews
+
+    dropped: dict[str, dict[str, Any]] = {}
+    targets: dict[str, list[dict[str, Any]]] = {}
+    for f in sorted(accepted_cands, key=lambda r: (len(r["shared_frames"]), r["iou_2d"]), reverse=True):
+        kid, did = f["keep_id"], f["duplicate_id"]
+        if kid in dropped or did in dropped:
+            continue
+        dropped[did] = f
+        targets.setdefault(kid, []).append(f)
+
+    by_id = {p["id"]: p for p in props}
+    merged: list[dict[str, Any]] = []
+    audit: list[dict[str, Any]] = []
+    for p in props:
+        if p["id"] in dropped:
+            continue
+        item = deepcopy(p)
+        if p["id"] in targets:
+            alts = item.setdefault("alternative_semantic_labels", [])
+            ev = item.setdefault("reconstruction_evidence", {})
+            fset = set(ev.get("supporting_frames") or [])
+            for f in targets[p["id"]]:
+                dp = by_id[f["duplicate_id"]]
+                fset.update(_observation_frame_set(dp))
+                alts.append({
+                    "merged_from_id": f["duplicate_id"],
+                    "category": f["duplicate_category"],
+                    "confidence": round(float(dp.get("confidence", 0.0)), 3),
+                    "intersection_volume_m3": f["intersection_volume_m3"],
+                    "shared_frames": f["shared_frames"],
+                    "classification": f["classification"],
+                    "observations": (dp.get("reconstruction_evidence") or {}).get("observations", []),
+                })
+                audit.append(f)
+            if fset:
+                ev["supporting_frames"] = sorted(fset)
+        merged.append(item)
+    return merged, audit, rejected_reviews
+
+
 def classify_scene_overlaps_v261(props: list[dict[str, Any]]) -> dict[str, Any]:
     """Engine V2.6.1 overlap classification distinguishing attached/stacked/adjacent pairs.
 

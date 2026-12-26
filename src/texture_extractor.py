@@ -1358,13 +1358,20 @@ def extract_realistic_textures(
                             best_basis = cand_basis
                             best_cov_rgba = [int(np.clip(round(float(v)), 28, 235)) for v in cov_med] + [255]
                             # When source patch is significantly smaller than tile_size, limit upscale
-                            # to 2x native before tiling so fabric pattern scale stays natural & crisp.
+                            # to 2x native and blend half-shifted seams with a smooth cosine window so
+                            # fabric motif scale stays natural without hard checkerboard borders.
                             patch_target = tile_size if min_dim >= tile_size * 0.5 else max(128, min(tile_size, int(min_dim * 2.0)))
                             rect_patch = make_tileable_patch(delight_patch_bgr(cov_crop, strength=0.65, min_target_l=72.0), out_size=patch_target)
                             if patch_target < tile_size:
                                 rep = max(1, int(np.ceil(tile_size / float(patch_target))))
-                                tiled = np.tile(rect_patch, (rep, rep, 1))[:tile_size, :tile_size]
-                                best_cov_patch = tiled
+                                tiled = np.tile(rect_patch, (rep, rep, 1))[:tile_size, :tile_size].astype(np.float32)
+                                # Half-period rolled cosine crossfade eliminates obvious grid lines while keeping crispness
+                                shifted = np.roll(np.roll(tiled, patch_target // 2, axis=0), patch_target // 2, axis=1)
+                                wy = (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(tile_size) / float(patch_target))).astype(np.float32)
+                                wx = (0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(tile_size) / float(patch_target))).astype(np.float32)
+                                w2 = (0.72 + 0.28 * np.outer(wy, wx))[:, :, None]
+                                blended = np.clip(tiled * w2 + shifted * (1.0 - w2), 0, 255).astype(np.uint8)
+                                best_cov_patch = blended
                             else:
                                 best_cov_patch = rect_patch
                             extra_prop["bedcover_source_frame"] = int(fd_idx)

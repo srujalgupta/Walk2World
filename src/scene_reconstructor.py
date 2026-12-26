@@ -3429,11 +3429,13 @@ def reconstruct_scene(
         props_m,
         floor_cfg,
         walls_cfg,
-        preserve_adjacent_room=(relation_policy == "v2_6_1_clean"),
+        preserve_adjacent_room=(relation_policy in ("v2_6_1_clean", "v2_6_2_clean")),
         camera_centers_m=cam_centers_m,
-        clamp_trace_out=clamp_trace_rows if relation_policy == "v2_6_1_clean" else None,
+        clamp_trace_out=clamp_trace_rows if relation_policy in ("v2_6_1_clean", "v2_6_2_clean") else None,
     )
     merged_dup_audit: list[dict[str, Any]] = []
+    assembly_candidate_reviews: list[dict[str, Any]] = []
+    ambiguous_opening_candidates: list[dict[str, Any]] = []
     counter_merges_audit: list[dict[str, Any]] = []
     semantic_audit: list[dict[str, Any]] = []
     rejected_semantic_candidates: list[dict[str, Any]] = []
@@ -3450,13 +3452,14 @@ def reconstruct_scene(
         # Re-seat countertop fixtures onto any unified slab cleanly
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         overlap_audit = classify_scene_overlaps(props_final)
-    elif relation_policy in ("v2_3_clean", "v2_5_clean", "v2_6_clean", "v2_6_1_clean"):
+    elif relation_policy in ("v2_3_clean", "v2_5_clean", "v2_6_clean", "v2_6_1_clean", "v2_6_2_clean"):
         from src.object_relations import (
             classify_scene_overlaps,
             classify_scene_overlaps_v261,
             infer_support_relationships,
             merge_confirmed_duplicates,
             merge_overlapping_same_wall_storage_v261,
+            merge_overlapping_same_wall_storage_v262,
         )
         from src.semantic_classification import apply_context_aware_semantics, apply_semantic_validation_v261
         props_final, merged_dup_audit = merge_confirmed_duplicates(
@@ -3466,7 +3469,7 @@ def reconstruct_scene(
             include_split_storage=True,
         )
         props_final, counter_merges_audit = _connect_collinear_counters_v23(props_final, walls=walls_cfg)
-        if relation_policy in ("v2_5_clean", "v2_6_clean", "v2_6_1_clean"):
+        if relation_policy in ("v2_5_clean", "v2_6_clean", "v2_6_1_clean", "v2_6_2_clean"):
             from src.object_completion import apply_occlusion_aware_completion
             from src.structural_decomposition import decompose_compound_counters
             # Collect aligned 3D point clouds & per-frame bounds from existing `lifted` observations
@@ -3518,7 +3521,7 @@ def reconstruct_scene(
 
             # 2) Occlusion-aware furniture completion & wall-contact evidence (zero forced snapping)
             cam_pts_xz = [(float(c[0]), float(c[2])) for c in cam_aligned]
-            if relation_policy == "v2_6_1_clean":
+            if relation_policy in ("v2_6_1_clean", "v2_6_2_clean"):
                 # Do not run room-wall completion on preserved adjacent-room props!
                 in_room_props = [p for p in props_final if p.get("room_ownership", "current_room") != "adjacent_room"]
                 adj_props = [p for p in props_final if p.get("room_ownership", "current_room") == "adjacent_room"]
@@ -3544,10 +3547,17 @@ def reconstruct_scene(
             props_final, sw_merges = merge_overlapping_same_wall_storage_v261(props_final)
             if sw_merges:
                 merged_dup_audit.extend(sw_merges)
+        elif relation_policy == "v2_6_2_clean":
+            # Engine V2.6.2: evidence-gated merge prevents disjoint Cabinet_02 -> Cabinet_04 regression!
+            props_final, sw_merges, rej_merges = merge_overlapping_same_wall_storage_v262(props_final, walls_cfg=walls_cfg)
+            if sw_merges:
+                merged_dup_audit.extend(sw_merges)
+            if rej_merges:
+                assembly_candidate_reviews.extend(rej_merges)
 
         props_final = _seat_counter_appliances_and_cleanup(props_final)
         # In V2.5+, gently seat any `appliance` resting near a decomposed counter top (±0.18 m)
-        if relation_policy in ("v2_5_clean", "v2_6_clean", "v2_6_1_clean"):
+        if relation_policy in ("v2_5_clean", "v2_6_clean", "v2_6_1_clean", "v2_6_2_clean"):
             dec_counters = [c for c in props_final if c.get("category") == "counter" and c.get("decomposed_from")]
             for p in props_final:
                 if p.get("category") not in {"appliance", "microwave", "stove"}:
@@ -3566,7 +3576,7 @@ def reconstruct_scene(
                             p["supported_by"] = c["id"]
                             break
         sup_rels = infer_support_relationships(props_final, walls_cfg)
-        if relation_policy == "v2_6_1_clean":
+        if relation_policy in ("v2_6_1_clean", "v2_6_2_clean"):
             # Collect per-observation median elevations from aligned lifted detections so
             # cross-height fragmented clusters (e.g. blanket + ceiling fan) are detected honestly.
             # Index aligned detections by (frame_idx, raw_label) in O(D) once instead of O(P*O*D),
@@ -3626,7 +3636,9 @@ def reconstruct_scene(
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_6_1_clean":
+    if relation_policy == "v2_6_2_clean":
+        engine_version = "2.6.2"
+    elif relation_policy == "v2_6_1_clean":
         engine_version = "2.6.1"
     elif relation_policy == "v2_6_clean":
         engine_version = "2.6"
@@ -3729,10 +3741,12 @@ def reconstruct_scene(
         manifest["reconstruction_meta"]["completion_audit"] = completion_audit
     if semantic_audit:
         manifest["reconstruction_meta"]["semantic_audit"] = semantic_audit
-    if relation_policy == "v2_6_1_clean":
+    if relation_policy in ("v2_6_1_clean", "v2_6_2_clean"):
         from src.opening_classification import build_opening_classification_audit
         from src.room_ownership import summarize_boundary_clamp_trace
         manifest["reconstruction_meta"]["rejected_semantic_candidates"] = rejected_semantic_candidates
+        if assembly_candidate_reviews:
+            manifest["reconstruction_meta"]["assembly_candidate_reviews"] = assembly_candidate_reviews
         state_counts: dict[str, int] = {}
         for sa in semantic_audit:
             st = sa.get("decision_state", "unknown")
@@ -3748,6 +3762,30 @@ def reconstruct_scene(
             raw_detections_by_frame=detections,
             suppressed_door_duplicates=suppressed_door_duplicates,
         )
+        # Engine V2.6.2: demote high-suspicion sliding wardrobes out of active navigable doors!
+        # Preserves full candidate geometry & evidence for Studio inspection/restore.
+        if relation_policy == "v2_6_2_clean":
+            suspected_ids = {
+                (d["wall_id"], d["opening_id"]): d
+                for d in opening_classification_audit.get("accepted_doors", [])
+                if d.get("decision_state") == "ambiguous_sliding_wardrobe_suspected"
+            }
+            if suspected_ids:
+                for w in walls_cfg:
+                    kept_ops = []
+                    for op in w.get("openings", []) or []:
+                        key = (w.get("id"), op.get("id"))
+                        if key in suspected_ids:
+                            ambiguous_opening_candidates.append({
+                                "wall_id": w.get("id"),
+                                "opening": op,
+                                "audit": suspected_ids[key],
+                                "reason": "demoted_ambiguous_sliding_wardrobe_panel",
+                            })
+                        else:
+                            kept_ops.append(op)
+                    w["openings"] = kept_ops
+            manifest["reconstruction_meta"]["ambiguous_opening_candidates"] = ambiguous_opening_candidates
         manifest["reconstruction_meta"]["opening_classification_audit"] = opening_classification_audit
         # Tag camera positions inside manifest metadata so Studio camera trajectory toggle works offline!
         manifest["reconstruction_meta"]["camera_centers_m"] = [
