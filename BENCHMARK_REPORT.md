@@ -1,5 +1,17 @@
 # Benchmark report
 
+## 2026-12-26 - Engine V2.6.3 6-way fixed-denominator benchmark & cold vs 3× warm cache trials
+
+- **Fixed-denominator 6-way eval (`room_01=102`, `room_02=172`, `friend_bedroom_01=143`)**:
+  - `room_01`: `33/102`, `mIoU=0.5385`, `zIoU=0.1742`, `cErr=0.0699`, `physVol=0.01695 m³`, `unres=1` (zero regression).
+  - `room_02`: `71/172`, **`mIoU=0.4749 (+0.0169 vs V2.6.2)`**, **`cErr=0.0778 (−7.6%)`**, max wall-attach **`0.678 → 0.400 m`**, `physVol=0.00991 m³`, **`unres=0`**.
+  - `friend_bedroom_01`: `57/143`, `mIoU=0.4626` (front-mounted thin mirror trade-off vs `0.4884`), `asm=2`, **`physVol=0.51781 → 0.27485 m³ (−46.9%)`**, **`unres=0`**.
+- **Cold vs 3× Warm derivative texture cache (`cold_warm_geometry_equivalent=true` on all 3 rooms)**:
+  - `room_01`: cold `43.055 s` → warm median **`27.174 s`** (`27.097–27.777 s`, `textures 17.299 → 1.179–1.422 s`, **`−36.9%`**).
+  - `room_02`: cold `51.782 s` → warm median **`33.576 s`** (`29.135–34.108 s`, `textures 26.161 → 1.906–2.136 s`, **`−35.2%`**).
+  - `friend_bedroom_01`: cold `51.839 s` → warm median **`31.199 s`** (`30.656–32.459 s`, `textures 22.476 → 1.505–1.697 s`, **`−39.8%`**).
+- Full details: `docs/engine_v2_6_3_report.md`.
+
 ## 2026-12-26 - Engine V2.6.2 5-way fixed-denominator benchmark & cold/warm texture cache
 
 - **Full regression (`outputs/test_suite_u4ohahdx/receipt.json`, exit `0`)**: Python **`351 passed, 2 skipped`** (`103.11 s`), Node **`21/21`** (`505.9 ms`), `6/6` strict GLB exports.

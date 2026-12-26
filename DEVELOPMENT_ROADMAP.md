@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2026-12-26 - Engine V2.6.3 + Studio verified (Antigravity)
+
+Delivered opt-in Engine V2.6.3 focusing ~80% on fundamental engine correctness and realism: non-destructive furniture assemblies (`src/furniture_assemblies.py`), hierarchical physical collision engine (`src/physical_relationships.py`), evidence-gated kitchen wall attachment (`0.678 → 0.400 m`, `room_02` IoU `0.4580 → 0.4749`), floor coverage heatmap, front-mounted thin reflective mirror (`0.24308 → 0.00000 m³` interpenetration), parametric multi-part furniture (`src/parametric_furniture.py`), and 20-ray 3D frustum camera composition (`friend_bedroom_01` sightline `1.2 → 2.52 m`). Next: verify CI, independent review of V2.6.3 archive, V2.6.4 polish (`counter_stone` roughness `0.30 → 0.50`, batch RSS cleanup), or authorized reserved validation on `friend_bedroom_02.mp4`.
+
 ## 2026-12-26 - Engine V2.6.2 + Studio verified (Antigravity)
 
 Resolved all independent V2.6.1 review defects: fixed-denominator evaluator (`src/evaluation/fixed_reprojection.py`), identity-verified paired screenshot harness (`getSceneIdentity()` / `loadExplicitPreset()`), evidence-gated cabinet merge fixing `Cabinet_02 → Cabinet_04` regression, sliding-wardrobe door demotion, default-hidden `adjacent_room` meshes in single-room view, thin framed reflective mirror, cosine-blended seamless bedcover tiling, and derivative texture cache (`−33%` to `−35.5%` warm-run speedup across all 3 rooms, hitting `12.7–19.3 s`!). Next: verify CI, independent review of V2.6.2 archive, then authorized blind holdout validation on `friend_bedroom_02.mp4`.

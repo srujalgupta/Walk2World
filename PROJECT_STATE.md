@@ -1,5 +1,18 @@
 # Walk2World — Project Context & Current State
 
+## 2026-12-26 - Engine V2.6.3 + Studio verified: furniture assemblies, thin mirror front mount, kitchen wall-attach cap, parametric furniture & 20-ray camera composition (Antigravity)
+
+Built & verified opt-in **Engine V2.6.3** (`relation_policy="v2_6_3_clean"`, `engine_version="2.6.3"`) on `checkpoint/colab-validation-20261223` (base `4fcbee8`, CI `51927062336` **success** — 6 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):
+
+- **Core engine modules added**: `src/furniture_assemblies.py`, `src/physical_relationships.py`, `src/parametric_furniture.py`, plus `build_floor_coverage_heatmap` (`src/boundary_estimation.py`) and evidence-gated `_attach_wall_prop_flush_v263` (`src/scene_reconstructor.py`).
+- **Measured 6-way fixed-denominator benchmark (`outputs/engine_v2_6_3_20261226/benchmark_6way_fixed.json`)**:
+  - `room_01` (`n=102`): `14.8516 m²`, `6W/2D/0Win/6P`, `33/102`, `mIoU 0.5385`, `cErr 0.0699` (zero regression; `cell(1,1)` holds `Wardrobe_01`; `Appliance_01 × Wardrobe_01 = 0.01531 m³` honestly flagged `unresolved`).
+  - `room_02` (`n=172`): `22.9862 m²`, `6W/1D/1Win/15P`, max wall-attach shift **`0.678 → 0.400 m (−41.0%)`**, `71/172`, `mIoU 0.4580 → 0.4749 (+0.0169)`, `cErr 0.0842 → 0.0778`, `unresolved = 0`. Floor heatmap proves `8.525 m²` L-leg is camera-traversed free space.
+  - `friend_bedroom_01` (`n=143`): `13.0121 m²`, `4W/0D/1Amb/0Win/12P`, **`2` non-destructive assemblies**, front-mounted thin mirror (`0.355 → 0.045 m`, `Cabinet_01 × Tv_01: 0.24308 → 0.00000 m³`), total physical overlap **`0.51781 → 0.27485 m³ (−46.9%)`**, `unresolved = 0`, `57/143`, `mIoU 0.4626` (honest trade-off vs V2.6.2's `0.4884` after moving mirror to visible front face).
+- **Studio & visual QA**: 20-ray `scoreCameraFrustumComposition` (`-32°..+10°`, `1.75 m` occluder, `assembly_id` dedup; `friend_bedroom_01` sightline `1.2 → 2.52 m`), Pass #2 fixed bed mattress skirt UVs & front-mounted reflective mirror (`27/27` verified shots, `0` console errors, `0` failed reqs).
+- **Cold → 3× Warm derivative texture cache**: `textures` **`13.7–14.7×` faster** (`−35.1%` to `−39.8%` overall cold→warm; `cold_warm_geometry_equivalent=true` on all 3 rooms).
+- **Reports**: `docs/engine_v2_6_3_report.md`, `docs/geometry_accuracy_audit.md`, `docs/physical_relationship_engine.md`, `docs/furniture_assembly_system.md`, `docs/camera_composition.md`.
+
 ## 2026-12-26 - Engine V2.6.2 + Studio verified: fixed evaluator, cabinet merge fix, sliding-wardrobe demotion, derivative texture cache & verified screenshots (Antigravity)
 
 Built & verified opt-in **Engine V2.6.2** (`relation_policy="v2_6_2_clean"`, `engine_version="2.6.2"`) on `checkpoint/colab-validation-20261223` (base `474ffdf`, CI `51923291296` **success** — 5 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):

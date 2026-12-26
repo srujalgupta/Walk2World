@@ -4,6 +4,18 @@ Date: `2026-12-26`
 Branch: `checkpoint/colab-validation-20261223` (`main` untouched at `3515e5d`)
 Hardware: Local CPU workstation (zero GPU / Colab runs).
 
+## 0. Engine V2.6.3 Repeated Cold vs 3× Warm Derivative Texture Cache
+
+Measured in isolated fresh cache namespace (`outputs/engine_v2_6_3_20261226/perf_cold_vs_3x_warm.json`; `cold_warm_geometry_equivalent=true` across all 3 rooms):
+
+| Room | Cold (s) | Warm Median (s) | Warm Min–Max (s) | Warm Stdev (s) | Textures Cold → Warm (s) | Median Speedup | Peak RSS (MB) |
+|---|---:|---:|---|---:|---|---:|---:|
+| `room_01` | `43.055` | **`27.174`** | `27.097–27.777` | `0.372` | `17.299 → 1.179–1.422` (`14.7×`) | **`−36.9%`** | `572.8 → 746.6` |
+| `room_02` | `51.782` | **`33.576`** | `29.135–34.108` | `2.731` | `26.161 → 1.906–2.136` (`13.7×`) | **`−35.2%`** | `746.6 → 1233.5` |
+| `friend_bedroom_01` | `51.839` | **`31.199`** | `30.656–32.459` | `0.925` | `22.476 → 1.505–1.697` (`14.0×`) | **`−39.8%`** | `1233.5` |
+
+*Honest note*: running 12 back-to-back full `run_project` invocations inside one Python process retained RSS up to `1233.5 MB` (queued for V2.6.4 memory cleanup).
+
 ## 1. Stage-Level Profiling Breakdown (Cached Mode A, Engine V2.6.1)
 
 Measured directly via `tracemalloc` + `time.perf_counter()` over identical cached inference dirs (`vggt_out.npz`, `masks.npz`, `detections.json`, `pointcloud.ply`):

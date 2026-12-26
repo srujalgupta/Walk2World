@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-26 - Engine V2.6.3 + Studio: furniture assemblies, physical collision engine, thin front-mounted mirror, kitchen wall-attach cap, parametric furniture & 20-ray camera composition (Antigravity)
+
+- `src/furniture_assemblies.py`: non-destructive parent-child assemblies and thin-surface geometry separation (`mirror` `0.355 → 0.045 m`, front-mounted flush on host cabinet).
+- `src/physical_relationships.py`: raw observed-extent vs oriented physical-collider overlap audit with honest `physical_collision_unresolved` flagging.
+- `src/parametric_furniture.py` & `src/room_builder.py`: opt-in multi-part procedural furniture (`geometry_source="procedural"`, crisp bed skirt + top fabric sheet, doors, handles, legs, toe-kicks, fridge split, mirror).
+- `src/scene_reconstructor.py`: opt-in `relation_policy="v2_6_3_clean"` (`engine_version="2.6.3"`) and evidence-gated `_attach_wall_prop_flush_v263` (`room_02` max shift `0.678 → 0.400 m`).
+- `src/boundary_estimation.py`: added `build_floor_coverage_heatmap`.
+- `viewer/editor.mjs` & `viewer/index.html`: 20-ray `scoreCameraFrustumComposition` (`-32°..+10°`, `1.75 m` occluder, `assembly_id` dedup), `getCameraCompositionReport()`, assembly/thin-surface inspector readout, `v2_6_3_summary.json` probe.
+- Added `tests/test_engine_v2_6_3.py` (`5/5`), 22nd JS test in `tests/test_studio_editor.mjs`, and 5 new V2.6.3 engineering docs.
+
 ## 2026-12-26 - Engine V2.6.2 + Studio: fixed evaluator, cabinet merge fix, wardrobe demotion, mirror/tiling polish & derivative texture cache (Antigravity)
 
 - `src/evaluation/fixed_reprojection.py`: frozen raw-detection fixed-denominator reprojection evaluator + `compare_fixed_reports`.

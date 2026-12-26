@@ -1,5 +1,16 @@
 # Engineering handover
 
+## 2026-12-26 - Engine V2.6.3 + Studio verified (Antigravity)
+
+- Added opt-in `relation_policy="v2_6_3_clean"` (`engine_version="2.6.3"`):
+  - `src/furniture_assemblies.py`: non-destructive assemblies (`Assembly_01` on `Wall_West`, `Assembly_02` on `Wall_South`) + thin front-mounted mirror (`0.355 → 0.045 m`).
+  - `src/physical_relationships.py`: raw vs physical OBB collision audit (`friend_bedroom_01` `0.51781 → 0.27485 m³`, `0` unresolved; `room_02` `0` unresolved; `room_01` `1` unresolved honestly flagged).
+  - `src/parametric_furniture.py` + `src/room_builder.py`: opt-in multi-part procedural generators (`geometry_source="procedural"`, crisp bed skirt + top floral/geometric sheet, doors, handles, legs, toe-kicks, fridge split, mirror).
+  - `src/scene_reconstructor.py::_attach_wall_prop_flush_v263`: capped `room_02` wall-attach shift **`0.678 → 0.400 m`**, `mIoU 0.4580 → 0.4749`, `cErr 0.0842 → 0.0778`.
+  - `src/boundary_estimation.py::build_floor_coverage_heatmap`: cell coverage + wall evidence.
+  - `viewer/editor.mjs` + `viewer/index.html`: 20-ray 3D frustum camera composition (`-32°..+10°`), assembly/thin-surface inspector fields, `v2_6_3_summary.json` probe.
+- **Next**: verify CI on push; review `engine_v2_6_3_lightweight_review.zip` before authorizing `friend_bedroom_02.mp4` holdout or V2.6.4 polish (`counter_stone` roughness `0.30 → 0.50`, batch RSS release).
+
 ## 2026-12-26 - Engine V2.6.2 + Studio verified (Antigravity)
 
 - Added opt-in `relation_policy="v2_6_2_clean"` (`engine_version="2.6.2"`):

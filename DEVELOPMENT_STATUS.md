@@ -1,5 +1,14 @@
 # Walk2World development status
 
+## 2026-12-26 - Engine V2.6.3 + Studio verified across all 3 rooms (Antigravity)
+
+- **CI baseline**: `4fcbee8` (`51927062336`) **completed / success** (6th consecutive green run).
+- **6-way fixed-denominator benchmark**:
+  - `room_01`: `33/102`, `mIoU=0.5385`, `cErr=0.0699` (zero regression).
+  - `room_02`: max wall-attach **`0.678 → 0.400 m (−41.0%)`**, `mIoU 0.4580 → 0.4749 (+0.0169)`, `cErr 0.0842 → 0.0778`, `unresolved=0`.
+  - `friend_bedroom_01`: `2` non-destructive assemblies, front-mounted thin mirror (`0.355 → 0.045 m`), physical overlap **`0.51781 → 0.27485 m³ (−46.9%)`**, `unresolved=0`, `57/143`, `mIoU=0.4626`.
+- **Visual QA Pass #2**: `27/27` verified shots (`0` errors, `0` failed reqs); `colab_baseline_riwljr4z` `166/166` matched; `3/3` inference caches healthy (`0` deleted).
+
 ## 2026-12-26 - Engine V2.6.2 + Studio verified across all 3 rooms (Antigravity)
 
 - **CI baseline**: `474ffdf` (`51923291296`) **completed / success** (5th consecutive green run).
