@@ -459,3 +459,106 @@ def select_rectilinear_polygon_evidence_aware(
         "cells": list(cells_by_ij.values()),
     }
     return poly_ccw, diag
+
+
+def build_floor_coverage_heatmap(
+    boundary_diagnostics: dict[str, Any] | None,
+    props: list[dict[str, Any]],
+    walls_cfg: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Classify reconstructed floor cells & walls by observation coverage without modifying geometry.
+
+    Distinguishes camera-traversed free space (e.g., an observed kitchen entry
+    corridor) from furniture-occupied cells, camera-free corroborated alcoves,
+    and small weak zero-camera edge spurs.
+    """
+    if not isinstance(boundary_diagnostics, dict) or not boundary_diagnostics.get("cells"):
+        return {"available": False, "cells": [], "summary": {}}
+
+    cell_rows: list[dict[str, Any]] = []
+    area_by_class: dict[str, float] = {
+        "observed_free_space": 0.0,
+        "confirmed_occupied": 0.0,
+        "corroborated_cam_free": 0.0,
+        "weak_zero_cam_spur_review": 0.0,
+        "rejected_unobserved": 0.0,
+    }
+
+    for c in boundary_diagnostics["cells"]:
+        xa, za, xb, zb = [float(v) for v in c["bounds_xz"]]
+        area = float(c.get("area_m2", (xb - xa) * (zb - za)))
+        status = str(c.get("status", ""))
+        cams = c.get("inlier_camera_indices") or []
+        occ = float(c.get("occ_mean", 0.0))
+        r2 = float(c.get("ray2_frac", 0.0))
+        op_views = len(c.get("opening_inlier_frames") or [])
+        accepted = status.endswith("accepted")
+        props_in = [
+            p["id"] for p in props
+            if p.get("room_ownership", "current_room") != "adjacent_room"
+            and xa <= float(p["center_xyz"][0]) <= xb
+            and za <= float(p["center_xyz"][2]) <= zb
+        ]
+
+        if not accepted:
+            cls = "rejected_unobserved"
+        elif props_in:
+            cls = "confirmed_occupied"
+        elif len(cams) > 0:
+            cls = "observed_free_space"
+        elif area <= 1.60 and min(xb - xa, zb - za) <= 1.00 and occ < 0.55 and r2 < 0.25 and op_views <= 1:
+            cls = "weak_zero_cam_spur_review"
+        else:
+            cls = "corroborated_cam_free"
+
+        area_by_class[cls] = area_by_class.get(cls, 0.0) + area
+        cell_rows.append({
+            "i": int(c["i"]),
+            "j": int(c["j"]),
+            "bounds_xz": [round(xa, 3), round(za, 3), round(xb, 3), round(zb, 3)],
+            "area_m2": round(area, 3),
+            "coverage_class": cls,
+            "inlier_cam_count": len(cams),
+            "props_inside": props_in,
+            "occ_mean": round(occ, 3),
+            "floor_frac": round(float(c.get("floor_frac", 0.0)), 3),
+            "ray2_frac": round(r2, 3),
+            "opening_views": op_views,
+            "selection_status": status,
+        })
+
+    # Flag short walls bordering weak zero-camera spurs as reviewable (never force-deleted)
+    weak_cells = [r for r in cell_rows if r["coverage_class"] == "weak_zero_cam_spur_review"]
+    wall_evidence: list[dict[str, Any]] = []
+    for w in walls_cfg:
+        sx, sz = [float(v) for v in w["start_xz"]]
+        ex, ez = [float(v) for v in w["end_xz"]]
+        wlen = math.hypot(ex - sx, ez - sz)
+        mx, mz = 0.5 * (sx + ex), 0.5 * (sz + ez)
+        borders_weak = any(
+            (wc["bounds_xz"][0] - 0.12 <= mx <= wc["bounds_xz"][2] + 0.12)
+            and (wc["bounds_xz"][1] - 0.12 <= mz <= wc["bounds_xz"][3] + 0.12)
+            for wc in weak_cells
+        )
+        borders_cam = any(
+            r["inlier_cam_count"] > 0
+            and (r["bounds_xz"][0] - 0.12 <= mx <= r["bounds_xz"][2] + 0.12)
+            and (r["bounds_xz"][1] - 0.12 <= mz <= r["bounds_xz"][3] + 0.12)
+            for r in cell_rows
+        )
+        wall_evidence.append({
+            "wall_id": w["id"],
+            "length_m": round(wlen, 3),
+            "borders_camera_cell": borders_cam,
+            "borders_weak_spur": borders_weak,
+            "evidence_status": "recess_or_spur_review" if borders_weak and not borders_cam else "supported",
+        })
+
+    return {
+        "available": True,
+        "summary": {k: round(v, 3) for k, v in area_by_class.items()},
+        "supported_wall_count": sum(1 for we in wall_evidence if we["evidence_status"] == "supported"),
+        "total_wall_count": len(wall_evidence),
+        "cells": cell_rows,
+        "wall_evidence": wall_evidence,
+    }
