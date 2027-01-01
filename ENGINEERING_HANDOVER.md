@@ -1,5 +1,17 @@
 # Engineering handover
 
+## 2027-01-01 - Engine V2.6.5 + Studio verified (Antigravity)
+
+- Added opt-in `relation_policy="v2_6_5_clean"` (`engine_version="2.6.5"`):
+  - `src/boundary_hypotheses.py`: canonical polygon deduplication (`_canonical_poly_key`) + confidence-based abstention (`min_margin_to_override=0.25`; `room_01` abstained cleanly at `margin=0.1039`).
+  - `src/floor_visibility.py`: planar raycasted floor visibility replacing `1.8 m` circles (`direct/occluded/unknown/occupied` + PNGs).
+  - `src/asset_library.py` + `src/room_builder.py`: optional `disable_roughness_map=True, roughnessFactor=0.62` for `counter_stone` (eliminates `room_02` overhead white glare without touching `assets_cc0`).
+  - `viewer/editor.mjs` + `viewer/index.html`: added `selectTopCameraCandidates` / `getTopCameraCandidates(5)`, `v2_6_5_summary.json` probe, and fixed `loadRoomPreset` cache reuse (`url === activeManifestUrl`).
+  - `tests/test_engine_v2_6_5.py` (`7/7`), `docs/blind_validation_protocol.md` (prep only; reserved footage untouched).
+- **Verified**: `outputs/test_suite_or2v2o8q/receipt.json` (`367 passed, 2 skipped`, Node `22/22`, `6/6` GLBs), `3/3` inference caches healthy (`0` deleted), `22/22` unique fresh WebGL screenshots, 12-run mixed-room memory loop (`peak=1247.56 MB`, cycle 4 median `10.096 s`).
+- **Packages (local gitignored)**: `engine_v2_6_5_lightweight_review.zip` (`2.75 MB`, `54` entries, `53` checksums, `bad_crc=None`) & `engine_v2_6_5_complete_review/` (`76` checksummed files, strictly validated).
+- **Next**: verify CI on push, review V2.6.5 archive, and await explicit user authorization before running a single blind validation pass on reserved `friend_bedroom_02.mp4` (`docs/blind_validation_protocol.md`).
+
 ## 2026-12-26 - Engine V2.6.4 + Studio verified (Antigravity)
 
 - Added opt-in `relation_policy="v2_6_4_clean"` (`engine_version="2.6.4"`):

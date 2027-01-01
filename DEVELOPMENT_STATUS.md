@@ -1,5 +1,14 @@
 # Walk2World development status
 
+## 2027-01-01 - Engine V2.6.5 + Studio verified across all 3 rooms (Antigravity)
+
+- **CI baseline**: `dc7d44f` (`51934530973`) **completed / success** (8 consecutive green runs).
+- **Fresh single-run test suite (`outputs/test_suite_or2v2o8q/receipt.json`, exit `0`)**: Python **`367 passed, 2 skipped`**, Node **`22/22`**, **`6/6`** strict GLBs.
+- **Forensics**: `fx/fy ∈ [0.9963, 1.0024]`, `(cx, cy)=(259.0, 259.0)`, `det(R)=1.0`, floor tilt `0.177°–0.683°` (no calibration bug).
+- **Boundary & visibility**: `room_01` dedup `1` + abstained (`margin=0.1039`); direct free floor: `room_01 91.36%`, `room_02 90.62%`, `friend_bedroom_01 78.12%`.
+- **Visual fix & parity**: `room_02` countertop white specular streaks eliminated (`disable_roughness_map=True`); common-obs IoU Δ **`0.0000`** across all 3 rooms (`33/33`, `71/71`, `57/57`); `22/22` unique fresh PNGs.
+- **Caches & packages**: `3/3` inference caches healthy (`0` deleted); `engine_v2_6_5_lightweight_review.zip` (`2.75 MB`, `53` checksums) & `engine_v2_6_5_complete_review/` (`76` checksums) strictly validated.
+
 ## 2026-12-26 - Engine V2.6.4 + Studio verified across all 3 rooms (Antigravity)
 
 - **CI baseline**: `419bd28` (`51932704411`) **completed / success** (7 consecutive green runs).

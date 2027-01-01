@@ -1,5 +1,18 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-01 - Engine V2.6.5 + Studio verified: camera/distortion forensics, boundary dedup/abstention, raycasted floor visibility, glare fix & blind validation readiness (Antigravity)
+
+Built & verified opt-in **Engine V2.6.5** (`relation_policy="v2_6_5_clean"`, `engine_version="2.6.5"`) on `checkpoint/colab-validation-20261223` (base `dc7d44f`, CI `51934530973` **success** — 8 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):
+
+- **Camera & spatial distortion forensics (`docs/camera_geometry_audit.md`, `docs/spatial_distortion_analysis.md`)**: verified `mode="pad"`, `(cx, cy)=(259.0, 259.0)`, `fx/fy ∈ [0.9963, 1.0024]`, `det(R)=1.0`, orthogonality error `2e-16`, floor tilt `0.177°–0.683°`, ceiling tilt `0.531°–1.310°` — **no pipeline calibration bug**; remaining `room_01` scale/aspect error comes from raw monocular VGGT `world_points` uncertainty.
+- **Boundary deduplication & abstention (`src/boundary_hypotheses.py`, `docs/boundary_selection_policy.md`)**: `_canonical_poly_key` merges duplicate polygons preserving `generation_methods` provenance. `room_01` merged `1` duplicate → `4` unique hypotheses and **abstained** (`margin=0.1039 < 0.25`) instead of promoting the aspect-distorted 4-wall candidate.
+- **Actual frustum/occlusion-aware floor visibility (`src/floor_visibility.py`, `docs/floor_visibility_methodology.md`)**: raycasts walls + floor-contact furniture (`room_01`: **`91.36%`** free direct / `0.94 m²` occluded; `room_02`: **`90.62%`** / `1.72 m²`; `friend_bedroom_01`: **`78.12%`** / `1.69 m²`).
+- **Countertop glare fix (`src/asset_library.py`, `src/room_builder.py`)**: opt-in `disable_roughness_map=True, roughnessFactor=0.62` on stylized `counter_stone` (CC0 untouched; Legacy–V2.6.4 preserved) — visually verified overhead white streaks **100% eliminated** in `room_02_counter_compare_v265.png`.
+- **Studio fixes & top-5 cameras (`viewer/editor.mjs`, `viewer/index.html`)**: fixed `loadRoomPreset` stale-cache bug (`url === activeManifestUrl`); added `selectTopCameraCandidates` / `getTopCameraCandidates(5)` and captured 5 distinct eye-level `friend_bedroom_01` viewpoints using verified `(-sin(yaw), 0, -cos(yaw))` forward vector (`22/22` unique fresh PNG hashes).
+- **12-run mixed-room memory loop (`docs/memory_stability_report.md`)**: peak RSS flat **`1247.56 MB`**, post-GC RSS `196.86 → 248.02 MB` (`+51.16 MB`, cycle 4 median `10.096 s`).
+- **Fresh single-run suite (`outputs/test_suite_or2v2o8q/receipt.json`, exit `0`)**: Python **`367 passed, 2 skipped`**, Node **`22/22`**, **`6/6`** strict GLBs, `3/3` inference caches healthy (`0` deleted).
+- **Freeze recommendation**: ready to freeze V2.6.5 for a single blind validation pass on reserved `friend_bedroom_02.mp4` (`docs/blind_validation_protocol.md`, pending explicit user authorization).
+
 ## 2026-12-26 - Engine V2.6.4 + Studio verified: exact floor coverage, boundary hypotheses, stage-pure mirror audit, memory stability, alternating perf & strict release validator (Antigravity)
 
 Built & verified opt-in **Engine V2.6.4** (`relation_policy="v2_6_4_clean"`, `engine_version="2.6.4"`) on `checkpoint/colab-validation-20261223` (base `419bd28`, CI `51932704411` **success** — 7 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):

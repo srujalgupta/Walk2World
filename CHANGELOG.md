@@ -1,5 +1,14 @@
 # Changelog
 
+## 2027-01-01 - Engine V2.6.5 + Studio: forensics, boundary dedup/abstention, raycasted floor visibility, glare fix & camera candidates (Antigravity)
+
+- `src/boundary_hypotheses.py`: added `_canonical_poly_key` deduplication (start/winding/collinear invariant, `generation_methods` provenance) and confidence-based abstention (`min_margin_to_override=0.25`).
+- `src/floor_visibility.py`: new 2D planar raycasting module estimating mutually exclusive `occupied`, `directly_observed`, `occluded`, and `unknown` floor areas + diagnostic PNG renderer.
+- `src/asset_library.py` & `src/room_builder.py`: added optional `disable_roughness_map=True` (`roughnessFactor=0.62`) for stylized `counter_stone` in V2.6.5, eliminating overhead white specular streaks without modifying `assets_cc0`.
+- `src/scene_reconstructor.py`: wired opt-in `relation_policy="v2_6_5_clean"` (`engine_version="2.6.5"`) across all policy branches including semantic validation, assemblies, boundary dedup, and `floor_visibility_actual`.
+- `viewer/editor.mjs` & `viewer/index.html`: added `selectTopCameraCandidates` / `getTopCameraCandidates(5)`, `v2_6_5_summary.json` discovery probe, and fixed `loadRoomPreset` cache reuse (`url === activeManifestUrl`).
+- Added `tests/test_engine_v2_6_5.py` (`7/7`) and docs: `engine_v2_6_5_report.md`, `camera_geometry_audit.md`, `spatial_distortion_analysis.md`, `boundary_selection_policy.md`, `floor_visibility_methodology.md`, `generalization_audit.md`, `blind_validation_protocol.md`, updated `memory_stability_report.md` and `known_limitations.md`.
+
 ## 2026-12-26 - Engine V2.6.4 + Studio: exact floor coverage, boundary hypotheses, stage-pure mirror geometry, memory/perf proofs & strict release validator (Antigravity)
 
 - `src/floor_coverage.py`: exact Shapely polygon-clipped floor coverage metrics (`quad_segs=16`, zero double counting) + colour-coded PNG diagrams.

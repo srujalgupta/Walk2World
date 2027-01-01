@@ -1,5 +1,17 @@
 # Benchmark report
 
+## 2027-01-01 - Engine V2.6.5 fixed-denominator parity, floor visibility, cold/warm perf & 12-run memory loop
+
+- **Fresh single-run test suite (`outputs/test_suite_or2v2o8q/receipt.json`, `2027-01-01T16:43:03Z → 16:47:27Z`, exit `0`)**: Python **`367 passed, 2 skipped`** (`186.42 s`), Node **`22/22`** (`581.4 ms`), **`6/6`** strict GLB exports (`34.09 s`).
+- **Fixed-denominator parity (V2.6.4 → V2.6.5)**:
+  - `room_01`: `33/102`, `mIoU=0.5385`, `zIoU=0.1742`, common Δ **`0.0000`** (`33/33`), `unres=1`, dedup merged `1`, **abstained** (`margin=0.1039 < 0.25`).
+  - `room_02`: `71/172`, `mIoU=0.4749`, `zIoU=0.1960`, common Δ **`0.0000`** (`71/71`), `unres=0`, dedup merged `0`, `selected=current_fitted`.
+  - `friend_bedroom_01`: `57/143`, `mIoU=0.4626`, `zIoU=0.1844`, common Δ **`0.0000`** (`57/57`), `raw=0.51781 m³`, `phys=0.27485 m³`, `unres=0`, dedup merged `1`.
+- **Raycasted actual floor visibility**: `room_01` `9.9839 m²` (**91.36%** of free, `0.9437 m²` occluded); `room_02` `16.6650 m²` (**90.62%**, `1.7240 m²` occluded); `friend_bedroom_01` `6.0241 m²` (**78.12%**, `1.6868 m²` occluded).
+- **Cold → Warm perf (`perf_cold_warm_v265.json`)**: `room_01` `15.47 → 9.37 s` (warm median), `room_02` `20.04 → 11.13 s`, `friend_bedroom_01` `17.79 → 10.19 s`.
+- **12-run mixed-room memory loop (`memory_loop_12run_v265.json`)**: peak RSS flat **`1247.56 MB`**, post-GC RSS `196.86 → 248.02 MB` (`+51.16 MB`), private commit `1122.75 → 1170.39 MB` (`+47.64 MB`), cycle 4 median **`10.096 s`**.
+- Full details: `docs/engine_v2_6_5_report.md`, `docs/memory_stability_report.md`.
+
 ## 2026-12-26 - Engine V2.6.4 controlled alternating perf, memory stability & exact floor coverage
 
 - **Fresh single-run test suite (`outputs/test_suite__p3dqbw1/receipt.json`, exit `0`)**: Python **`360 passed, 2 skipped`** (`57.65 s`), Node **`22/22`** (`281.0 ms`), `6/6` strict GLB exports (`22.21 s`).

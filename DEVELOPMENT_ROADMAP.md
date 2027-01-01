@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-01 - Engine V2.6.5 + Studio verified & blind validation ready (Antigravity)
+
+Completed opt-in Engine V2.6.5: camera/distortion forensics (no calibration bug found), canonical boundary deduplication + abstention (`room_01` abstains at `margin=0.1039`), raycasted frustum-occluded floor visibility (`78.1–91.4%` free direct), `counter_stone` roughness glare fix (`disable_roughness_map=True`), Studio `loadRoomPreset` URL check + top-5 camera candidates (`22/22` unique fresh PNGs), 12-run mixed-room memory loop (`peak=1247.56 MB`), `367/2` Python + `22/22` Node + `6/6` GLBs, and `docs/blind_validation_protocol.md`. **Next**: verify CI, freeze V2.6.5, and (only after explicit user authorization) execute one blind validation pass on reserved `friend_bedroom_02.mp4` before Engine V3.0 multi-room work on `friend_full_house_01.mp4`.
+
 ## 2026-12-26 - Engine V2.6.4 + Studio verified (Antigravity)
 
 Resolved all 9 independent V2.6.3 findings (A–I): exact polygon floor coverage (`src/floor_coverage.py`), non-circular boundary hypotheses (`src/boundary_hypotheses.py`), stage-pure mirror/collision geometry (`raw = 0.51781 m³ → phys = 0.27485 m³`), zero-leak memory proof (`151.2 → 156.6 MB`), alternating warm perf proof (`V2.6.4 9.37 s < V2.6.2 9.69 s`), strict release receipt validator (`src/evaluation/release_validator.py`), and local-only private Mode A/B/C eval. Fresh suite: `360/2` Python, `22/22` Node, `6/6` GLBs. Next: verify CI, review V2.6.4 ZIP, then decide on `counter_stone` roughness texture fix vs reserved `friend_bedroom_02.mp4` validation.
