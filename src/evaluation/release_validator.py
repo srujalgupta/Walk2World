@@ -64,13 +64,13 @@ def validate_test_receipt(
     started = str(data.get("started_utc") or "").strip()
     if not started:
         raise ValueError(f"Test receipt {rp.name} missing started_utc")
+    if min_started_utc and started < min_started_utc:
+        raise ValueError(f"Stale test receipt {rp}: started_utc={started} < required {min_started_utc}")
     completed = str(data.get("completed_utc") or "").strip()
     if require_completed_utc and not completed:
         raise ValueError(f"Test receipt {rp.name} missing completed_utc")
     if completed and completed < started:
         raise ValueError(f"Test receipt {rp.name} completed_utc ({completed}) < started_utc ({started})")
-    if min_started_utc and started < min_started_utc:
-        raise ValueError(f"Stale test receipt {rp}: started_utc={started} < required {min_started_utc}")
     for chk in data.get("checks") or []:
         if require_passed and chk.get("status") != "passed":
             raise ValueError(f"Test check {chk.get('name')} did not pass: {chk}")
