@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 - V2.7 final authorization readiness: strict preflight gate & 4-dir blob equivalence (Antigravity)
+
+- Added `tools/preflight_gate.py` (binary-safe Git-blob comparison + strict `READY_FOR_AUTHORIZATION` / `BLOCKED_TECHNICAL_VERIFICATION` decision logic) and `tests/test_preflight_gate.py` (`6/6`).
+- Added `docs/v2_7_final_authorization_readiness.md` documenting exact reproduction of `7e09bd56...`, canonical LF Git-blob hash `15ba362e...`, and the exact future single-pass V2.7 execution procedure.
+
 ## 2027-01-01 - V2.7 post-cleanup preflight: protect original baselines & verify quarantine/GLBs/replay (Antigravity)
 
 - `tools/output_catalog.py` & `tools/project_cleanup.py`: classified and guarded `outputs/phase0/`, `outputs/room_02/`, `outputs/validation_zymjdry0/`, and `sample_bedroom*` as permanently protected baseline resources.

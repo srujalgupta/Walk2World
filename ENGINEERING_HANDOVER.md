@@ -1,5 +1,11 @@
 # Engineering handover
 
+## 2027-01-01 - V2.7 Final Authorization Readiness: READY_FOR_AUTHORIZATION (Antigravity)
+
+- Resolved failed `frozen_worktree_hash_verified` gate: exact original raw hash `7e09bd56...` **reproduced** (`True`) over the `150` files tracked at `ae432ef`; immutable Git-blob LF hash `15ba362e...` established (`127` exact, `23` CRLF-only text, `0` content/binary/missing diffs).
+- Added `tools/preflight_gate.py` & `tests/test_preflight_gate.py` (`6/6`) ensuring failed/unresolved mandatory gates always yield `BLOCKED_TECHNICAL_VERIFICATION`.
+- **Next**: await explicit user authorization for ONE free-tier Colab T4 run on `friend_bedroom_02.mp4` (`docs/v2_7_final_authorization_readiness.md`).
+
 ## 2027-01-01 - V2.7 Final Preflight Complete — GO (Antigravity)
 
 - Verified Stage B CI (`53177465641` `success`), `7,758/7,758` quarantine SHA-256s (`0` missing/extra/protected), `246/246` canonical GLBs (`6/6` loadable), protected `phase0`/`room_02`/`validation_zymjdry0` (revised archive: `19` dirs / `2,249.14 MB`), LF-normalized `src/`+`viewer/` exact match to `ae432ef` (`3101f74107ff3171`), exact 3-room cached replay parity, and full suite (`376/2` Python, `23/23` Node, `6/6` GLBs).

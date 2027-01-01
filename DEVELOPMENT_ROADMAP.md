@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-01 - V2.7 Final Authorization Readiness: READY_FOR_AUTHORIZATION (Antigravity)
+
+Resolved the freeze hash discrepancy (`7e09bd56...` reproduced bit-for-bit over `150` tracked files at `ae432ef`; immutable Git-blob hash `15ba362e...`; `0` content/binary diffs), added strict `tools/preflight_gate.py` decision logic (`6/6` tests), and documented the exact single-pass V2.7 execution procedure. Stopped before GPU/Colab/locked recordings awaiting explicit authorization.
+
 ## 2027-01-01 - V2.7 Final Preflight Complete — GO for Blind Validation Request (Antigravity)
 
 All post-cleanup integrity checks passed (`7,758/7,758` quarantine, `246/246` canonical GLBs, `3/3` replay parity, `376/2` Python + `23/23` Node + `6/6` GLBs, baselines protected). **Next**: stop until explicit user authorization unlocks `friend_bedroom_02.mp4` for one blind T4 validation pass.

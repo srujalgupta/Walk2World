@@ -1,5 +1,12 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-01 - V2.7 Final Authorization Readiness: failed freeze gate resolved -> READY_FOR_AUTHORIZATION (Antigravity)
+
+- **Root cause of detached-worktree hash diff (`b2288b4b...` vs `7e09bd56...`)**: `core.autocrlf = true` with no `.gitattributes`; `23` of `150` files at `ae432ef` were CRLF on disk and `127` were LF. Fresh checkout converted all text files to CRLF.
+- **Exact original raw hash REPRODUCED**: active workspace scoped to the `150` files tracked at `ae432ef` yields **`7e09bd56ab6e5ea0aabcaf36c3d9b0ac154907f1b48d6b84be1c4fdd9fdf202f`** (`True`). Immutable canonical Git-blob LF hash: **`15ba362e7750035b1703c96fa47488391feba2bb94929b5cc48d18a4fd5b379c`** (`127` exact, `23` CRLF-only text, `0` content/binary/missing diffs, `7` allowlisted post-freeze `tools/`+`tests/` files).
+- **Strict gate logic (`tools/preflight_gate.py`, `tests/test_preflight_gate.py`)**: blocks on any failed/unresolved mandatory technical gate (`BLOCKED_TECHNICAL_VERIFICATION`), reports locked auth gates separately (`READY_FOR_AUTHORIZATION`).
+- **Docs**: `docs/v2_7_final_authorization_readiness.md`. Frozen `src/` & `viewer/` 100% untouched (`ae432ef`).
+
 ## 2027-01-01 - V2.7 Final Preflight Complete: GO for requesting blind bedroom authorization (Antigravity)
 
 Completed full post-cleanup verification (`docs/v2_7_post_cleanup_preflight.md`, zero deletions/moves/GPU/locked access):

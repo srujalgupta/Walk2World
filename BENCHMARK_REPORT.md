@@ -1,5 +1,10 @@
 # Benchmark report
 
+## 2027-01-01 - V2.7 final authorization readiness verification
+
+- **4-dir frozen source equivalence (`src/`, `viewer/`, `tools/`, `tests/` vs `ae432ef`)**: original raw hash **`7e09bd56...` reproduced bit-for-bit (`True`)**; immutable canonical Git-blob LF hash **`15ba362e...`** (`127` exact, `23` CRLF-only text, `0` content/binary/missing diffs, `7` allowlisted post-freeze `tools/`+`tests/` files).
+- **Strict preflight gate tests (`tests/test_preflight_gate.py`)**: **`6/6 passed` (`0.08 s`)**. Details: `docs/v2_7_final_authorization_readiness.md`.
+
 ## 2027-01-01 - V2.7 post-cleanup preflight replay & full regression suite
 
 - **Full suite (`outputs/test_suite_avyrz8id/receipt.json`, exit `0`)**: Python **`376 passed, 2 skipped`** (`66.63 s`), Node **`23/23`** (`323.5 ms`), **`6/6`** strict GLBs (`21.72 s`).
