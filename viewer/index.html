@@ -2056,7 +2056,7 @@
         sel.replaceChildren(...options.map(o => new Option(o.label, o.key)));
         row.hidden = false;
         sel.onchange = () => loadRoomPreset(sel.value, activeMode, false);
-        updateModeUI();
+        syncModeUI();
       }
     }
 
