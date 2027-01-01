@@ -1,5 +1,10 @@
 # Engineering handover
 
+## 2027-01-01 - V2.7 Final Preflight Complete — GO (Antigravity)
+
+- Verified Stage B CI (`53177465641` `success`), `7,758/7,758` quarantine SHA-256s (`0` missing/extra/protected), `246/246` canonical GLBs (`6/6` loadable), protected `phase0`/`room_02`/`validation_zymjdry0` (revised archive: `19` dirs / `2,249.14 MB`), LF-normalized `src/`+`viewer/` exact match to `ae432ef` (`3101f74107ff3171`), exact 3-room cached replay parity, and full suite (`376/2` Python, `23/23` Node, `6/6` GLBs).
+- **Next**: await explicit user authorization for ONE free-tier Colab T4 blind validation run on reserved `friend_bedroom_02.mp4` (`docs/external_validation_runbook.md`).
+
 ## 2027-01-01 - Project Cleanup Stage B Complete (Antigravity)
 
 - Reversibly quarantined **`7,758` files (`3,056.79 MB`)** to `<USER_HOME>\Walk2World_Quarantine\20270101_stage_b\` (`100%` SHA-256 verified; `0` permanent deletions; `0` caches cleared; `0` physical disk bytes reclaimed yet on same volume `C:\`).

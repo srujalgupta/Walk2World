@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01 - V2.7 post-cleanup preflight: protect original baselines & verify quarantine/GLBs/replay (Antigravity)
+
+- `tools/output_catalog.py` & `tools/project_cleanup.py`: classified and guarded `outputs/phase0/`, `outputs/room_02/`, `outputs/validation_zymjdry0/`, and `sample_bedroom*` as permanently protected baseline resources.
+- `tests/test_project_cleanup.py`: added regression assertions for protected baseline classification.
+- Added `docs/v2_7_post_cleanup_preflight.md` (quarantine `7,758/7,758`, canonical GLBs `246/246`, LF-normalized frozen `ae432ef` match, 3-room replay parity, Stage C eligibility report).
+
 ## 2027-01-01 - Project Cleanup Stage B: reversible quarantine, output catalog & storage docs (Antigravity)
 
 - Added `tools/project_cleanup.py` (`--dry-run` default, `--quarantine`, `--verify`, `--restore`; no permanent deletion; symlink/traversal/protected-path guards) and `tests/test_project_cleanup.py` (`3/3`).

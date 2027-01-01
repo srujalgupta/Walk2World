@@ -1,5 +1,11 @@
 # Benchmark report
 
+## 2027-01-01 - V2.7 post-cleanup preflight replay & full regression suite
+
+- **Full suite (`outputs/test_suite_avyrz8id/receipt.json`, exit `0`)**: Python **`376 passed, 2 skipped`** (`66.63 s`), Node **`23/23`** (`323.5 ms`), **`6/6`** strict GLBs (`21.72 s`).
+- **Cached 3-room replay vs frozen V2.6.5**: `room_01` `33/102` (`mIoU 0.5385`, `28.70 s`), `room_02` `71/172` (`mIoU 0.4749`, `33.96 s`), `friend_bedroom_01` `57/143` (`mIoU 0.4626`, `18.63 s`) — exact match across geometry, transforms, openings, and metrics.
+- **Quarantine & canonical GLBs**: `7,758/7,758` SHA-256 verified; `246/246` canonical GLBs matched (`6/6` loadable). Details: `docs/v2_7_post_cleanup_preflight.md`.
+
 ## 2027-01-01 - Project Cleanup Stage B storage accounting (reversible quarantine, zero deletions)
 
 - Active workspace (excl. `.git`): `8,418.88 MB (30,996 files)` → **`5,372.77 MB (23,241 files)`** (`−3,046.11 MB` / `−36.2%`).

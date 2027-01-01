@@ -1,5 +1,15 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-01 - V2.7 Final Preflight Complete: GO for requesting blind bedroom authorization (Antigravity)
+
+Completed full post-cleanup verification (`docs/v2_7_post_cleanup_preflight.md`, zero deletions/moves/GPU/locked access):
+- **Quarantine re-verified**: **`7,758 / 7,758` SHA-256 matched**, `0` missing, `0` mismatched, `0` extra, `0` protected hits.
+- **Canonical validation GLBs**: **`246 / 246` matched** (6-group table, all `6/6` canonical GLBs in `validation_zymjdry0/` `trimesh`-loadable, including all `41` `0_phase0/room_scene.glb`).
+- **Baseline protection fixed (`tools/output_catalog.py`, `tools/project_cleanup.py`)**: `phase0`, `room_02`, and `validation_zymjdry0` now explicitly `protected`; revised future archive candidates **`19` dirs / `2,249.14 MB`**.
+- **Frozen `ae432ef` equivalence**: LF-normalized `src/`+`viewer/` hash exact match (`3101f74107ff3171`), `0` changes in `src/`/`viewer/`; cached 3-room replay exact match (`33/102 @ 0.5385`, `71/172 @ 0.4749`, `57/143 @ 0.4626`).
+- **Full suite (`outputs/test_suite_avyrz8id/receipt.json`, exit `0`)**: Python **`376 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** GLBs, `3/3` inference caches healthy.
+- **Stage C eligibility**: `7,758` files / `3,056.79 MB` eligible (proposal only; nothing deleted). **GO** to request explicit user authorization for one blind T4 pass on `friend_bedroom_02.mp4`.
+
 ## 2027-01-01 - Project Cleanup Stage B complete: 3.06 GB reversibly quarantined, 0 deletions, RC1 intact (Antigravity)
 
 Executed controlled, 100% reversible Stage B quarantine (`tools/project_cleanup.py`, `tools/output_catalog.py`, `tests/test_project_cleanup.py`):

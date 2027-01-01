@@ -59,10 +59,20 @@ def test_dry_run_quarantine_verify_restore_roundtrip(tmp_path: pathlib.Path) -> 
 
 def test_protected_paths_and_modified_files_rejected(tmp_path: pathlib.Path) -> None:
     assert is_strictly_protected("outputs/colab/run1/inference/vggt_out.npz")
+    assert is_strictly_protected("outputs/phase0/scene_manifest.json")
+    assert is_strictly_protected("outputs/room_02/scene_manifest.json")
+    assert is_strictly_protected("outputs/validation_zymjdry0/0_phase0/room_scene.glb")
     assert is_strictly_protected("outputs/release_candidates/v2_6_5/freeze_manifest.json")
     assert is_strictly_protected("outputs/test_videos/friend_bedroom_02.mp4")
     assert is_strictly_protected("src/scene_reconstructor.py")
     assert not is_strictly_protected("outputs/webgl_abc123/room.glb")
+
+    from tools.output_catalog import classify_output_entry
+    for bname in ("phase0", "room_02", "validation_zymjdry0", "colab_baseline_riwljr4z", "colab", "external_test_01", "release_candidates", "private_eval_reports"):
+        _, prot, _ = classify_output_entry(bname)
+        assert prot == "protected", f"{bname} must be protected, got {prot}"
+    assert classify_output_entry("engine_v2_4_20261225")[1] == "archive_candidate"
+    assert classify_output_entry("engine_v2_6_5_20261226")[1] == "protected"
 
     proj = tmp_path / "proj2"
     quar = tmp_path / "quar2"

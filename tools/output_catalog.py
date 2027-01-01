@@ -12,7 +12,7 @@ def classify_output_entry(name: str) -> tuple[str, str, str]:
     nl = name.lower()
     if nl in ("colab", "external_test_01"):
         return ("inference", "protected", "keep_permanently")
-    if nl.startswith("colab_baseline"):
+    if nl.startswith("colab_baseline") or nl in ("phase0", "room_02", "validation_zymjdry0") or nl.startswith("sample_bedroom"):
         return ("baseline", "protected", "keep_permanently")
     if nl in ("release_candidates",):
         return ("active_release", "protected", "keep_permanently")
@@ -22,7 +22,7 @@ def classify_output_entry(name: str) -> tuple[str, str, str]:
         return ("review_package", "protected", "keep_latest_archive_older")
     if nl.startswith("engine_v2_6_5"):
         return ("active_release", "protected", "keep_active_clean_temp_subdirs_only")
-    if nl.startswith("engine_v2_") or nl in ("phase0", "room_02"):
+    if nl.startswith("engine_v2_"):
         return ("historical", "archive_candidate", "keep_locally_or_cold_archive_after_approval")
     if nl.startswith("webgl_"):
         return ("temporary_test", "quarantine_candidate", "safe_to_quarantine")

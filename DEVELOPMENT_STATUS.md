@@ -1,5 +1,12 @@
 # Walk2World development status
 
+## 2027-01-01 - V2.7 Final Preflight Verified — GO (Antigravity)
+
+- **Quarantine**: `7,758/7,758` SHA-256 verified (`0` missing/mismatched/extra/protected). **Canonical GLBs**: `246/246` matched (`6/6` `trimesh`-loadable).
+- **Baselines protected**: `phase0`, `room_02`, `validation_zymjdry0` (`19` archive candidates / `2,249.14 MB`).
+- **Frozen `ae432ef` & replay**: LF-normalized `src/`+`viewer/` exact match (`3101f74107ff3171`); 3-room cached replay exact match (`33/102 @ 0.5385`, `71/172 @ 0.4749`, `57/143 @ 0.4626`).
+- **Full suite (`outputs/test_suite_avyrz8id/receipt.json`, exit `0`)**: Python **`376/2`**, Node **`23/23`**, **`6/6`** GLBs, `3/3` inference caches healthy.
+
 ## 2027-01-01 - Project Cleanup Stage B Complete (Antigravity)
 
 - **Active workspace**: `8.222 GB → 5.247 GB` (`−36.2%`); **`7,758` files (`3,056.79 MB`)** reversibly quarantined (`100%` SHA-256 verified; `0` deletions; `0` caches cleared).

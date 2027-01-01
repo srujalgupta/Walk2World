@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-01 - V2.7 Final Preflight Complete — GO for Blind Validation Request (Antigravity)
+
+All post-cleanup integrity checks passed (`7,758/7,758` quarantine, `246/246` canonical GLBs, `3/3` replay parity, `376/2` Python + `23/23` Node + `6/6` GLBs, baselines protected). **Next**: stop until explicit user authorization unlocks `friend_bedroom_02.mp4` for one blind T4 validation pass.
+
 ## 2027-01-01 - Project Cleanup Stage B Complete (Antigravity)
 
 Reversibly quarantined `3,056.79 MB` (`7,758` files) of ephemeral WebGL, repeated perf/soak runs, and exact-dup validation GLBs while preserving all caches, inference outputs, baseline evidence, and frozen V2.6.5 RC1 (`ae432ef`). Next: optional future cold archival (`21` dirs / `2,380.61 MB`) or user-authorized single blind T4 validation pass on reserved `friend_bedroom_02.mp4` (`docs/external_validation_runbook.md`).
