@@ -636,6 +636,118 @@ export function selectTopCameraCandidates(
   return picked;
 }
 
+/**
+ * Authoritative active-scene label formatter shared between Studio version selector,
+ * status badge, and tests so no stale archived label can appear for another scene.
+ */
+export function formatActiveVersionLabel(manifest, { roomKey = "" } = {}) {
+  const m = manifest || {};
+  const meta = m.reconstruction_meta || {};
+  const eng = String(meta.engine_version ?? "unknown");
+  const rawId = String(m.room_id || roomKey || "scene");
+  const niceRoom =
+    rawId === "room_01" ? "Bedroom" :
+    rawId === "room_02" ? "Kitchen" :
+    rawId;
+  const poly = m.floor?.polygon_xz ?? [];
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    area += ax * bz - bx * az;
+  }
+  area = Math.abs(area) * 0.5;
+  const doors = (m.walls ?? []).reduce(
+    (s, w) => s + (w.openings ?? []).filter((o) => o.type === "door").length,
+    0,
+  );
+  const wins = (m.walls ?? []).reduce(
+    (s, w) => s + (w.openings ?? []).filter((o) => o.type === "window").length,
+    0,
+  );
+  const props = (m.props ?? []).length;
+  return `${niceRoom} — Engine ${eng} (${area.toFixed(2)} m², ${doors}D/${wins}W, ${props}P)`;
+}
+
+/**
+ * Select the most informative interior overview camera viewpoint, intentionally
+ * separated from collision-safe walkthrough spawn (`selectWalkthroughSpawn`).
+ * Prioritizes multi-object diversity, visible room depth, low blank-wall fraction,
+ * and low single-furniture dominance — zero hardcoded room IDs or candidate indices.
+ */
+export function selectInformativeOverviewCandidate(
+  m,
+  { k = 5, radiusM = 0.24, playerHeightM = 1.75, minSepM = 0.55 } = {},
+) {
+  const poly = m?.floor?.polygon_xz ?? [];
+  if (poly.length < 3) return [];
+  const fy = Number(m?.floor?.y ?? 0);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [px, pz] of poly) {
+    if (px < x0) x0 = px; if (px > x1) x1 = px;
+    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+  }
+  const span = Math.max(x1 - x0, z1 - z0, 0.5);
+  const step = Math.max(0.20, Math.min(0.35, span / 16));
+  const all = [];
+  for (const radTry of [radiusM, 0.18, 0.12]) {
+    for (let x = x0 + 0.18; x <= x1 - 0.18; x += step) {
+      for (let z = z0 + 0.18; z <= z1 - 0.18; z += step) {
+        if (!isWalkPositionClear(m, x, z, radTry, { playerHeightM }).clear) continue;
+        let minWall = 3.0;
+        for (const w of m.walls ?? []) {
+          const [ax, az] = w.start_xz, [bx, bz] = w.end_xz;
+          minWall = Math.min(minWall, pointToSegDist(x, z, ax, az, bx, bz));
+        }
+        let bestYaw = 0;
+        let bestInfo = null;
+        let bestScore = -1e9;
+        for (let i = 0; i < 12; i++) {
+          const y = (i * Math.PI) / 6;
+          const info = scoreWalkthroughViewpoint(m, x, z, y, { playerHeightM });
+          // Composition-first score (separates overview from corridor/clearance spawn)
+          const diversity = info.visible_props * 1.45 + info.visible_openings * 0.65;
+          const depthTerm = Math.min(info.depth_diversity_m, 1.8) * 1.1 + Math.min(info.mean_depth_m, 3.6) * 0.45;
+          const blankPenalty = Math.max(0, info.wall_fraction - 0.35) * 4.2;
+          const domPenalty = Math.max(0, info.max_single_prop_fraction - 0.32) * 3.8;
+          const occPenalty = info.foreground_occlusion_fraction * 4.0;
+          const clrBonus = Math.min(minWall, 0.85) * 0.5;
+          const ovScore = diversity + depthTerm + clrBonus - blankPenalty - domPenalty - occPenalty;
+          if (ovScore > bestScore) {
+            bestScore = ovScore;
+            bestInfo = info;
+            bestYaw = y;
+          }
+        }
+        if (bestInfo) {
+          all.push({
+            x: Number(x.toFixed(4)),
+            y: fy,
+            z: Number(z.toFixed(4)),
+            yaw: Number(bestYaw.toFixed(4)),
+            yaw_deg: Number(((bestYaw * 180) / Math.PI).toFixed(1)),
+            min_wall_m: Number(minWall.toFixed(3)),
+            clearance_tier_m: radTry,
+            overview_score: Number(bestScore.toFixed(3)),
+            role: "informative_overview",
+            ...bestInfo,
+          });
+        }
+      }
+    }
+    if (all.length >= k) break;
+  }
+  all.sort((a, b) => b.overview_score - a.overview_score);
+  const picked = [];
+  for (const cand of all) {
+    if (picked.every((p) => Math.hypot(p.x - cand.x, p.z - cand.z) >= minSepM)) {
+      picked.push({ rank: picked.length + 1, ...cand });
+      if (picked.length >= k) break;
+    }
+  }
+  return picked;
+}
+
 export function createProjectEnvelope(scene, { label = "autosave" } = {}) {
   return {
     walk2world_studio_project: true,

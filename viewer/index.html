@@ -394,7 +394,7 @@
       parseToMeters, formatLength, applyMultiReferenceCalibration, resetCalibrationToBase,
       updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
       reclassifyProp, mergeDuplicateProps, transformWithChildren, isWalkPositionClear,
-      selectWalkthroughSpawn, selectTopCameraCandidates, measureForwardSightline,
+      selectWalkthroughSpawn, selectTopCameraCandidates, selectInformativeOverviewCandidate, formatActiveVersionLabel, measureForwardSightline,
       createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
       setPropRoomOwnership, restorePropToBase, restoreRejectedCandidate, setPropSupport, computeVersionDiff,
     } from "./editor.mjs";
@@ -512,7 +512,29 @@
       document.getElementById("loadPhase0Btn").classList.toggle("active-toggle", activeRoomKey === "phase0");
       document.getElementById("loadRoom2Btn").classList.toggle("active-toggle", activeRoomKey === "room_02");
       const vSel = document.getElementById("engineVersionSelect");
-      if (vSel && [...vSel.options].some(o => o.value === activeRoomKey)) vSel.value = activeRoomKey;
+      const vRow = document.getElementById("versionSelectorRow");
+      if (vSel && project?.base) {
+        // Authoritative sync: match activeRoomKey or activeManifestUrl; never leave stale archived option!
+        for (const dyn of [...vSel.querySelectorAll('option[data-dynamic="true"]')]) {
+          if (dyn.value !== activeRoomKey) dyn.remove();
+        }
+        let targetOpt = [...vSel.options].find(o => o.value === activeRoomKey);
+        if (!targetOpt && activeManifestUrl) {
+          const normUrl = activeManifestUrl.replace(/^\.\.\//, "/");
+          targetOpt = [...vSel.options].find(o => {
+            const pr = ROOM_PRESETS[o.value];
+            return pr && pr.manifest && pr.manifest.replace(/^\.\.\//, "/") === normUrl;
+          });
+        }
+        if (!targetOpt) {
+          const dynLabel = formatActiveVersionLabel(project.base, { roomKey: activeRoomKey });
+          targetOpt = new Option(dynLabel, activeRoomKey);
+          targetOpt.dataset.dynamic = "true";
+          vSel.insertBefore(targetOpt, vSel.firstChild);
+        }
+        vSel.value = targetOpt.value;
+        if (vRow && vSel.options.length > 0) vRow.hidden = false;
+      }
 
       const edgeBtn = document.getElementById("toggleEdgesBtn");
       edgeBtn.textContent = `Edges: ${showEdges ? "ON" : "OFF"}`;
@@ -1830,16 +1852,18 @@
           next.base.reconstruction_meta?.opening_diagnostics ||
           preset.hasDiagnostics
         );
-        if (roomKey !== "sample" && mayHaveDiagnostics) {
-          const baseFolder = preset.baseFolder || ("../outputs/" + roomKey + "/");
-          try {
-            const dr = await fetch(baseFolder + "opening_diagnostics.json", {cache:"no-store"});
-            if (dr.ok) nextOpeningDiag = await dr.json();
-          } catch {}
-          try {
-            const qr = await fetch(baseFolder + "scene_quality_report.json", {cache:"no-store"});
-            if (qr.ok) nextQualityRep = await qr.json();
-          } catch {}
+        if (roomKey !== "sample" && mayHaveDiagnostics && preset.hasSidecars === true) {
+          const derivedBase = preset.baseFolder || (url.includes("/") ? url.slice(0, url.lastIndexOf("/") + 1) : "");
+          if (derivedBase) {
+            try {
+              const dr = await fetch(derivedBase + "opening_diagnostics.json", {cache:"no-store"});
+              if (dr.ok) nextOpeningDiag = await dr.json();
+            } catch {}
+            try {
+              const qr = await fetch(derivedBase + "scene_quality_report.json", {cache:"no-store"});
+              if (qr.ok) nextQualityRep = await qr.json();
+            } catch {}
+          }
         }
         if (request !== sequence) return;
         const glbUrl = preset[modeKey];
@@ -2030,13 +2054,13 @@
       }
       if (options.length > 3) {
         sel.replaceChildren(...options.map(o => new Option(o.label, o.key)));
-        sel.value = activeRoomKey;
         row.hidden = false;
         sel.onchange = () => loadRoomPreset(sel.value, activeMode, false);
+        updateModeUI();
       }
     }
 
-    discoverEngineVersions();
+    const discoverVersionsPromise = discoverEngineVersions();
     document.getElementById("loadSampleBtn").onclick = () => loadRoomPreset("sample", activeMode, false);
     document.getElementById("loadPhase0Btn").onclick = () => loadRoomPreset("phase0", activeMode, false);
     document.getElementById("loadRoom2Btn").onclick = () => loadRoomPreset("room_02", activeMode, false);
@@ -2093,17 +2117,33 @@
           textures: renderer.info.memory.textures,
           total_tri_count: totalTriCount,
           version_badge: $("versionBadge")?.textContent ?? "",
+          version_select_value: $("engineVersionSelect")?.value ?? "",
+          version_select_label: $("engineVersionSelect")?.selectedOptions?.[0]?.textContent ?? "",
+          room_area_m2: (() => {
+            const poly = m.floor?.polygon_xz ?? [];
+            let a = 0;
+            for (let i = 0; i < poly.length; i++) {
+              const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length];
+              a += ax * bz - bx * az;
+            }
+            return Number((Math.abs(a) * 0.5).toFixed(4));
+          })(),
         };
       },
       getCameraCompositionReport: () => {
         if (!project) return null;
         return selectWalkthroughSpawn(project.scene);
       },
+      getOverviewCandidate: (k = 5, minSepM = 0.55) => {
+        if (!project) return [];
+        return selectInformativeOverviewCandidate(project.scene, { k, minSepM });
+      },
       getTopCameraCandidates: (k = 5, minSepM = 0.55) => {
         if (!project) return [];
         return selectTopCameraCandidates(project.scene, { k, minSepM });
       },
       loadExplicitPreset: async (roomKey, presetObj, modeKey = "realistic") => {
+        await discoverVersionsPromise;
         ROOM_PRESETS[roomKey] = presetObj;
         await loadRoomPreset(roomKey, modeKey, false);
         return window.__walk2worldDebug.getSceneIdentity();

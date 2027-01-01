@@ -6,7 +6,7 @@ import {
   applyMultiReferenceCalibration, resetCalibrationToBase,
   updateOpening, removeOpeningById, toggleDoorHinge, toggleDoorSwing, buildWallCutoutSpec,
   reclassifyProp, mergeDuplicateProps, transformWithChildren,
-  isWalkPositionClear, selectWalkthroughSpawn, measureForwardSightline, scoreWalkthroughViewpoint, scoreCameraFrustumComposition,
+  isWalkPositionClear, selectWalkthroughSpawn, selectInformativeOverviewCandidate, formatActiveVersionLabel, measureForwardSightline, scoreWalkthroughViewpoint, scoreCameraFrustumComposition,
   createProjectEnvelope, parseProjectEnvelope, pushBackupSnapshot, listBackupSnapshots,
   setPropRoomOwnership, restorePropToBase, restoreRejectedCandidate, setPropSupport, computeVersionDiff,
 } from "../viewer/editor.mjs";
@@ -331,4 +331,32 @@ test("V2.6.3 frustum camera composition penalizes foreground cupboard & blank wa
   assert.ok(towardWardrobe.foreground_occlusion_fraction > towardInterior.foreground_occlusion_fraction);
   assert.ok(towardInterior.visible_props >= 2);
   assert.ok(towardInterior.viewpoint_score > towardWardrobe.viewpoint_score);
+});
+
+test("V2.6.5 authoritative version label and separated overview camera", () => {
+  const manifest = {
+    room_id: "friend_bedroom_01",
+    reconstruction_meta: { engine_version: "2.6.5" },
+    floor: { y: 0, polygon_xz: [[0, 0], [4, 0], [4, 3.2], [0, 3.2]] },
+    ceiling_height_m: 2.7,
+    walls: [
+      { id: "W_N", start_xz: [0, 0], end_xz: [4, 0], thickness_m: 0.14, openings: [] },
+      { id: "W_E", start_xz: [4, 0], end_xz: [4, 3.2], thickness_m: 0.14, openings: [] },
+      { id: "W_S", start_xz: [4, 3.2], end_xz: [0, 3.2], thickness_m: 0.14, openings: [] },
+      { id: "W_W", start_xz: [0, 3.2], end_xz: [0, 0], thickness_m: 0.14, openings: [] },
+    ],
+    props: [
+      { id: "Bed_1", category: "bed", center_xyz: [2.9, 0.3, 1.5], size_whd: [1.6, 0.6, 1.8], elevation_m: 0, yaw_deg: 0 },
+      { id: "Mirror_1", category: "mirror", center_xyz: [3.8, 1.2, 2.7], size_whd: [0.6, 0.9, 0.04], elevation_m: 0.75, yaw_deg: -90 },
+      { id: "Desk_1", category: "desk", center_xyz: [2.1, 0.38, 2.8], size_whd: [1.0, 0.76, 0.55], elevation_m: 0, yaw_deg: 0 },
+      { id: "Wardrobe_1", category: "wardrobe", center_xyz: [0.35, 1.0, 1.6], size_whd: [0.55, 2.0, 1.5], elevation_m: 0, yaw_deg: 0 },
+    ],
+  };
+  const label = formatActiveVersionLabel(manifest);
+  assert.equal(label, "friend_bedroom_01 — Engine 2.6.5 (12.80 m², 0D/0W, 4P)");
+  assert.ok(!label.includes("Archived"));
+  const ov = selectInformativeOverviewCandidate(manifest, { k: 3, minSepM: 0.55 });
+  assert.ok(ov.length >= 1);
+  assert.equal(ov[0].role, "informative_overview");
+  assert.ok(ov[0].visible_props >= 2);
 });
