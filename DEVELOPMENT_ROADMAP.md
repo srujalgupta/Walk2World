@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-01 - Engine V2.6.5 RC1 Frozen & Blind Validation Ready (Antigravity)
+
+Completed final release verification (findings A–G resolved at `ae432ef`, CI `53173054496` green, 3×3 isolated cold/warm perf, 24-run soak `Δ = −2.04 MB` / handles `404→404`, complete obs export, `3/3` determinism, `372/2` Python + `23/23` Node + `6/6` GLBs, `0` HTTP 400+ errors, `freeze_manifest.json`, `external_validation_runbook.md`). **Next**: stop here until explicit user authorization unlocks `friend_bedroom_02.mp4` for one blind T4 validation pass (V2.7); `friend_full_house_01.mp4` stays reserved for V3.0.
+
 ## 2027-01-01 - Engine V2.6.5 + Studio verified & blind validation ready (Antigravity)
 
 Completed opt-in Engine V2.6.5: camera/distortion forensics (no calibration bug found), canonical boundary deduplication + abstention (`room_01` abstains at `margin=0.1039`), raycasted frustum-occluded floor visibility (`78.1–91.4%` free direct), `counter_stone` roughness glare fix (`disable_roughness_map=True`), Studio `loadRoomPreset` URL check + top-5 camera candidates (`22/22` unique fresh PNGs), 12-run mixed-room memory loop (`peak=1247.56 MB`), `367/2` Python + `22/22` Node + `6/6` GLBs, and `docs/blind_validation_protocol.md`. **Next**: verify CI, freeze V2.6.5, and (only after explicit user authorization) execute one blind validation pass on reserved `friend_bedroom_02.mp4` before Engine V3.0 multi-room work on `friend_full_house_01.mp4`.

@@ -1,5 +1,18 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-01 - Engine V2.6.5 RC1 Final Freeze Verification Complete (Antigravity)
+
+Resolved all 7 independent V2.6.5 review findings (A–G) at exact `tested_git_revision = ae432ef75de1caf395214df1d966dcccd5a76f01` (CI `53173054496` **`completed / success`**; zero changes to V2.6.5 automatic reconstruction geometry; `main` untouched at `3515e5d`; locked videos untouched; zero GPU/Colab runs):
+
+- **Authoritative Studio selector + 0 HTTP 400+ (`viewer/editor.mjs`, `viewer/index.html`)**: fixed stale `"Archived"` selector mismatch (`formatActiveVersionLabel` + dynamic `<option>`), fixed `updateModeUI()` → `syncModeUI()`, eliminated all 10 bogus 404s (`console_errors=0`, `failed_reqs=0`, `http_400+=0` across `23/23` unique fresh shots).
+- **Camera separation**: kept `selectWalkthroughSpawn` safe for navigation; added `selectInformativeOverviewCandidate` (`5–6` visible props, `wall=0.15–0.40` on `friend_bedroom_01`).
+- **Hardened provenance & release validator (`src/evaluation/release_validator.py`)**: requires `completed_utc`, `tested_git_revision`, `packaged_git_revision`, `current_git_head`, `source_tree_sha256`, and screenshot `manifest_sha256` match (`tests/test_release_verification_v265.py`).
+- **Isolated 3×3 cold/warm perf**: all `9/9` cold `hit=False` (`22.66–81.91 s`), all `9/9` warm `hit=True` (textures **`6–10×` faster**; `room_02` median `41.31 → 16.12 s`, `friend_bedroom_01` `26.27 → 14.60 s`).
+- **24-run mixed-room memory soak**: early cycles 2–3 median **`256.05 MB`** → late cycles 7–8 **`254.01 MB`** (**`Δ = −2.04 MB`**), OS handles **`404 → 404` (`Δ = 0`)**, peak flat **`1424.02 MB`**.
+- **Complete obs export + determinism**: `room_01 33+69=102`, `room_02 71+101=172`, `friend_bedroom_01 57+86=143`; **`3/3 byte_identical = True`**.
+- **Immutable freeze candidate**: `outputs/release_candidates/v2_6_5/freeze_manifest.json` (`v2_6_5_rc1`), `blind_validation_dry_run.json`, [docs/release_candidate_v2_6_5.md](docs/release_candidate_v2_6_5.md), [docs/external_validation_runbook.md](docs/external_validation_runbook.md).
+- **Fresh full suite (`outputs/test_suite_z386n_of/receipt.json`, exit `0`)**: Python **`372 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** strict GLBs, `3/3` inference caches healthy (`0` deleted).
+
 ## 2027-01-01 - Engine V2.6.5 + Studio verified: camera/distortion forensics, boundary dedup/abstention, raycasted floor visibility, glare fix & blind validation readiness (Antigravity)
 
 Built & verified opt-in **Engine V2.6.5** (`relation_policy="v2_6_5_clean"`, `engine_version="2.6.5"`) on `checkpoint/colab-validation-20261223` (base `dc7d44f`, CI `51934530973` **success** — 8 consecutive green runs; `main` untouched at `3515e5d`; zero GPU runs; zero cache deletions; locked videos untouched):

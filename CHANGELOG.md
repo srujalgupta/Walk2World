@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01 - Engine V2.6.5 RC1: release verification, Studio selector, 0-404 audit, overview camera & strict provenance (Antigravity)
+
+- `viewer/editor.mjs` & `viewer/index.html`: added `formatActiveVersionLabel` and `selectInformativeOverviewCandidate`; synced `#engineVersionSelect` authoritatively with active scene (dynamic option fallback); fixed `updateModeUI()` → `syncModeUI()`; eliminated speculative legacy sidecar fetches causing 404 console logs (`http_400+=0`).
+- `src/evaluation/release_validator.py`: added `compute_source_tree_sha256`, `validate_provenance`, required `completed_utc` (ordered after staleness check), exit-code checks, and screenshot `manifest_sha256` validation.
+- Added `tests/test_release_verification_v265.py` (`5/5`), JS test #23 in `tests/test_studio_editor.mjs`, `docs/release_candidate_v2_6_5.md`, `docs/external_validation_runbook.md`, and updated `docs/memory_stability_report.md` & `docs/known_limitations.md`.
+
 ## 2027-01-01 - Engine V2.6.5 + Studio: forensics, boundary dedup/abstention, raycasted floor visibility, glare fix & camera candidates (Antigravity)
 
 - `src/boundary_hypotheses.py`: added `_canonical_poly_key` deduplication (start/winding/collinear invariant, `generation_methods` provenance) and confidence-based abstention (`min_margin_to_override=0.25`).

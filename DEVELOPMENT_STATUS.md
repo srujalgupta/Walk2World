@@ -1,5 +1,13 @@
 # Walk2World development status
 
+## 2027-01-01 - Engine V2.6.5 RC1 Final Freeze Verified (Antigravity)
+
+- **Tested Git SHA / CI**: `ae432ef` (`53173054496`) **`completed / success`**.
+- **Suite (`outputs/test_suite_z386n_of/receipt.json`, exit `0`)**: Python **`372 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** strict GLBs, **`3/3`** byte-identical determinism.
+- **Playwright RC1**: **`23/23` unique shots**, authoritative selector verified, **`console_errors=0`**, **`failed_reqs=0`**, **`http_400+=0`**.
+- **24-run soak**: early `256.05 MB` → late `254.01 MB` (`Δ = −2.04 MB`), handles `404 → 404`, peak flat `1424.02 MB`.
+- **Freeze & runbook**: `outputs/release_candidates/v2_6_5/freeze_manifest.json`, `docs/release_candidate_v2_6_5.md`, `docs/external_validation_runbook.md`.
+
 ## 2027-01-01 - Engine V2.6.5 + Studio verified across all 3 rooms (Antigravity)
 
 - **CI baseline**: `dc7d44f` (`51934530973`) **completed / success** (8 consecutive green runs).

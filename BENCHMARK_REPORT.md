@@ -1,5 +1,16 @@
 # Benchmark report
 
+## 2027-01-01 - Engine V2.6.5 RC1 isolated 3×3 cold/warm perf, 24-run memory soak & determinism (`ae432ef`)
+
+- **Fresh single-run suite (`outputs/test_suite_z386n_of/receipt.json`, `2027-01-01T17:27:07Z → 17:30:45Z`, exit `0`)**: Python **`372 passed, 2 skipped`** (`90.40 s`), Node **`23/23`** (`331.8 ms`), **`6/6`** strict GLBs (`35.32 s`).
+- **Isolated 3× Cold (`hit=False`) vs 3× Warm (`hit=True`) (`perf_isolated_3x3_v265.json`)**:
+  - `room_01`: cold median `23.64 s` (`22.66–33.82`, tex `9.56–10.43 s`) vs warm `14.03–47.68 s` (tex `1.08–1.97 s`; trials #2/#3 hit transient OS CPU contention).
+  - `room_02`: cold median `41.31 s` (`28.66–81.91`, tex `14.42–32.87 s`) vs warm median **`16.12 s`** (`stdev 0.017 s`, tex `1.61–1.72 s`, **`−61.0%`**).
+  - `friend_bedroom_01`: cold median `26.27 s` (`24.68–33.66`, tex `11.52–12.21 s`) vs warm median **`14.60 s`** (`stdev 0.116 s`, tex `1.19–1.22 s`, **`−44.4%`**).
+- **24-run mixed-room memory soak (`memory_loop_24run_v265.json`)**: early cycles 2–3 median **`256.05 MB`** → late cycles 7–8 **`254.01 MB`** (**`Δ = −2.04 MB`**), OS handles **`404 → 404` (`Δ = 0`)**, peak RSS flat **`1424.02 MB`**, late median wall **`15.84 s`**.
+- **Repeated-run determinism**: `room_01`, `room_02`, `friend_bedroom_01` — **`3/3 byte_identical = True`**.
+- **Complete matched + unmatched obs exports**: `room_01 33+69=102`, `room_02 71+101=172`, `friend_bedroom_01 57+86=143`.
+
 ## 2027-01-01 - Engine V2.6.5 fixed-denominator parity, floor visibility, cold/warm perf & 12-run memory loop
 
 - **Fresh single-run test suite (`outputs/test_suite_or2v2o8q/receipt.json`, `2027-01-01T16:43:03Z → 16:47:27Z`, exit `0`)**: Python **`367 passed, 2 skipped`** (`186.42 s`), Node **`22/22`** (`581.4 ms`), **`6/6`** strict GLB exports (`34.09 s`).

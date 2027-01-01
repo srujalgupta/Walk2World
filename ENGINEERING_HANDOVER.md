@@ -1,5 +1,13 @@
 # Engineering handover
 
+## 2027-01-01 - Engine V2.6.5 RC1 Final Freeze Ready (Antigravity)
+
+- **Tested candidate**: `v2_6_5_rc1` at `ae432ef75de1caf395214df1d966dcccd5a76f01` (CI `53173054496` `success`).
+- **All 7 review findings (A–G) resolved** with zero changes to automatic V2.6.5 geometry (`room_01`/`room_02`/`friend_bedroom_01` identical to V2.6.4 geometry): authoritative selector, 0 HTTP 400+ errors, isolated 3×3 cold/warm perf, 24-run soak (`Δ = −2.04 MB`, handles `404→404`), matched+unmatched obs export, separated overview camera, strict `release_validator.py`, `freeze_manifest.json`, and blind validation dry-run.
+- **Fresh suite (`outputs/test_suite_z386n_of/receipt.json`, exit `0`)**: Python `372/2`, Node `23/23`, `6/6` GLBs, `3/3` byte-identical determinism, `3/3` caches healthy.
+- **Final private archive**: `outputs/review/v2_6_5_final_freeze_review.zip` (gitignored, `< 20 MB`, strictly validated).
+- **Next**: await explicit user review & authorization before unlocking `friend_bedroom_02.mp4` for ONE free-tier Colab T4 blind validation run (`docs/external_validation_runbook.md`).
+
 ## 2027-01-01 - Engine V2.6.5 + Studio verified (Antigravity)
 
 - Added opt-in `relation_policy="v2_6_5_clean"` (`engine_version="2.6.5"`):
