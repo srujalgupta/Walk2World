@@ -517,6 +517,7 @@ def load_stylized_pbr_material(
     roughness_override: float | None = None,
     tint_strength: float = 0.35,
     apply_theme: bool = True,
+    disable_roughness_map: bool = False,
 ) -> PBRMaterial:
     """Load a CC0 Poly Haven material (or deterministic fallback), apply style preset, and return PBRMaterial."""
     root = Path(assets_dir)
@@ -547,7 +548,7 @@ def load_stylized_pbr_material(
 
     # Pack glTF 2.0 metallicRoughnessTexture: G=roughness, B=metallic (0 for dielectric surfaces)
     rough_img = None
-    if rough_raw is not None:
+    if rough_raw is not None and not disable_roughness_map:
         r_arr = np.asarray(rough_raw, dtype=np.uint8)
         mr_arr = np.stack([np.full_like(r_arr, 255), r_arr, np.zeros_like(r_arr)], axis=-1)
         rough_img = Image.fromarray(mr_arr)

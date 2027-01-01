@@ -563,6 +563,79 @@ export function selectWalkthroughSpawn(m, { radiusM = 0.28, playerHeightM = 1.75
   return { x: fx, y: fy, z: fz, yaw: 0, clear: false, sightline_m: 0, visible_props: 0, visible_openings: 0, source: "fallback_centroid" };
 }
 
+/**
+ * Return up to `k` spatially distinct, highest-ranked interior camera candidates
+ * with full component composition scores for visual review & verification.
+ */
+export function selectTopCameraCandidates(
+  m,
+  { k = 5, radiusM = 0.28, playerHeightM = 1.75, minSepM = 0.55 } = {},
+) {
+  const poly = m?.floor?.polygon_xz ?? [];
+  if (poly.length < 3) return [];
+  const fy = Number(m?.floor?.y ?? 0);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [px, pz] of poly) {
+    if (px < x0) x0 = px; if (px > x1) x1 = px;
+    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+  }
+  const span = Math.max(x1 - x0, z1 - z0, 0.5);
+  const step = Math.max(0.20, Math.min(0.35, span / 16));
+  const all = [];
+  for (const radTry of [radiusM, 0.22, 0.14]) {
+    for (let x = x0 + 0.18; x <= x1 - 0.18; x += step) {
+      for (let z = z0 + 0.18; z <= z1 - 0.18; z += step) {
+        if (!isWalkPositionClear(m, x, z, radTry, { playerHeightM }).clear) continue;
+        let minWall = 3.0;
+        for (const w of m.walls ?? []) {
+          const [ax, az] = w.start_xz, [bx, bz] = w.end_xz;
+          minWall = Math.min(minWall, pointToSegDist(x, z, ax, az, bx, bz));
+        }
+        let bestYaw = 0, bestInfo = { sightline_m: -1, visible_props: 0, visible_openings: 0, viewpoint_score: -1 };
+        for (let i = 0; i < 12; i++) {
+          const y = (i * Math.PI) / 6;
+          const info = scoreWalkthroughViewpoint(m, x, z, y, { playerHeightM });
+          if (info.viewpoint_score > bestInfo.viewpoint_score) {
+            bestInfo = info;
+            bestYaw = y;
+          }
+        }
+        const wideBonus = isWalkPositionClear(m, x, z, radTry + 0.18, { playerHeightM }).clear ? 0.8 : 0.0;
+        const score = Math.min(minWall, 1.5) * 1.1 + bestInfo.viewpoint_score * 0.95 + wideBonus;
+        all.push({
+          x: Number(x.toFixed(4)),
+          y: fy,
+          z: Number(z.toFixed(4)),
+          yaw: Number(bestYaw.toFixed(4)),
+          yaw_deg: Number(((bestYaw * 180) / Math.PI).toFixed(1)),
+          min_wall_m: Number(minWall.toFixed(3)),
+          clearance_tier_m: radTry,
+          score: Number(score.toFixed(3)),
+          ...bestInfo,
+        });
+      }
+    }
+    if (all.length >= k) break;
+  }
+  all.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const cand of all) {
+    if (picked.every((p) => Math.hypot(p.x - cand.x, p.z - cand.z) >= minSepM)) {
+      picked.push({ rank: picked.length + 1, ...cand });
+      if (picked.length >= k) break;
+    }
+  }
+  if (picked.length < k) {
+    for (const cand of all) {
+      if (!picked.some((p) => Math.hypot(p.x - cand.x, p.z - cand.z) < 0.15)) {
+        picked.push({ rank: picked.length + 1, ...cand });
+        if (picked.length >= k) break;
+      }
+    }
+  }
+  return picked;
+}
+
 export function createProjectEnvelope(scene, { label = "autosave" } = {}) {
   return {
     walk2world_studio_project: true,

@@ -93,12 +93,46 @@ def _score_hypothesis(
     }
 
 
+def _canonical_poly_key(poly: sg.Polygon, tol: float = 0.02) -> tuple[tuple[int, int], ...]:
+    """Canonical hashable key invariant to starting vertex, winding, and collinear vertices."""
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    simp = poly.simplify(tol * 0.5, preserve_topology=True)
+    if not isinstance(simp, sg.Polygon) or simp.is_empty:
+        return ()
+    coords = _poly_ccw_list(simp)
+    rounded = [(int(round(x / tol)), int(round(z / tol))) for x, z in coords]
+    # Remove duplicate consecutive points
+    cleaned: list[tuple[int, int]] = []
+    for pt in rounded:
+        if not cleaned or pt != cleaned[-1]:
+            cleaned.append(pt)
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1]:
+        cleaned.pop()
+    if not cleaned:
+        return ()
+    # Rotate to lexicographically smallest starting vertex
+    min_i = min(range(len(cleaned)), key=lambda i: cleaned[i])
+    return tuple(cleaned[min_i:] + cleaned[:min_i])
+
+
 def evaluate_boundary_hypotheses(
     current_poly_xz: list[list[float]],
     boundary_diagnostics: dict[str, Any] | None,
     camera_centers_m: list[list[float]] | None,
+    *,
+    deduplicate: bool = True,
+    min_margin_to_override: float = 0.25,
 ) -> dict[str, Any]:
-    """Generate and score alternative floor-plan hypotheses without circular furniture bias."""
+    """Generate, deduplicate, and score alternative floor-plan hypotheses without circular furniture bias.
+
+    When `deduplicate=True` (Engine V2.6.5), geometrically equivalent polygons
+    (different start vertex, reversed winding, or collinear vertices) are merged
+    preserving `generation_methods` provenance so they are never double-counted.
+    Includes an explicit confidence-based abstention policy: retains `current_fitted`
+    unless a distinct alternative beats it by `>= min_margin_to_override` without
+    introducing severe aspect/wall instability.
+    """
     if len(current_poly_xz) < 3 or not isinstance(boundary_diagnostics, dict):
         return {"available": False, "hypotheses": [], "selected": "current_fitted"}
     cells = boundary_diagnostics.get("cells") or []
@@ -160,18 +194,49 @@ def evaluate_boundary_hypotheses(
         if isinstance(ext_u, sg.Polygon) and abs(ext_u.area - cur_poly.area) > 0.05:
             candidates.append(("expanded_opening_cells", ext_u.simplify(0.01, preserve_topology=True), "Adds rejected borderline cells containing architectural opening views"))
 
-    scored = [
-        _score_hypothesis(name, poly, cells, inlier_cams, raw_description=desc)
-        for name, poly, desc in candidates
-    ]
+    dedup_count = 0
+    if deduplicate:
+        unique_map: dict[tuple[tuple[int, int], ...], dict[str, Any]] = {}
+        for name, poly, desc in candidates:
+            key = _canonical_poly_key(poly)
+            if key in unique_map:
+                unique_map[key]["generation_methods"].append(name)
+                dedup_count += 1
+            else:
+                unique_map[key] = {"name": name, "poly": poly, "desc": desc, "generation_methods": [name]}
+        scored = []
+        for entry in unique_map.values():
+            row = _score_hypothesis(entry["name"], entry["poly"], cells, inlier_cams, raw_description=entry["desc"])
+            row["generation_methods"] = entry["generation_methods"]
+            scored.append(row)
+    else:
+        scored = []
+        for name, poly, desc in candidates:
+            row = _score_hypothesis(name, poly, cells, inlier_cams, raw_description=desc)
+            row["generation_methods"] = [name]
+            scored.append(row)
+
     scored.sort(key=lambda h: h.get("total_score", -999.0), reverse=True)
     best = scored[0] if scored else None
-    cur_row = next((h for h in scored if h["hypothesis"] == "current_fitted"), None)
+    cur_row = next((h for h in scored if "current_fitted" in (h.get("generation_methods") or [h["hypothesis"]])), None)
+    margin = round((best["total_score"] - cur_row["total_score"]), 4) if (best and cur_row) else 0.0
+    abstain = bool(best and cur_row and best["hypothesis"] != cur_row["hypothesis"] and margin < min_margin_to_override)
+    selected = cur_row["hypothesis"] if (abstain or not best) else best["hypothesis"]
+    abstention_reason = (
+        f"margin={margin:.4f} < min_margin={min_margin_to_override:.2f}; retaining current_fitted to avoid unsupported wall/aspect distortion"
+        if abstain else None
+    )
     return {
         "available": True,
         "circular_furniture_bias_excluded": True,
+        "deduplicated": deduplicate,
+        "duplicate_candidates_merged": dedup_count,
+        "unique_hypothesis_count": len(scored),
         "best_hypothesis": best["hypothesis"] if best else "current_fitted",
+        "selected_hypothesis": selected,
+        "abstained": abstain,
+        "abstention_reason": abstention_reason,
         "current_rank": (scored.index(cur_row) + 1) if cur_row in scored else None,
-        "score_margin_vs_current": round((best["total_score"] - cur_row["total_score"]), 4) if (best and cur_row) else 0.0,
+        "score_margin_vs_current": margin,
         "hypotheses": scored,
     }
