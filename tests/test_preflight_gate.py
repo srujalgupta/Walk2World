@@ -81,10 +81,15 @@ def test_decision_logic_blocks_on_unresolved_technical_gate() -> None:
 
 
 def test_incorrect_candidate_revision_rejected() -> None:
+    import subprocess
     from tools.preflight_gate import verify_four_dir_equivalence
+    short_head = subprocess.run(
+        ["git", "rev-parse", "--short=7", "HEAD"],
+        check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    ).stdout.strip()
     with pytest.raises(ValueError, match="revision mismatch"):
         verify_four_dir_equivalence(
             pathlib.Path("."),
-            "ae432ef",  # abbreviated != full 40-char frozen revision string
+            short_head,  # abbreviated != full 40-char revision string (works on shallow clones too!)
             expected_original_raw_sha256="0" * 64,
         )

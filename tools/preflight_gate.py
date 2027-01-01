@@ -133,17 +133,17 @@ def verify_four_dir_equivalence(
 ) -> dict[str, Any]:
     """Compare active workspace against immutable Git blobs at `frozen_rev`."""
     root = root.resolve()
-    rev_check = subprocess.check_output(
+    rev_check = subprocess.run(
         ["git", "rev-parse", "--verify", f"{frozen_rev}^{{commit}}"],
-        cwd=root, text=True, stdin=subprocess.DEVNULL,
-    ).strip()
+        cwd=root, check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    ).stdout.strip()
     if rev_check != frozen_rev:
         raise ValueError(f"Candidate revision mismatch: resolved {rev_check} != expected {frozen_rev}")
 
-    ls_out = subprocess.check_output(
+    ls_out = subprocess.run(
         ["git", "ls-tree", "-r", frozen_rev, "--", *folders],
-        cwd=root, text=True, stdin=subprocess.DEVNULL,
-    )
+        cwd=root, check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    ).stdout
     blob_meta: dict[str, tuple[str, str]] = {}
     for line in ls_out.splitlines():
         meta, path = line.split("\t", 1)
@@ -169,7 +169,10 @@ def verify_four_dir_equivalence(
 
     for rel in all_paths:
         mode, oid = blob_meta.get(rel, (None, None))
-        b_bytes = subprocess.check_output(["git", "cat-file", "blob", oid], cwd=root, stdin=subprocess.DEVNULL) if oid else None
+        b_bytes = subprocess.run(
+            ["git", "cat-file", "blob", oid],
+            cwd=root, check=True, capture_output=True, stdin=subprocess.DEVNULL,
+        ).stdout if oid else None
         d_bytes = disk_files[rel].read_bytes() if rel in disk_files else None
         row = classify_file_against_blob(rel, b_bytes, d_bytes)
         row["git_mode"] = mode
