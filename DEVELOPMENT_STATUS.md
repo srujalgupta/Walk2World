@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-01 - Project Cleanup Stage B Complete (Antigravity)
+
+- **Active workspace**: `8.222 GB → 5.247 GB` (`−36.2%`); **`7,758` files (`3,056.79 MB`)** reversibly quarantined (`100%` SHA-256 verified; `0` deletions; `0` caches cleared).
+- **Protected & RC1**: `3/3` inference caches `healthy: true`; `src/`/`viewer/` **`0` lines changed vs frozen `ae432ef`**.
+- **Post-cleanup verification**: Python cleanup/storage/RC1/V2.6.5 tests passed, Node **`23/23`**, offline Chromium Studio passed.
+
 ## 2027-01-01 - Engine V2.6.5 RC1 Final Freeze Verified (Antigravity)
 
 - **Tested Git SHA / CI**: `ae432ef` (`53173054496`) **`completed / success`**.

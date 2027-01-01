@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01 - Project Cleanup Stage B: reversible quarantine, output catalog & storage docs (Antigravity)
+
+- Added `tools/project_cleanup.py` (`--dry-run` default, `--quarantine`, `--verify`, `--restore`; no permanent deletion; symlink/traversal/protected-path guards) and `tests/test_project_cleanup.py` (`3/3`).
+- Added `tools/output_catalog.py` read-only storage classifier.
+- Added `docs/project_cleanup_stage_b.md`, `docs/storage_management.md`, and `docs/archive_and_recovery.md`.
+- Zero edits to frozen `src/` or `viewer/` (`ae432ef`).
+
 ## 2027-01-01 - Engine V2.6.5 RC1: release verification, Studio selector, 0-404 audit, overview camera & strict provenance (Antigravity)
 
 - `viewer/editor.mjs` & `viewer/index.html`: added `formatActiveVersionLabel` and `selectInformativeOverviewCandidate`; synced `#engineVersionSelect` authoritatively with active scene (dynamic option fallback); fixed `updateModeUI()` → `syncModeUI()`; eliminated speculative legacy sidecar fetches causing 404 console logs (`http_400+=0`).

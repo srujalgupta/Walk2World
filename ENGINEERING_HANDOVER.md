@@ -1,5 +1,12 @@
 # Engineering handover
 
+## 2027-01-01 - Project Cleanup Stage B Complete (Antigravity)
+
+- Reversibly quarantined **`7,758` files (`3,056.79 MB`)** to `<USER_HOME>\Walk2World_Quarantine\20270101_stage_b\` (`100%` SHA-256 verified; `0` permanent deletions; `0` caches cleared; `0` physical disk bytes reclaimed yet on same volume `C:\`).
+- Active workspace dropped `8.222 GB → 5.247 GB` (`−36.2%`). Frozen `src/` & `viewer/` remain **100% identical to `ae432ef`**.
+- Restore anytime via: `python -m tools.project_cleanup --manifest "<USER_HOME>\Walk2World_Quarantine\20270101_stage_b\transaction_manifest.json" --restore`.
+- **Next**: ready for V2.7 blind validation on reserved `friend_bedroom_02.mp4` once user authorizes one free Colab T4 run (`docs/external_validation_runbook.md`).
+
 ## 2027-01-01 - Engine V2.6.5 RC1 Final Freeze Ready (Antigravity)
 
 - **Tested candidate**: `v2_6_5_rc1` at `ae432ef75de1caf395214df1d966dcccd5a76f01` (CI `53173054496` `success`).

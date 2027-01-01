@@ -1,5 +1,12 @@
 # Benchmark report
 
+## 2027-01-01 - Project Cleanup Stage B storage accounting (reversible quarantine, zero deletions)
+
+- Active workspace (excl. `.git`): `8,418.88 MB (30,996 files)` → **`5,372.77 MB (23,241 files)`** (`−3,046.11 MB` / `−36.2%`).
+- Reversibly quarantined (`<USER_HOME>\Walk2World_Quarantine\20270101_stage_b\`): **`7,758` files / `3,056.79 MB`** (`webgl_*` `726.08 MB`, perf/mem runs `1,523.06 MB`, duplicate `validation_*` GLBs `807.64 MB`).
+- Post-move SHA-256 verification: **`7,758 / 7,758` matched**. Physical disk reclaimed: **`0` bytes** (same volume `C:\`).
+- Deferred historical archive candidates: `21` dirs / `2,380.61 MB`. Details: `docs/project_cleanup_stage_b.md`.
+
 ## 2027-01-01 - Engine V2.6.5 RC1 isolated 3×3 cold/warm perf, 24-run memory soak & determinism (`ae432ef`)
 
 - **Fresh single-run suite (`outputs/test_suite_z386n_of/receipt.json`, `2027-01-01T17:27:07Z → 17:30:45Z`, exit `0`)**: Python **`372 passed, 2 skipped`** (`90.40 s`), Node **`23/23`** (`331.8 ms`), **`6/6`** strict GLBs (`35.32 s`).

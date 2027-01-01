@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-01 - Project Cleanup Stage B Complete (Antigravity)
+
+Reversibly quarantined `3,056.79 MB` (`7,758` files) of ephemeral WebGL, repeated perf/soak runs, and exact-dup validation GLBs while preserving all caches, inference outputs, baseline evidence, and frozen V2.6.5 RC1 (`ae432ef`). Next: optional future cold archival (`21` dirs / `2,380.61 MB`) or user-authorized single blind T4 validation pass on reserved `friend_bedroom_02.mp4` (`docs/external_validation_runbook.md`).
+
 ## 2027-01-01 - Engine V2.6.5 RC1 Frozen & Blind Validation Ready (Antigravity)
 
 Completed final release verification (findings A–G resolved at `ae432ef`, CI `53173054496` green, 3×3 isolated cold/warm perf, 24-run soak `Δ = −2.04 MB` / handles `404→404`, complete obs export, `3/3` determinism, `372/2` Python + `23/23` Node + `6/6` GLBs, `0` HTTP 400+ errors, `freeze_manifest.json`, `external_validation_runbook.md`). **Next**: stop here until explicit user authorization unlocks `friend_bedroom_02.mp4` for one blind T4 validation pass (V2.7); `friend_full_house_01.mp4` stays reserved for V3.0.

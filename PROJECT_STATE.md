@@ -1,5 +1,14 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-01 - Project Cleanup Stage B complete: 3.06 GB reversibly quarantined, 0 deletions, RC1 intact (Antigravity)
+
+Executed controlled, 100% reversible Stage B quarantine (`tools/project_cleanup.py`, `tools/output_catalog.py`, `tests/test_project_cleanup.py`):
+- **Active workspace (excl. `.git`)**: `8,418.88 MB (30,996 files)` → **`5,372.77 MB (23,241 files)`** (**`−36.2%`**).
+- **Quarantined (`<USER_HOME>\Walk2World_Quarantine\20270101_stage_b\`)**: **`7,758` files / `3,056.79 MB`** (`726.08` `webgl_*`, `1,523.06` perf/mem runs, `807.64` exact-dup `validation_*` GLBs); **`7,758 / 7,758` SHA-256 verified**; physical disk reclaimed = `0` bytes (same-volume quarantine).
+- **Protected & untouched**: all `3/3` raw inference caches (`healthy: true`), all `12` isolated derivative texture caches, all `41` `validation_*` `report.json`s + canonical/unique GLBs, `v2_6_5_final_freeze_review.zip` (`bad_crc=None`), **`0` lines changed in frozen `src/`/`viewer/` vs `ae432ef`**.
+- **Deferred future cold-archive candidates**: `21` historical dirs (`2,380.61 MB`, not moved).
+- **Post-cleanup checks**: `project_cleanup`, `storage_audit`, `release_verification_v265`, `engine_v2_6_5` Python passed; Node **`23/23`**; offline Chromium Studio passed. Docs: `docs/project_cleanup_stage_b.md`, `docs/storage_management.md`, `docs/archive_and_recovery.md`.
+
 ## 2027-01-01 - Engine V2.6.5 RC1 Final Freeze Verification Complete (Antigravity)
 
 Resolved all 7 independent V2.6.5 review findings (A–G) at exact `tested_git_revision = ae432ef75de1caf395214df1d966dcccd5a76f01` (CI `53173054496` **`completed / success`**; zero changes to V2.6.5 automatic reconstruction geometry; `main` untouched at `3515e5d`; locked videos untouched; zero GPU/Colab runs):
