@@ -1,5 +1,17 @@
 # Benchmark report
 
+## 2027-01-02 - V2.7 blind external validation (`friend_bedroom_02`, frozen `v2_6_5_rc1` @ `ae432ef`)
+
+- **GPU session (`a9b254b5a58e4d77802a33ba665d621a`, Tesla T4, `allow_downloads=false`, released `active_assignments=0`)**: `selection 58.54 s`, `vggt 82.75 s` (`9.75 GiB` alloc / `13.96 GiB` res), `dino 35.45 s` (`264→233`), `sam 14.01 s` (`16/16` masks); total `190.74 s`.
+- **Capture quality**: `1080×1920`, `59.99 fps`, `19.60 s`, `median_sharpness=736.13`, `blurry=0.0`, `weak_overlap=1/23`, `repaired_cameras=0/16`.
+- **8-version fixed-denominator replay (`n=141`, identical raw predictions `22/22` SHA-256 verified)**:
+  - `legacy`: `9.9059 m²`, `ceil 2.581 m`, `6/2/0/1/12`, `vol 0.7414 m³`, `83/141`, `mIoU 0.3945`, `zIoU 0.2322`, `cErr 0.1071`.
+  - `v2_5`–`v2_6_2`: `9.8539 m²`, `ceil 2.594 m`, `6/2/0/1/12`, `vol 0.7736 m³`, `85/141`, `mIoU 0.4005`, `zIoU 0.2414`, `cErr 0.1051`.
+  - `v2_6_3`–`v2_6_5`: `9.8539 m²`, `ceil 2.594 m`, `6/2/0/1/12`, `vol 0.7736 m³`, `phys_ov 6`, `81/141`, `mIoU 0.4155`, `zIoU 0.2387`, `cErr 0.1022`.
+- **Common-obs separation**: `legacy → v2_6_5` (`n=79`): `0.4096 → 0.4219 (+0.0123)`; `v2_6_2 → v2_6_5` (`n=81`): `0.4155 → 0.4155 (Δ=0.0000)` (4 dropped `tv` matches after thinning `Tv_01`).
+- **Local CPU timing & floor visibility (`v2_6_5`)**: cold `87.22 s` → warm `15.45 s` (`−82.3%`; warm cache hit bug omits `props[i].texture_source`); raycasted direct free floor `3.2215 m²` (`48.57%`), occluded `3.4110 m²`.
+- Details: `docs/external_blind_02_validation_report.md`, `docs/v2_7_generalization_assessment.md`.
+
 ## 2027-01-01 - V2.7 final authorization readiness verification
 
 - **4-dir frozen source equivalence (`src/`, `viewer/`, `tools/`, `tests/` vs `ae432ef`)**: original raw hash **`7e09bd56...` reproduced bit-for-bit (`True`)**; immutable canonical Git-blob LF hash **`15ba362e...`** (`127` exact, `23` CRLF-only text, `0` content/binary/missing diffs, `7` allowlisted post-freeze `tools/`+`tests/` files).

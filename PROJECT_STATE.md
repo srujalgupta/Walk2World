@@ -1,5 +1,15 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - V2.7 Official Blind External Validation Complete (`friend_bedroom_02`, Frozen V2.6.5 RC1) (Antigravity)
+
+Executed the **single authorized free-tier Colab T4 GPU session** (`a9b254b5a58e4d77802a33ba665d621a`, `190.74 s` GPU stages, runtime released / `active_assignments: 0`) on previously locked **`friend_bedroom_02.mp4`** using frozen **`v2_6_5_rc1`** (`ae432ef75de1caf395214df1d966dcccd5a76f01`, `relation_policy="v2_6_5_clean"`, zero tuning/hints). **`friend_full_house_01.mp4` remains strictly locked.**
+
+- **Integrity & blind freeze**: `22/22` raw inference SHA-256 verified; Mode A V2.6.5 RC1 manifest SHA-256 **`3dc81bcc94a54808cfbc3b577042fa7cf5463cddd6e5ea2543573bcf1e88afe7`** locked in `blind_freeze_receipt.json` **before** historical replays or keyframe visual inspection. All `4/4` inference caches healthy (`0` deleted, quarantine intact).
+- **Capture quality (cleanest room yet)**: `1080×1920`, `59.99 fps`, `19.60 s`, `median_sharpness=736.13`, `blurry=0.0`, `weak_overlap=1/23`, **`repaired_cameras=0/16`**.
+- **8-version fixed-denominator replay (`n=141`)**: `legacy` `9.9059 m²`, `83/141`, `mIoU 0.3945`, `zIoU 0.2322`, `vol 0.7414 m³` → `v2_5..v2_6_2` `9.8539 m²`, `85/141`, `mIoU 0.4005`, `zIoU 0.2414`, `vol 0.7736 m³` → `v2_6_3..v2_6_5` `9.8539 m²`, `6W/2D/0Amb/1Win/12P`, `81/141`, `mIoU 0.4155`, `zIoU 0.2387`, `cErr 0.1022` (`v2_6_2→v2_6_5` common `n=81`, `Δ=0.0000`; `+0.0150` lift solely from thinning `Tv_01` dropping 4 low-IoU `tv` matches; `legacy→v2_6_5` common `n=79`, **`+0.0123`** genuine gain).
+- **Honest generalization verdict (`docs/external_blind_02_validation_report.md`, `docs/v2_7_generalization_assessment.md`)**: L-shaped corridor geometry (`9.85 m²`), pose quality, shrine door suppression, zero false `adjacent_room` bleed, and authoritative Studio selector **generalized**. Semantic validation (`0` rejections: ceiling-height `Stove_01` at `y=2.19 m`, giant AC/curtain `Appliance_01`), duplicate merging (`0` merged: `Desk_01×Counter_01` `cont=1.0`), wardrobe-door rejection (`Door_02` = hinged wardrobe), and framed-art window rejection (`Window_01` = portrait) **failed to generalize**. Real bug found: warm derivative texture cache hit omitted `props[i].texture_source` (cold `87.22 s` → warm `15.45 s`).
+- **Frozen `src/` & `viewer/`**: 100% untouched vs `ae432ef`.
+
 ## 2027-01-01 - V2.7 Final Authorization Readiness: failed freeze gate resolved -> READY_FOR_AUTHORIZATION (Antigravity)
 
 - **Root cause of detached-worktree hash diff (`b2288b4b...` vs `7e09bd56...`)**: `core.autocrlf = true` with no `.gitattributes`; `23` of `150` files at `ae432ef` were CRLF on disk and `127` were LF. Fresh checkout converted all text files to CRLF.

@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-02 - V2.7 Blind External Validation Complete (`friend_bedroom_02`, Frozen V2.6.5 RC1) (Antigravity)
+
+- **GPU session**: single authorized free T4 (`a9b254b5a58e4d77802a33ba665d621a`, `190.74 s` GPU stages, runtime released / `active_assignments: 0`). **`friend_full_house_01.mp4` strictly locked.**
+- **Blind Mode A baseline (`ae432ef`, manifest `3dc81bcc...`)**: `9.8539 m²`, `6W/2D/0Amb/1Win/12P`, `0/16` cameras repaired, `81/141` (`mIoU 0.4155`, `zIoU 0.2387`, `cErr 0.1022`; `v2_6_2→v2_6_5` common `Δ=0.0000`, `legacy→v2_6_5` `+0.0123`), `direct_free=48.57%`, `4/4` inference caches healthy.
+- **Reports**: `docs/external_blind_02_validation_report.md`, `docs/v2_7_generalization_assessment.md`. Frozen `src/` & `viewer/` untouched.
+
 ## 2027-01-01 - V2.7 Final Authorization Readiness: READY_FOR_AUTHORIZATION (Antigravity)
 
 - **Freeze gate resolved**: exact original raw hash `7e09bd56...` reproduced (`True`); canonical Git-blob LF hash `15ba362e...`; `127` exact, `23` CRLF-only text, `0` content/binary/missing diffs, `7` allowlisted post-freeze `tools/`+`tests/`.

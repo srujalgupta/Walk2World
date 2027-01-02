@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-02 - V2.7 blind external validation report & generalization assessment (`friend_bedroom_02`) (Antigravity)
+
+- Added `docs/external_blind_02_validation_report.md` and `docs/v2_7_generalization_assessment.md` documenting single-pass free T4 blind validation of frozen `v2_6_5_rc1` (`ae432ef`) on `friend_bedroom_02.mp4` (`a9b254b5a58e4d77802a33ba665d621a`, zero tuning, zero edits to frozen `src/`/`viewer/`, `friend_full_house_01.mp4` locked).
+
 ## 2027-01-01 - V2.7 final authorization readiness: strict preflight gate & 4-dir blob equivalence (Antigravity)
 
 - Added `tools/preflight_gate.py` (binary-safe Git-blob comparison + strict `READY_FOR_AUTHORIZATION` / `BLOCKED_TECHNICAL_VERIFICATION` decision logic) and `tests/test_preflight_gate.py` (`6/6`).

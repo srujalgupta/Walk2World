@@ -1,5 +1,12 @@
 # Engineering handover
 
+## 2027-01-02 - V2.7 Official Blind External Validation Complete (`friend_bedroom_02`) (Antigravity)
+
+- Single authorized free T4 run (`a9b254b5a58e4d77802a33ba665d621a`) **complete & runtime released** (`0` active assignments, `0` balance, `0` rate). **`friend_full_house_01.mp4` remains strictly locked.**
+- Frozen Mode A `v2_6_5_rc1` (`ae432ef`) manifest SHA-256 `3dc81bcc94a54808cfbc3b577042fa7cf5463cddd6e5ea2543573bcf1e88afe7` locked in `blind_freeze_receipt.json` before replays/visual inspection; `22/22` raw hashes verified; `4/4` inference caches healthy.
+- Key findings (`docs/external_blind_02_validation_report.md`, `docs/v2_7_generalization_assessment.md`): clean L-shaped boundary (`9.8539 m²`, `6W`), `0/16` cameras repaired, `81/141` (`mIoU 0.4155`, `zIoU 0.2387`; `v2_6_2→v2_6_5` common `Δ=0.0000`), `0` rejections (`Stove_01` at `y=2.19 m`, giant `Appliance_01`), `0` merges (`Desk_01×Counter_01` `cont=1.0`), `Door_02`=wardrobe, `Window_01`=portrait, cache-hit bug omitting `props[i].texture_source`.
+- **Next**: review `outputs/review/friend_bedroom_02_blind_review.zip` & `friend_bedroom_02_complete_review/`, then scope generalizable **Engine V2.8** fixes (no room hardcoding) for ceiling-height appliance/stove, cross-height AC/curtain split, co-located flat-top dedup, hinged-wardrobe door demotion, wall-art vs window gating, and texture-cache `texture_source` parity.
+
 ## 2027-01-01 - V2.7 Final Authorization Readiness: READY_FOR_AUTHORIZATION (Antigravity)
 
 - Resolved failed `frozen_worktree_hash_verified` gate: exact original raw hash `7e09bd56...` **reproduced** (`True`) over the `150` files tracked at `ae432ef`; immutable Git-blob LF hash `15ba362e...` established (`127` exact, `23` CRLF-only text, `0` content/binary/missing diffs).

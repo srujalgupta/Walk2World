@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - V2.7 Official Blind External Validation Complete (`friend_bedroom_02`) (Antigravity)
+
+Completed single-pass blind validation on unseen `friend_bedroom_02.mp4` (`a9b254b5a58e4d77802a33ba665d621a`, frozen `v2_6_5_rc1` @ `ae432ef`, runtime released, `friend_full_house_01.mp4` strictly locked). Clearly separated what generalized (L-shaped geometry, clean poses, shrine suppression, authoritative Studio selector, zero false `adjacent_room` bleed) from what failed (semantic false-positive rejection, cross-category flat-top dedup, hinged-wardrobe door demotion, wall-art vs window, `texture_source` cache-hit parity). **Next**: Engine V2.8 generalizable fixes validated across all 4 cached rooms (zero new GPU runs required) before unlocking `friend_full_house_01.mp4` for V3.0 multi-room work.
+
 ## 2027-01-01 - V2.7 Final Authorization Readiness: READY_FOR_AUTHORIZATION (Antigravity)
 
 Resolved the freeze hash discrepancy (`7e09bd56...` reproduced bit-for-bit over `150` tracked files at `ae432ef`; immutable Git-blob hash `15ba362e...`; `0` content/binary diffs), added strict `tools/preflight_gate.py` decision logic (`6/6` tests), and documented the exact single-pass V2.7 execution procedure. Stopped before GPU/Colab/locked recordings awaiting explicit authorization.
