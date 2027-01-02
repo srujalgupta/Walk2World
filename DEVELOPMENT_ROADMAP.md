@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - Engine V3.0 Alpha 3 Complete (14/14 CPU Conditions PASS — Ready for First Real T4 Run) (Antigravity)
+
+Resolved all Alpha 2 review findings: honest alignment status flags, genuine zero-fixture `window_house_bridge.py` (`9` windows → `8` edges → `4` rooms → connected GLB/nav, `max_t_err=0.044 m`), executable `tools/multi_window_gpu_worker.py` wiring real `src/gpu_inference.py` callbacks with hard auth/no-mock guards, conservative `52/60/64/68` rehearsals, and room-owned scored interior camera framing. **Next**: proceed directly to first user-authorized free-tier T4 validation on `friend_full_house_01.mp4` (`conservative`, `W=12, O=4`).
+
 ## 2027-01-02 - Engine V3.0 Alpha 2 Complete (Ready for Single-Session T4 Authorization Request) (Antigravity)
 
 Completed real cached inference integration, multi-window orchestrator with DINO/SAM dedup & hard GPU auth gate, corrected window math (`W+(N-1)*(W-O)`), conservative/balanced/high-detail T4 VRAM profiles, dual-sided video-derived `house.glb` textures, 90 s CPU rehearsal, 16-failure recovery suite, planar-vs-collinear observability, and `Desk_02` forensics. **`friend_full_house_01.mp4` strictly locked.** **Next**: user review of Alpha 2 packages and explicit single-session free T4 authorization decision (`conservative`, `W=12, O=4`).

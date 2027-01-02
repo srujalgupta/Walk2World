@@ -1,5 +1,13 @@
 # Changelog
 
+## 2027-01-02 - Engine V3.0 Alpha 3: automatic window-to-house bridge, executable GPU worker, honest status & scored interior framing (Antigravity)
+
+- `src/house_pipeline.py` (`27c483c`): separated `direct_fixture_poses` from `automatic_alignment_complete` / `global_alignment_complete` / `all_components_anchored`.
+- `src/window_house_bridge.py` & `src/synthetic_multiview_fixture.py` (`3d90e5c`): genuine zero-fixture multi-window reconstruction bridge with SHA-256 verification, pairwise `Sim(3)`, `Sim3PoseGraph`, room segmentation, doorway-plane clipping, shared geometry, GLB export, and navigation.
+- `tools/multi_window_gpu_worker.py` (`523d914`): executable production worker wiring real `src/gpu_inference.py` callbacks with sequential GPU cleanup, VRAM checks, hard auth token gate, and strict refusal of mock backends in production mode.
+- `src/house_rehearsal.py`, `tools/rehearse_v3_house.py`, `viewer/house.mjs`, `viewer/house_studio.html` (`b78389e`, `5ba3dfa`): wired rehearsal to automatic bridge (removed fixture shortcut) and added room-owned `selectBestInteriorViewpoint()`.
+- Added `tests/test_engine_v3_0_alpha3_m{1,2,3,4}.py` and 6 `docs/engine_v3_0_alpha3_*.md` reports.
+
 ## 2027-01-02 - Engine V3.0 Alpha 2: real cache adapter, multi-window orchestrator, exact window math, dual-sided video textures & 16-failure rehearsal (Antigravity)
 
 - `src/window_planner.py` & `src/gpu_planning.py` (`1e27c70`): fixed window coverage math (`W+(N-1)*(W-O)`) across `32..160` frames and added evidence-based T4 planning profiles (`conservative`, `balanced`, `high_detail`).

@@ -1,5 +1,15 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - Engine V3.0 Alpha 3 Complete: Automatic Window-to-House Bridge, Executable GPU Worker, Honest Alignment Status & Scored Interior Framing (Antigravity)
+
+Closed the independent Alpha 2 review finding (`rehearsal_report.json` fixture shortcut & misleading `global_alignment_complete=True` flag) across focused commits `27c483c`, `3d90e5c`, `523d914`, `b78389e`, `5ba3dfa` (CPU-only; zero GPU runs; **`friend_full_house_01.mp4` strictly locked**; Alpha 1 @ `de7d0a3`, Alpha 2 @ `f0594ce`, V2.8.2 RC1 @ `63914d2` preserved):
+
+- **Status semantics fixed (`27c483c`, `src/house_pipeline.py`)**: `direct_fixture_poses` now strictly reports `direct_fixture_poses_used=True`, `automatic_alignment_complete=False`, `global_alignment_complete=False`, `all_components_anchored=False`, and lists unanchored disconnected nodes.
+- **Automatic window-to-house bridge (`3d90e5c`, `src/window_house_bridge.py`, `src/synthetic_multiview_fixture.py`)**: reads ONLY raw multi-window NPZ/JSON/checkpoint files (zero fixture poses/adjacency/room counts). Verified **9-window independent-local-frame house**: `direct_fixture_poses_used=False`, **`8` accepted edges connecting `9` nodes**, **`1` anchored component**, **`4` inferred rooms**, doorway-plane clipping yielding **`navigation.is_fully_connected=True`**, **`max_t_err=0.0440 m`**, **`house_export_valid=True`**. Verified conservative (`W=12, O=4`) rehearsals across **`52, 60, 64, 68`** frames + missing final window + **4/4 real caches** with independent synthetic transforms (`scale_err=0.0000`).
+- **Executable production multi-window GPU worker (`523d914`, `tools/multi_window_gpu_worker.py`)**: wires real `src/gpu_inference.py` (`geometry`, `detect`, `segment`) callbacks with sequential unloading, VRAM guards, hard `AUTHORIZED_SINGLE_T4_*` token check, and strict refusal of mock backends in production mode (CPU dependency-injection verified; live T4 untested).
+- **Rehearsal shortcut removed & scored interior views (`b78389e`, `5ba3dfa`)**: `src/house_rehearsal.py::run_90s_cpu_rehearsal()` now runs the genuine automatic bridge (`16/16` failure-recovery tests green); `selectBestInteriorViewpoint()` in `viewer/house.mjs` targets room-owned furniture & doors instead of blank walls.
+- **Docs**: `docs/engine_v3_0_alpha3_{integration_audit,automatic_alignment,gpu_worker,conservative_rehearsal,visual_validation,release_readiness}.md`.
+
 ## 2027-01-02 - Engine V3.0 Alpha 2 Complete: Real Cached Replay, Multi-Window Orchestrator, Exact Window Math, Dual-Sided Video Textures & 16-Failure Rehearsal (Antigravity)
 
 Implemented opt-in experimental **Engine V3.0 Alpha 2** (`3.0.0-alpha.2`; CPU-only; zero GPU/Colab runs; zero deletions; V3.0 Alpha 1 @ `de7d0a3` and `v2_8_2_rc1` @ `63914d2` preserved untouched; **`friend_full_house_01.mp4` strictly locked**):

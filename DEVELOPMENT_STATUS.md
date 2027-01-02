@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-02 - Engine V3.0 Alpha 3 Complete: Genuine Automatic Bridge & GPU Worker Verified (Antigravity)
+
+- **Commits**: `27c483c`, `3d90e5c`, `523d914`, `b78389e`, `5ba3dfa`.
+- **Automatic 9-window 4-room house**: `direct_fixture_poses_used=False`, **`8` accepted edges**, `1` anchored component, `max_t_err=0.0440 m`, `4` rooms, `glb_valid=True`, `nav_connected=True`.
+- **Conservative (`W=12, O=4`)**: `52/60/64/68` frames passed automatically. **Real caches (4/4)**: `scale_err=0.0000`. **`16/16` failures passed.** **GPU worker**: real `gpu_inference` callbacks wired & CPU preflight-verified (live T4 untested). **14/14 CPU readiness conditions PASS.**
+
 ## 2027-01-02 - Engine V3.0 Alpha 2 Integration & GPU Readiness Complete (Antigravity)
 
 - **Milestones pushed**: `1e27c70` (M1 window math/GPU profiles), `72127e3` (M2 real-cache adapter/orchestrator), `64c8726` (M3 video-derived textures/dual-sided shared walls), `13510d1` (M4 90 s rehearsal/16 failures/observability).

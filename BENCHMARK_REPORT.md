@@ -1,5 +1,20 @@
 # Benchmark report
 
+## 2027-01-02 - Engine V3.0 Alpha 3: automatic window-to-house bridge, executable GPU worker, honest status & scored interior views
+
+- **Scope**: CPU-only automatic multi-window validation. **Zero GPU runs, zero access to locked `friend_full_house_01.mp4`.** Alpha 1 (`de7d0a3`), Alpha 2 (`f0594ce`), and V2.8.2 RC1 (`63914d2`) preserved unchanged.
+- **Full single-run suite (`outputs/test_suite_x8w6fgsh/receipt.json`, `2027-01-02T12:31:54Z → 12:33:49Z`, exit `0`)**:
+  - Python: **`451 passed, 2 skipped`** (`90.33 s`)
+  - JavaScript: **`23/23`** (`327.3 ms`) + **`3/3`** (`95.4 ms`, `test_house_studio.mjs`) = **`26/26` total**
+  - Strict saved GLB exports: **`6/6` passed** (`22.14 s`)
+  - Inference caches (`cache_audit_report.json`): **`4/4` healthy** (`0` deleted)
+- **Genuine 9-window automatic reconstruction (`auto_9w_diagnostics.json`)**: `direct_fixture_poses_used=False`, `alignment_mode="automatic_pose_graph"`, `input_window_count=9`, `pose_graph_node_count=9`, **`accepted_edge_count=8`**, `connected_component_count=1`, `anchored_component_count=1`, `automatic_alignment_complete=True`, **`inferred_room_count=4`**, **`max_translation_err_m=0.043989 m`**, `house_export_valid=True`, `navigation.is_fully_connected=True`.
+- **Conservative profile (`W=12, O=4`) automatic rehearsals (`conservative_rehearsals.json`)**: `52, 60, 64, 68` unique frames all passed with `direct_fixture_poses_used=False`, `automatic_alignment_complete=True`, `glb_valid=True`.
+- **4-room real cached prediction bridge replay (`real_cached_auto_bridge_replay.json`, `real_cached_predictions_with_synthetic_transforms`)**: `room_01`/`room_02`/`friend_bedroom_01`/`friend_bedroom_02` all `direct_fixture_poses_used=False`, `automatic_alignment_complete=True`, **`scale_err=0.00000`**.
+- **Failure recovery (`failure_recovery_16_report.json`)**: **`16 / 16` passed**.
+- **Offline Playwright (`house_studio_alpha3_playwright.json`)**: **`7/7` unique PNGs**, `0` console/failed/HTTP 400+/external errors; scored room-owned interior views frame real bed/wardrobe and kitchen fridge/counter instead of blank walls.
+- Details: `docs/engine_v3_0_alpha3_*.md`.
+
 ## 2027-01-02 - Engine V3.0 Alpha 2 integration, real cached replay, GPU profiles, video-derived textures & 16-failure rehearsal
 
 - **Scope**: CPU-only integration & rehearsal. **Zero GPU runs, zero access to locked `friend_full_house_01.mp4`.** V3.0 Alpha 1 (`de7d0a3`) and V2.8.2 RC1 (`63914d2`) preserved unchanged.

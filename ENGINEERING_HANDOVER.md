@@ -1,5 +1,11 @@
 # Engineering handover
 
+## 2027-01-02 - Engine V3.0 Alpha 3 Complete — Ready for First Authorized Free-Tier T4 Run (Antigravity)
+
+- Focused commits on `checkpoint/colab-validation-20261223`: `27c483c` (M1 honest alignment status), `3d90e5c` (M2 automatic window-to-house bridge + doorway-plane clipping), `523d914` (M3 executable production GPU worker), `b78389e` (M4 genuine rehearsal + multi-seed robustness + scored interior framing), `5ba3dfa` (room-owned interior target fix).
+- **All 14/14 CPU-verifiable readiness conditions PASS** (item #15 live T4 execution intentionally held for separate user authorization). **`friend_full_house_01.mp4` strictly locked.**
+- **Next**: review `outputs/review/engine_v3_0_alpha3_lightweight_review.zip` & `engine_v3_0_alpha3_complete_review/`; decide on explicit single-session free-tier T4 authorization (`conservative`, `W=12, O=4`) using `tools/multi_window_gpu_worker.py`.
+
 ## 2027-01-02 - Engine V3.0 Alpha 2 Complete (Antigravity)
 
 - Opt-in **`3.0.0-alpha.2`** on `checkpoint/colab-validation-20261223` (milestones `1e27c70`, `72127e3`, `64c8726`, `13510d1`). V3.0 Alpha 1 (`de7d0a3`) and `v2_8_2_rc1` (`63914d2`) untouched. **`friend_full_house_01.mp4` strictly locked**; zero GPU runs.
