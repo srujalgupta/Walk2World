@@ -1,5 +1,12 @@
 # Engineering handover
 
+## 2027-01-02 - Engine V2.8.2 Complete Across All 4 Cached Rooms (Antigravity)
+
+- Opt-in **`relation_policy="v2_8_2_clean"`** (`engine_version="2.8.2"`, audit-only `v2_8_2_audit`). Legacy, frozen `v2_6_5_rc1` (`ae432ef` / manifest `3dc81bcc...`), V2.8.0 (`64fd3f7`), and V2.8.1 (`d4d6390`) untouched.
+- **Key fixes**: post-demotion doorway audit + dual swing + BFS reachability (`BUG-V282-01/02`), `merge_sliver_counter_in_cabinet_v282()` (`friend_bedroom_02` overlap vol **`0.00000 m³`**), NTFS junction/PID guards in `tools/temp_lifecycle.py`, broad-phase AABB & prepared polygon fast paths, dead `math` import removed (`src/boundary_hypotheses.py`), controlled 20-trial perf proof (`+1.1%` vs V2.8.0 — OS contention confirmed), `10/10` synthetic V3.0 tests.
+- **Verified**: `outputs/test_suite_x3mbp1o0/receipt.json` (`407/2` Python, `23/23` Node, `6/6` GLBs), `4/4` caches healthy, `0/0/0/0` cold/warm diffs (`41.81 s` warm), quarantine intact (`7,758` entries). Unity Editor not installed (`pending`).
+- **Next**: review `outputs/review/engine_v2_8_2_lightweight_review.zip` & `engine_v2_8_2_complete_review/`; decide whether to authorize V3.0 multi-room run on locked `friend_full_house_01.mp4`.
+
 ## 2027-01-02 - Engine V2.8.1 Complete Across All 4 Cached Rooms (Antigravity)
 
 - Opt-in **`relation_policy="v2_8_1_clean"`** (`engine_version="2.8.1"`, ablations `v2_8_1_conc`, `v2_8_1_curt`, `v2_8_1_mon`). Legacy, frozen `v2_6_5_rc1` (`ae432ef` / manifest `3dc81bcc...`), and V2.8.0 (`64fd3f7`) untouched & reproducible.

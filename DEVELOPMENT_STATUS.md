@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-02 - Engine V2.8.2 Verified Across All 4 Cached Rooms (Antigravity)
+
+- **Suite (`outputs/test_suite_x3mbp1o0/receipt.json`, exit `0`)**: Python **`407 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** strict GLBs, `4/4` caches healthy, **`0/0/0/0`** cold/warm diffs (`41.81 s` warm).
+- **4-room metrics (`v2_8_2_clean`)**: `room_01` `33/102 @ 0.5402` (`cDoor=1, aInt=0`), `room_02` `71/172 @ 0.4749` (`reachable=1.0`), `friend_bedroom_01` `57/143 @ 0.4626` (`cDoor=0, aInt=1`), `friend_bedroom_02` (post-blind dev) `60/141 @ 0.5780` (**`vol=0.00000 m³`**, `cDoor=1, aInt=1`, `without_appliance +2.261 pp`).
+- **Reports**: `docs/engine_v2_8_2_*.md`, `docs/engine_v3_0_synthetic_readiness.md`. **`friend_full_house_01.mp4` strictly locked.** Unity Editor not installed.
+
 ## 2027-01-02 - Engine V2.8.1 Verified Across All 4 Cached Rooms (Antigravity)
 
 - **Test suite (`outputs/test_suite_18x6a265/receipt.json`, exit `0`)**: Python **`399 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** strict GLBs, `4/4` inference caches healthy, **`0/0/0/0`** cold/warm manifest diffs, **`25/25`** unique Studio PNGs (`0` console/HTTP 400+ errors).

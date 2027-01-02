@@ -1,5 +1,15 @@
 # Changelog
 
+## 2027-01-02 - Engine V2.8.2: post-demotion doorway audit, sliver counter merge, junction-safe temp lifecycle & V3.0 synthetic suite (Antigravity)
+
+- `src/room_containment.py` & `src/scene_reconstructor.py`: fixed `BUG-V282-01/02` by running containment strictly after opening demotion on `v2_8_2_audit` / `v2_8_2_clean`, separating confirmed/ambiguous/rejected openings, selecting inward swing direction, estimating clear passage width, adding BFS reachability, and adding prepared-polygon + AABB fast paths.
+- `src/object_relations.py`: added opt-in `merge_sliver_counter_in_cabinet_v282()` (merges prior-inflated `<=0.12 m` tall / `<=0.15 m` deep slivers inside taller cabinets with `>=85%` containment and `>=75%` frame overlap, preserving `merged_aliases`).
+- `src/collision_severity.py`: added broad-phase AABB overlap rejection before Shapely `intersection()`.
+- `src/boundary_hypotheses.py`: removed unused `math` import.
+- `tools/temp_lifecycle.py`: added Windows NTFS reparse-point/junction guards (`_is_symlink_or_junction`), PID liveness check, and `BaseException` failure retention.
+- `viewer/index.html`: added `v2_8_2_summary.json` Studio discovery probe.
+- Added `tests/test_engine_v2_8_2.py` (`8` tests incl. 10 cache scenarios & 10 synthetic V3.0 scenarios) and `docs/engine_v2_8_2_*.md` + `docs/engine_v3_0_synthetic_readiness.md`.
+
 ## 2027-01-02 - Engine V2.8.1: concave wall clamp, curtain/storage disambiguation, post-thin monitor subtype & containment/severity audits (Antigravity)
 
 - `src/object_completion.py`: added opt-in `clamp_to_concave_polygon=True` (`wall_inset_m=0.07`) using `poly.buffer(-wall_inset_m)` and 14-step per-side bisection to prevent expansion through interior L-notch walls.

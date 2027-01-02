@@ -1,5 +1,16 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - Engine V2.8.2 Verified Across All 4 Cached Rooms: Post-Demotion Doorway Fix, 0.0 m³ Overlap on FB02, Perf Proof & V3.0 Synthetic Readiness (Antigravity)
+
+Implemented opt-in **Engine V2.8.2** (`relation_policy="v2_8_2_clean"`, `engine_version="2.8.2"`, audit-only `v2_8_2_audit`; zero GPU/Colab runs; zero deletions; Legacy, `v2_6_5_rc1` @ `ae432ef` / manifest `3dc81bcc...`, V2.8.0 @ `64fd3f7`, and V2.8.1 @ `d4d6390` preserved; **`friend_full_house_01.mp4` strictly locked**):
+
+- **Doorway ordering & reachability (`BUG-V282-01/02`, `src/room_containment.py`, `src/scene_reconstructor.py`)**: moved `audit_room_containment()` strictly **after** opening demotion, separating confirmed doors from ambiguous/rejected openings (`friend_bedroom_01` `cDoor: 1 → 0, aInt=1`; `friend_bedroom_02` `cDoor: 2 → 1, aInt=1`), adding inward swing selection, clear passage width, and BFS reachability (`room_02` `1.0000`).
+- **Sliver counter merge (`src/object_relations.py::merge_sliver_counter_in_cabinet_v282`)**: merged prior-inflated `3 cm` `Counter_02` sliver into `Cabinet_01` (`merged_aliases: ["Counter_02"]`), eliminating the final overlap on `friend_bedroom_02` (**`vol: 0.77365 → 0.00000 m³`, `−100.0%` vs V2.6.5**, `60/141 @ 0.5780`, `zIoU 0.2460`, `cErr 0.0706`, `without_appliance +2.261 pp`).
+- **Controlled perf proof (`perf_controlled_v280_vs_v281.json`, `20` fresh alternating subprocesses)**: V2.8.0 `50.043 s` vs V2.8.1 `50.585 s` (**`+1.1%`**, `friend_bedroom_02` **`−3.3%`** faster) — earlier `+18.1%` gap was transient OS contention.
+- **Hardened lifecycle, AST audit & V3.0 synthetic suite**: `tools/temp_lifecycle.py` (NTFS junction/reparse + PID guards), `87`-file UTF-8-SIG audit (`0` dup files, `0` mutable defaults, `0` bare/silent excepts), `10/10` synthetic V3.0 scenarios (`docs/engine_v3_0_synthetic_readiness.md`).
+- **Verification**: `outputs/test_suite_x3mbp1o0/receipt.json` exit `0` (**`407 passed, 2 skipped` Python, `23/23` Node, `6/6` strict GLBs**); `4/4` inference caches healthy; **`0/0/0/0`** cold/warm manifest diffs (`41.81 s` combined warm); Stage B quarantine intact (`7,758` entries). Unity Editor not installed (`pending`).
+- **Reports**: `docs/engine_v2_8_2_{code_logic_audit,performance_report,dimension_report,geometry_report,completeness_report,regression_report,release_assessment}.md`, `docs/engine_v3_0_synthetic_readiness.md`.
+
 ## 2027-01-02 - Engine V2.8.1 Verified Across All 4 Cached Rooms: Concave Clamping, Curtain Rejection, Monitor Subtype & Containment Audits (Antigravity)
 
 Implemented opt-in **Engine V2.8.1** (`relation_policy="v2_8_1_clean"`, `engine_version="2.8.1"`, ablation variants `v2_8_1_conc`, `v2_8_1_curt`, `v2_8_1_mon`; zero GPU/Colab runs; zero deletions; Legacy, `v2_6_5_rc1` @ `ae432ef` / blind manifest `3dc81bcc...`, and V2.8.0 @ `64fd3f7` preserved; **`friend_full_house_01.mp4` strictly locked**; `friend_bedroom_02` is post-blind dev data):

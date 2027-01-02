@@ -1,5 +1,17 @@
 # Benchmark report
 
+## 2027-01-02 - Engine V2.8.2 4-room ablation, controlled perf proof, cache parity & regression suite
+
+- **Fresh single-run suite (`outputs/test_suite_x3mbp1o0/receipt.json`, `2027-01-02T11:16:09Z → 11:20:43Z`, exit `0`)**: Python **`407 passed, 2 skipped`** (`227.032 s`), Node **`23/23`** (`1.018 s`), **`6/6`** strict GLBs (`45.620 s`), `4/4` inference caches healthy. Unity Editor not installed.
+- **Controlled 20-trial alternating subprocess perf (`V2.8.0` vs `V2.8.1`)**: `room_01` `11.186→11.255 s (+0.6%)`, `room_02` `15.026→14.997 s (−0.2%)`, `friend_bedroom_01` `14.096→14.916 s (+5.8%)`, `friend_bedroom_02` `9.735→9.417 s (−3.3%)`; combined **`50.043 → 50.585 s (+1.1%)`**, post-GC RSS flat `147.9–155.4 MB`.
+- **Cold → Warm cache parity (`w2w_tex_cache_v2`, `0` manifest diffs on all 4 rooms)**: `room_01` `15.775→10.215 s`, `room_02` `20.651→11.898 s`, `friend_bedroom_01` `17.605→10.112 s`, `friend_bedroom_02` `17.109→9.587 s` (**`71.140 → 41.812 s`, `−41.2%`**).
+- **4-room fixed-denominator eval (`v2_8_1 → v2_8_2_clean`)**:
+  - `room_01` (`n=102`): `33/102`, `mIoU 0.5402`, `zIoU 0.1748`, `cErr 0.0696`, `vol 0.01695 m³`, `pen=1`, `cDoor=1, aInt=0`, `reachable=0.9745`.
+  - `room_02` (`n=172`): `71/172`, `mIoU 0.4749`, `zIoU 0.1960`, `cErr 0.0778`, `vol 0.00991 m³`, `pen=0`, `cDoor=0, aInt=0`, **`reachable=1.0000`**.
+  - `friend_bedroom_01` (`n=143`): `57/143`, `mIoU 0.4626`, `zIoU 0.1844`, `cErr 0.0828`, `vol 0.27197 m³`, `pen=0`, **`cDoor=0, aInt=1`**, `reachable=0.7755`.
+  - `friend_bedroom_02` (post-blind dev, `n=141`): `60/141`, **`mIoU 0.5780`**, `zIoU 0.2460`, **`cErr 0.0706`**, **`vol 0.00000 m³` (`−100.0%` vs V2.6.5)**, `pen=0`, **`cDoor=1, aInt=1`**, `reachable=0.4795` (common `n=60`: `0.4709 → 0.5780`, **`+10.71 pp`**; LOCO `without_appliance` `n=49`: **`0.5258 → 0.5484`, `+2.261 pp`**).
+- Details: `docs/engine_v2_8_2_*.md`, `docs/engine_v3_0_synthetic_readiness.md`.
+
 ## 2027-01-02 - Engine V2.8.1 4-room ablation, cache parity, containment & regression suite
 
 - **Fresh single-run suite (`outputs/test_suite_18x6a265/receipt.json`, `2027-01-02T10:35:06Z → 10:37:19Z`, exit `0`)**: Python **`399 passed, 2 skipped`** (`101.395 s`), Node **`23/23`** (`0.596 s`), **`6/6`** strict GLBs (`30.051 s`), `4/4` inference caches healthy. Unity Editor runtime pending.

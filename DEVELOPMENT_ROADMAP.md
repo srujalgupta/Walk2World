@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - Engine V2.8.2 Verified (Experimental Freeze Candidate) & V3.0 Synthetic Foundation (Antigravity)
+
+Completed V2.8.2 across all 4 authorized cached rooms (`0` GPU runs, `0` deletions, `friend_full_house_01.mp4` strictly locked): resolved doorway ordering (`BUG-V282-01/02`), eliminated final `friend_bedroom_02` overlap (`0.00000 m³`), disproved V2.8.1 perf regression via 20-trial alternating profiling (`+1.1%`), validated curtain threshold across 21 pairs in 4 rooms, hardened NTFS junction/PID temp lifecycle, and passed 10/10 synthetic V3.0 multi-room tests. **Next**: user review of V2.8.2 packages and explicit authorization decision for real Engine V3.0 development on `friend_full_house_01.mp4`.
+
 ## 2027-01-02 - Engine V2.8.1 Verified (Opt-In Experimental RC) (Antigravity)
 
 Completed V2.8.1 across all 4 authorized cached rooms (`0` GPU runs, `0` deletions, `friend_full_house_01.mp4` strictly locked): concave polygon wall-face clamp (`Desk_01` protrusion gone; `room_01` `mIoU 0.5385 → 0.5402`), curtain/blinds vs. low-conf storage rejection (`friend_bedroom_02` overlap vol **`−83.8%` vs V2.6.5**), post-thinning `monitor` subtype (`Tv_01`), relationship-independent collision severity & room containment/doorway swing audits, and safe temp lifecycle tooling. **Next**: user review of V2.8.1 packages; optional follow-ups (`room_01` `Appliance_01` corner clip, `friend_bedroom_01` cabinet overlaps, shrine multi-component assembly, bed length truncation) or explicit authorization for Engine V3.0 multi-room work on `friend_full_house_01.mp4`.
