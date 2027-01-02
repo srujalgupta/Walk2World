@@ -3535,7 +3535,8 @@ def reconstruct_scene(
         props_m = kept_props
     clamp_trace_rows: list[dict[str, Any]] = []
     wall_attach_audit_rows: list[dict[str, Any]] = []
-    _v281_policies = ("v2_8_1_conc", "v2_8_1_curt", "v2_8_1_mon", "v2_8_1_clean")
+    _v282_policies = ("v2_8_2_audit", "v2_8_2_clean")
+    _v281_policies = ("v2_8_1_conc", "v2_8_1_curt", "v2_8_1_mon", "v2_8_1_clean", *_v282_policies)
     _v28_policies = ("v2_8_0", "v2_8_1", "v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
     _v261_plus = ("v2_6_1_clean", "v2_6_2_clean", "v2_6_3_clean", "v2_6_4_clean", "v2_6_5_clean", *_v28_policies)
     _v262_plus = ("v2_6_2_clean", "v2_6_3_clean", "v2_6_4_clean", "v2_6_5_clean", *_v28_policies)
@@ -3546,10 +3547,12 @@ def reconstruct_scene(
     _v28_dup = relation_policy in ("v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
     _v28_open = relation_policy in ("v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
     _v28_vis = relation_policy in ("v2_8_4", "v2_8_clean", *_v281_policies)
-    _v281_conc = relation_policy in ("v2_8_1_conc", "v2_8_1_clean")
-    _v281_curt = relation_policy in ("v2_8_1_curt", "v2_8_1_clean")
-    _v281_mon = relation_policy in ("v2_8_1_mon", "v2_8_1_clean")
+    _v281_conc = relation_policy in ("v2_8_1_conc", "v2_8_1_clean", *_v282_policies)
+    _v281_curt = relation_policy in ("v2_8_1_curt", "v2_8_1_clean", *_v282_policies)
+    _v281_mon = relation_policy in ("v2_8_1_mon", "v2_8_1_clean", *_v282_policies)
     _v281_audits = relation_policy in _v281_policies
+    _v282_sliver = relation_policy == "v2_8_2_clean"
+    _v282_post_demote_audit = relation_policy in _v282_policies
     monitor_subtype_audit_v281: list[dict[str, Any]] = []
     elevation_split_audit: list[dict[str, Any]] = []
     props_final = _finalize_prop_orientations_and_bounds(
@@ -3601,6 +3604,11 @@ def reconstruct_scene(
             include_split_storage=True,
             allow_contained_high_frame_overlap=_v28_dup,
         )
+        if _v282_sliver:
+            from src.object_relations import merge_sliver_counter_in_cabinet_v282
+            props_final, _sliver_merges = merge_sliver_counter_in_cabinet_v282(props_final)
+            if _sliver_merges:
+                merged_dup_audit.extend(_sliver_merges)
         props_final, counter_merges_audit = _connect_collinear_counters_v23(props_final, walls=walls_cfg)
         if relation_policy in ("v2_5_clean", "v2_6_clean", *_v261_plus):
             from src.object_completion import apply_occlusion_aware_completion
@@ -3792,7 +3800,11 @@ def reconstruct_scene(
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_8_1_clean":
+    if relation_policy == "v2_8_2_clean":
+        engine_version = "2.8.2"
+    elif relation_policy in _v282_policies:
+        engine_version = f"2.8.2-{relation_policy}"
+    elif relation_policy == "v2_8_1_clean":
         engine_version = "2.8.1"
     elif relation_policy in _v281_policies:
         engine_version = f"2.8.1-{relation_policy}"
@@ -3938,9 +3950,10 @@ def reconstruct_scene(
                     props_final,
                     relationship_pairs=(physical_relationships_audit or {}).get("physical_pairs"),
                 )
-                manifest["reconstruction_meta"]["room_containment_report"] = audit_room_containment(
-                    floor_cfg.get("polygon_xz", []), walls_cfg, props_final,
-                )
+                if not _v282_post_demote_audit:
+                    manifest["reconstruction_meta"]["room_containment_report"] = audit_room_containment(
+                        floor_cfg.get("polygon_xz", []), walls_cfg, props_final,
+                    )
                 if monitor_subtype_audit_v281:
                     manifest["reconstruction_meta"]["monitor_subtype_audit_v281"] = monitor_subtype_audit_v281
             if relation_policy in _v264_plus:
@@ -4064,6 +4077,16 @@ def reconstruct_scene(
                     w["openings"] = kept_ops
             manifest["reconstruction_meta"]["ambiguous_opening_candidates"] = ambiguous_opening_candidates
         manifest["reconstruction_meta"]["opening_classification_audit"] = opening_classification_audit
+        if _v282_post_demote_audit:
+            from src.room_containment import audit_room_containment
+            manifest["reconstruction_meta"]["room_containment_report"] = audit_room_containment(
+                floor_cfg.get("polygon_xz", []),
+                walls_cfg,
+                props_final,
+                ambiguous_openings=ambiguous_opening_candidates,
+                rejected_openings=opening_classification_audit.get("rejected_door_candidates") or [],
+                compute_reachability=True,
+            )
         # Tag camera positions inside manifest metadata so Studio camera trajectory toggle works offline!
         manifest["reconstruction_meta"]["camera_centers_m"] = [
             [round(float(v), 3) for v in c] for c in cam_centers_m

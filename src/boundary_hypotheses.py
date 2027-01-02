@@ -7,7 +7,6 @@ camera trajectory free-space contradictions, wall complexity, and area.
 """
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import shapely.geometry as sg

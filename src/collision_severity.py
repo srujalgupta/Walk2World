@@ -46,9 +46,13 @@ def audit_collision_severity(
 
     active = [p for p in props if str(p.get("room_ownership", "current_room")) != "adjacent_room"]
     fps = {p["id"]: footprint(p) for p in active}
+    bounds = {pid: fp.bounds for pid, fp in fps.items()}
     rows: list[dict[str, Any]] = []
 
     for a, b in combinations(active, 2):
+        ba, bb = bounds[a["id"]], bounds[b["id"]]
+        if ba[2] <= bb[0] or ba[0] >= bb[2] or ba[3] <= bb[1] or ba[1] >= bb[3]:
+            continue
         pa, pb = fps[a["id"]], fps[b["id"]]
         inter = pa.intersection(pb)
         ia = float(inter.area)

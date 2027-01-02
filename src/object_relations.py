@@ -905,3 +905,91 @@ def infer_support_relationships(
             })
 
     return relations
+
+
+def merge_sliver_counter_in_cabinet_v282(
+    props: list[dict[str, Any]],
+    *,
+    max_obs_height_m: float = 0.12,
+    max_obs_depth_m: float = 0.15,
+    min_host_obs_height_m: float = 0.80,
+    min_containment: float = 0.85,
+    min_frame_overlap: float = 0.75,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Engine V2.8.2: merge prior-inflated thin sliver counter/desk/shelf artifacts inside a tall host cabinet.
+
+    Only triggers when the smaller-observation prop has raw observed height <= 0.12 m
+    AND raw observed depth <= 0.15 m (never merges real kitchen counters or desks!),
+    is >=85% horizontally contained in a taller cabinet/wardrobe (obs height >= 0.80 m)
+    sharing >=75% of its supporting frames, and has strictly lower confidence.
+    Preserves full observation provenance & merged alias lineage on the host.
+    """
+    host_cats = {"cabinet", "wardrobe", "bookshelf"}
+    sliver_cats = {"counter", "desk", "shelf"}
+    shapes = {p["id"]: footprint(p) for p in props}
+    drop_ids: set[str] = set()
+    merges: list[dict[str, Any]] = []
+
+    for cand in props:
+        if cand["id"] in drop_ids or str(cand.get("category", "")).lower() not in sliver_cats:
+            continue
+        ev_c = cand.get("reconstruction_evidence") or {}
+        obs_c = ev_c.get("observed_extent_m")
+        if not (isinstance(obs_c, (list, tuple)) and len(obs_c) == 3):
+            continue
+        oh_c = float(obs_c[1])
+        od_c = min(float(obs_c[0]), float(obs_c[2]))
+        if oh_c > max_obs_height_m or od_c > max_obs_depth_m:
+            continue
+        frames_c = _observation_frame_set(cand)
+        if not frames_c:
+            continue
+        pc = shapes[cand["id"]]
+        pc_area = max(1e-6, float(pc.area))
+        conf_c = float(cand.get("confidence", 0.0))
+
+        best_host: tuple[float, float, dict[str, Any], list[int]] | None = None
+        for host in props:
+            if host["id"] == cand["id"] or host["id"] in drop_ids:
+                continue
+            if str(host.get("category", "")).lower() not in host_cats:
+                continue
+            if float(host.get("confidence", 0.0)) <= conf_c:
+                continue
+            ev_h = host.get("reconstruction_evidence") or {}
+            obs_h = ev_h.get("observed_extent_m")
+            if not (isinstance(obs_h, (list, tuple)) and len(obs_h) == 3) or float(obs_h[1]) < min_host_obs_height_m:
+                continue
+            ph = shapes[host["id"]]
+            inter = float(pc.intersection(ph).area)
+            cont = inter / max(1e-6, min(pc_area, float(ph.area)))
+            if cont < min_containment:
+                continue
+            frames_h = _observation_frame_set(host)
+            shared = sorted(frames_c & frames_h)
+            f_ov = len(shared) / max(1, len(frames_c))
+            if f_ov < min_frame_overlap:
+                continue
+            score = (cont, f_ov)
+            if best_host is None or score > (best_host[0], best_host[1]):
+                best_host = (cont, f_ov, host, shared)
+
+        if best_host is not None:
+            cont, f_ov, host, shared = best_host
+            drop_ids.add(cand["id"])
+            host.setdefault("merged_aliases", []).append(cand["id"])
+            merges.append({
+                "keep_id": host["id"],
+                "keep_category": host.get("category"),
+                "duplicate_id": cand["id"],
+                "duplicate_category": cand.get("category"),
+                "duplicate_observed_extent_m": [round(float(v), 4) for v in obs_c],
+                "containment_min": round(cont, 4),
+                "frame_overlap_ratio": round(f_ov, 3),
+                "shared_frames": shared,
+                "reason": "sliver_counter_inside_cabinet",
+            })
+
+    if not drop_ids:
+        return props, []
+    return [p for p in props if p["id"] not in drop_ids], merges
