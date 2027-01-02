@@ -415,3 +415,183 @@ def make_synthetic_walkthrough_metadata(
                 m["exposure_delta"] = 0.52
         frames.append(m)
     return frames
+
+
+# =====================================================================
+# Engine V3.0 Alpha 2 — Exact Window Coverage Math & Schedule Validation
+# =====================================================================
+
+
+def exact_max_unique_frames(num_windows: int, window_size: int, overlap: int) -> int:
+    """Exact maximum unique frames covered by ``N`` windows of size ``W`` and overlap ``O``.
+
+    Formula: ``W + (N - 1) * (W - O)`` for ``N >= 1`` and ``0 <= O < W``.
+    """
+    if num_windows <= 0:
+        return 0
+    if window_size <= 0 or overlap < 0 or overlap >= window_size:
+        raise ValueError(f"Invalid window_size={window_size}, overlap={overlap}; require 0 <= O < W.")
+    return int(window_size + (num_windows - 1) * (window_size - overlap))
+
+
+def exact_min_windows_for_frames(unique_frames: int, window_size: int, overlap: int) -> int:
+    """Exact minimum windows required to cover ``unique_frames`` with size ``W`` and overlap ``O``."""
+    if unique_frames <= 0:
+        return 0
+    if window_size <= 0 or overlap < 0 or overlap >= window_size:
+        raise ValueError(f"Invalid window_size={window_size}, overlap={overlap}; require 0 <= O < W.")
+    if unique_frames <= window_size:
+        return 1
+    stride = window_size - overlap
+    return int(1 + math.ceil((unique_frames - window_size) / stride))
+
+
+def build_exact_frame_schedule(
+    frame_ids: list[int | str],
+    *,
+    window_size: int = 16,
+    overlap: int = 5,
+    adaptive_extra_overlap_at: set[int] | None = None,
+    min_overlap: int = 3,
+    merge_tiny_tail: bool = False,
+) -> dict[str, Any]:
+    """Build a verified overlapping schedule covering every frame in ``frame_ids``.
+
+    Never silently drops final frames and explicitly reports partial final windows,
+    exact repeated contextual frames, and per-pair overlap counts.
+    """
+    if window_size <= 0 or overlap < 0 or overlap >= window_size:
+        raise ValueError(f"Invalid window_size={window_size}, overlap={overlap}; require 0 <= O < W.")
+    if len(frame_ids) != len(set(frame_ids)):
+        raise ValueError("Input frame_ids must be unique (deduplicate before scheduling).")
+    n = len(frame_ids)
+    if n == 0:
+        return {"windows": [], "overlap_edges": [], "unique_frames": 0, "total_contextual_frames": 0, "repeated_frames": 0}
+
+    if n <= window_size:
+        w = {
+            "window_id": "window_000",
+            "window_idx": 0,
+            "start_pos": 0,
+            "end_pos": n - 1,
+            "frame_ids": list(frame_ids),
+            "frame_count": n,
+            "is_partial_final": n < window_size,
+            "overlap_with_prev": 0,
+        }
+        return {
+            "window_size": window_size,
+            "target_overlap": overlap,
+            "windows": [w],
+            "overlap_edges": [],
+            "unique_frames": n,
+            "total_contextual_frames": n,
+            "repeated_frames": 0,
+            "theoretical_max_unique": exact_max_unique_frames(1, window_size, overlap),
+            "theoretical_min_windows": 1,
+        }
+
+    extra_at = adaptive_extra_overlap_at or set()
+    windows: list[dict[str, Any]] = []
+    pos = 0
+    while pos < n:
+        end = min(n, pos + window_size)
+        sub = list(frame_ids[pos:end])
+        is_final = end >= n
+        if merge_tiny_tail and is_final and windows and len(sub) < min_overlap + 2:
+            prev = windows[-1]
+            merged = list(dict.fromkeys([*prev["frame_ids"], *sub]))
+            prev["frame_ids"] = merged
+            prev["end_pos"] = end - 1
+            prev["frame_count"] = len(merged)
+            prev["is_partial_final"] = False
+            prev["merged_tiny_tail"] = True
+            break
+        ov_prev = 0 if not windows else len(set(windows[-1]["frame_ids"]).intersection(sub))
+        # Ensure final partial window pulls back start_pos slightly if overlap dipped below min_overlap
+        if is_final and windows and ov_prev < min_overlap and n >= window_size:
+            adj_start = max(windows[-1]["start_pos"] + 1, end - window_size)
+            sub = list(frame_ids[adj_start:end])
+            pos = adj_start
+            ov_prev = len(set(windows[-1]["frame_ids"]).intersection(sub))
+        windows.append({
+            "window_id": f"window_{len(windows):03d}",
+            "window_idx": len(windows),
+            "start_pos": pos,
+            "end_pos": end - 1,
+            "frame_ids": sub,
+            "frame_count": len(sub),
+            "is_partial_final": bool(is_final and len(sub) < window_size),
+            "overlap_with_prev": ov_prev,
+        })
+        if is_final:
+            break
+        local_ov = overlap + (1 if any(p in extra_at for p in range(pos, end)) else 0)
+        local_ov = min(window_size - 2, max(min_overlap, local_ov))
+        pos = max(pos + 1, end - local_ov)
+
+    overlap_edges = []
+    for i in range(1, len(windows)):
+        wa, wb = windows[i - 1], windows[i]
+        shared = [fid for fid in wb["frame_ids"] if fid in set(wa["frame_ids"])]
+        overlap_edges.append({
+            "from_window": wa["window_id"],
+            "to_window": wb["window_id"],
+            "shared_count": len(shared),
+            "shared_frame_ids": shared,
+            "meets_min_overlap": len(shared) >= min_overlap,
+        })
+
+    total_ctx = sum(w["frame_count"] for w in windows)
+    covered = set(fid for w in windows for fid in w["frame_ids"])
+    return {
+        "window_size": window_size,
+        "target_overlap": overlap,
+        "windows": windows,
+        "overlap_edges": overlap_edges,
+        "unique_frames": len(covered),
+        "total_contextual_frames": total_ctx,
+        "repeated_frames": total_ctx - len(covered),
+        "theoretical_max_unique": exact_max_unique_frames(len(windows), window_size, overlap),
+        "theoretical_min_windows": exact_min_windows_for_frames(n, window_size, overlap),
+    }
+
+
+def validate_window_coverage(
+    expected_frame_ids: list[int | str],
+    schedule: dict[str, Any],
+    *,
+    min_overlap: int = 3,
+) -> dict[str, Any]:
+    """Verify complete frame coverage, zero accidental intra-window duplicates & valid overlaps."""
+    expected_set = set(expected_frame_ids)
+    seen_all: set[Any] = set()
+    intra_dupes: list[str] = []
+    order_issues: list[str] = []
+    pos_map = {fid: i for i, fid in enumerate(expected_frame_ids)}
+
+    for w in schedule.get("windows") or []:
+        fids = w["frame_ids"]
+        if len(fids) != len(set(fids)):
+            intra_dupes.append(w["window_id"])
+        idxs = [pos_map[f] for f in fids if f in pos_map]
+        if idxs != sorted(idxs):
+            order_issues.append(w["window_id"])
+        seen_all.update(fids)
+
+    missing = [f for f in expected_frame_ids if f not in seen_all]
+    extra = sorted(str(f) for f in seen_all - expected_set)
+    bad_overlaps = [e for e in schedule.get("overlap_edges") or [] if e["shared_count"] < min_overlap]
+    valid = (not missing) and (not extra) and (not intra_dupes) and (not order_issues) and (not bad_overlaps)
+    return {
+        "valid": bool(valid),
+        "expected_unique": len(expected_frame_ids),
+        "covered_unique": len(seen_all & expected_set),
+        "window_count": len(schedule.get("windows") or []),
+        "repeated_frames": int(schedule.get("repeated_frames", 0)),
+        "missing_frames": missing,
+        "extra_frames": extra,
+        "intra_window_duplicates": intra_dupes,
+        "order_issues": order_issues,
+        "low_overlap_edges": bad_overlaps,
+    }
