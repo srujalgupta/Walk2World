@@ -209,15 +209,47 @@ def run_house_pipeline(
         loop_results.append(ver)
         if ver["accepted"]:
             pg.add_edge(lp["from_node"], lp["to_node"], lp["rel_ab"], edge_type="revisit_loop", confidence=ver["confidence"])
-    pg_report = pg.optimize() if (pose_edges or any(r["accepted"] for r in loop_results)) else {
-        "status": "direct_fixture_poses",
-        "global_alignment_complete": True,
-        "components": pg.connected_components(),
-        "disconnected_nodes": [],
-        "before": pg.evaluate_residuals(),
-        "after": pg.evaluate_residuals(),
-        "rejected_edge_count": 0,
-    }
+    has_auto_edges = bool(pose_edges) or any(r["accepted"] for r in loop_results)
+    if has_auto_edges:
+        pg_report = pg.optimize()
+        pg_comps = pg_report.get("components") or pg.connected_components()
+        disc = pg_report.get("disconnected_nodes") or []
+        edge_cnt = int((pg_report.get("after") or {}).get("edge_count", 0))
+        node_cnt = len(pg.nodes)
+        all_anchored = (len(pg_comps) <= 1) and (len(disc) == 0)
+        auto_complete = (
+            pg_report.get("status") == "converged"
+            and all_anchored
+            and edge_cnt >= max(0, node_cnt - 1)
+        )
+        pg_report.update({
+            "alignment_mode": "automatic_pose_graph",
+            "direct_fixture_poses_used": False,
+            "automatic_alignment_complete": bool(auto_complete),
+            "global_alignment_complete": bool(auto_complete),
+            "fixture_layout_valid": False,
+            "all_required_windows_integrated": bool(all_anchored),
+            "all_components_anchored": bool(all_anchored),
+        })
+    else:
+        pg_comps = pg.connected_components()
+        unanchored = [c["node_ids"] for c in pg_comps if not c.get("anchored")]
+        disc = sorted(n for grp in unanchored for n in grp)
+        pg_report = {
+            "status": "direct_fixture_poses",
+            "alignment_mode": "direct_fixture_poses",
+            "direct_fixture_poses_used": True,
+            "automatic_alignment_complete": False,
+            "global_alignment_complete": False,
+            "fixture_layout_valid": bool(len(prepared_rooms) > 0),
+            "all_required_windows_integrated": False,
+            "all_components_anchored": False,
+            "components": pg_comps,
+            "disconnected_nodes": disc,
+            "before": pg.evaluate_residuals(),
+            "after": pg.evaluate_residuals(),
+            "rejected_edge_count": 0,
+        }
     stages_s["pose_graph_and_loop_closure"] = round(time.perf_counter() - t0, 5)
 
     # ── Stage 3: Shared walls & reciprocal doorways ───────────────────────────
@@ -489,7 +521,7 @@ def run_house_pipeline(
     total_s = round(time.perf_counter() - t_start, 5)
     hits = sum(1 for e in cache_events if e["hit"])
     telemetry = {
-        "schema_version": "w2w_house_telemetry_v3_alpha",
+        "schema_version": "w2w_house_telemetry_v3_alpha3",
         "house_id": house_id,
         "algorithm_version": PIPELINE_ALGO_VERSION,
         "stages_s": stages_s,
@@ -504,6 +536,13 @@ def run_house_pipeline(
             "post_run_rss_mb": _rss_mb(),
             "peak_wset_mb": _peak_wset_mb(),
         },
+        "alignment_mode": pg_report.get("alignment_mode"),
+        "direct_fixture_poses_used": pg_report.get("direct_fixture_poses_used"),
+        "automatic_alignment_complete": pg_report.get("automatic_alignment_complete"),
+        "fixture_layout_valid": pg_report.get("fixture_layout_valid"),
+        "all_required_windows_integrated": pg_report.get("all_required_windows_integrated"),
+        "all_components_anchored": pg_report.get("all_components_anchored"),
+        "house_export_valid": bool(export_res["diagnostics"]["glb_reload_validation"]["valid"]) if export_res else None,
         "pose_graph": pg_report,
         "loop_closures": loop_results,
         "shared_walls_deduplicated": sw_res["duplicate_count_removed"],
