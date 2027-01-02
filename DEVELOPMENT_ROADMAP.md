@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - Engine V2.8.0 Verified (Opt-In Experimental RC) (Antigravity)
+
+Completed V2.8.0–V2.8.4 across all 4 authorized cached rooms (`0` new GPU runs, `0` deletions, `friend_full_house_01.mp4` strictly locked): fixed derivative texture cache parity (`0/0/0/0` diffs), AC/curtain elevation outlier split, non-circular bedroom/kitchen context & AC-duplicate rejection, contained cross-category duplicate merge, hinged wardrobe & framed-art opening demotion, and camera-frustum floor visibility accounting. **Next**: user review of V2.8 packages; minor `monitor`/shrine/corridor/curtain polish or user-authorized Engine V3.0 multi-room development on `friend_full_house_01.mp4`.
+
 ## 2027-01-02 - V2.7 Official Blind External Validation Complete (`friend_bedroom_02`) (Antigravity)
 
 Completed single-pass blind validation on unseen `friend_bedroom_02.mp4` (`a9b254b5a58e4d77802a33ba665d621a`, frozen `v2_6_5_rc1` @ `ae432ef`, runtime released, `friend_full_house_01.mp4` strictly locked). Clearly separated what generalized (L-shaped geometry, clean poses, shrine suppression, authoritative Studio selector, zero false `adjacent_room` bleed) from what failed (semantic false-positive rejection, cross-category flat-top dedup, hinged-wardrobe door demotion, wall-art vs window, `texture_source` cache-hit parity). **Next**: Engine V2.8 generalizable fixes validated across all 4 cached rooms (zero new GPU runs required) before unlocking `friend_full_house_01.mp4` for V3.0 multi-room work.

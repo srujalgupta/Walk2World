@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-02 - Engine V2.8.0 Verified Across All 4 Cached Rooms (Antigravity)
+
+- **Cache parity (`w2w_tex_cache_v2`)**: **`0` cold/warm manifest diffs** on all 4 rooms (`12 → 0` on `friend_bedroom_02`), `−41.9%` to `−46.9%` warm speedup.
+- **4-room fixed-denominator eval**: `room_01` `33/102 @ 0.5385`, `room_02` `71/172 @ 0.4749`, `friend_bedroom_01` `57/143 @ 0.4626` (`Δ=0.0000` on all 3); `friend_bedroom_02` (post-blind dev) `68/141` (`mIoU 0.5172`, common **`+0.0778`**, vol **`0.7736 → 0.2892 m³`**, unresolved **`4 → 1`**).
+- **Reports**: `docs/engine_v2_8_{cache_logic_audit,semantic_improvements,geometry_improvements,generalization_report,release_assessment}.md`. **`friend_full_house_01.mp4` strictly locked.**
+
 ## 2027-01-02 - V2.7 Blind External Validation Complete (`friend_bedroom_02`, Frozen V2.6.5 RC1) (Antigravity)
 
 - **GPU session**: single authorized free T4 (`a9b254b5a58e4d77802a33ba665d621a`, `190.74 s` GPU stages, runtime released / `active_assignments: 0`). **`friend_full_house_01.mp4` strictly locked.**

@@ -1,5 +1,20 @@
 # Benchmark report
 
+## 2027-01-02 - Engine V2.8.0 4-room ablation, cache parity & floor visibility accounting
+
+- **Cold → Warm cache parity (`w2w_tex_cache_v2`, recursive JSON diff)**:
+  - `room_01`: `41.10 → 23.53 s` (`−42.7%`, `diffs=0`)
+  - `room_02`: `52.54 → 27.88 s` (`−46.9%`, `diffs=0`)
+  - `friend_bedroom_01`: `25.09 → 14.58 s` (`−41.9%`, `diffs=0`)
+  - `friend_bedroom_02`: `26.44 → 14.41 s` (`−45.5%`, `diffs=0`; down from `12` missing `texture_source` diffs in V2.6.5)
+- **4-room fixed-denominator eval (`v2_6_5 → v2_8_clean`)**:
+  - `room_01` (`n=102`): `33/102`, `mIoU 0.5385`, `zIoU 0.1742`, `cErr 0.0699`, `vol 0.0169 m³` (common `n=33`, `Δ=0.0000`).
+  - `room_02` (`n=172`): `71/172`, `mIoU 0.4749`, `zIoU 0.1960`, `cErr 0.0778`, `vol 0.0099 m³` (common `n=71`, `Δ=0.0000`).
+  - `friend_bedroom_01` (`n=143`): `57/143`, `mIoU 0.4626`, `zIoU 0.1844`, `cErr 0.0828`, `vol 0.2748 m³` (common `n=57`, `Δ=0.0000`).
+  - `friend_bedroom_02` (post-blind dev, `n=141`): `v2_6_5` `81/141 mIoU 0.4155 zIoU 0.2387 vol 0.7736 m³` → `v2_8_1` `76/141 mIoU 0.5040 zIoU 0.2717 cErr 0.0759 vol 0.5077 m³` → `v2_8_2` `74/141 mIoU 0.5129 zIoU 0.2692 vol 0.2892 m³` → **`v2_8_clean` `68/141 mIoU 0.5172 zIoU 0.2494 cErr 0.0793 vol 0.2892 m³` (`6W/1D/2Amb/0Win/10P`, common `n=68` `+0.0778`, unresolved `4 → 1`)**.
+- **Floor visibility reconciliation (`friend_bedroom_02`, `camera_frustum_raycast`)**: exact `navigable_free=6.5280 m²` vs `grid_free=6.4903 m²` (`Δ = −0.0377 m²`), `conservation_error=0.0 m²` at `0.11/0.22/0.33 m` (`34.44% / 38.69% / 32.79%`).
+- Details: `docs/engine_v2_8_{cache_logic_audit,semantic_improvements,geometry_improvements,generalization_report,release_assessment}.md`.
+
 ## 2027-01-02 - V2.7 blind external validation (`friend_bedroom_02`, frozen `v2_6_5_rc1` @ `ae432ef`)
 
 - **GPU session (`a9b254b5a58e4d77802a33ba665d621a`, Tesla T4, `allow_downloads=false`, released `active_assignments=0`)**: `selection 58.54 s`, `vggt 82.75 s` (`9.75 GiB` alloc / `13.96 GiB` res), `dino 35.45 s` (`264→233`), `sam 14.01 s` (`16/16` masks); total `190.74 s`.

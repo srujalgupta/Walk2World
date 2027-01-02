@@ -1,5 +1,13 @@
 # Engineering handover
 
+## 2027-01-02 - Engine V2.8.0 Complete Across All 4 Cached Rooms (Antigravity)
+
+- Opt-in **`relation_policy="v2_8_clean"`** (`engine_version="2.8.0"`, ablation steps `v2_8_0..v2_8_4`). Legacy and frozen `v2_6_5_rc1` (`ae432ef` / blind manifest `3dc81bcc...`) remain untouched & reproducible.
+- **Cache parity fixed (`w2w_tex_cache_v2`)**: **`0` diffs** across all 4 rooms (`−42%` to `−47%` warm speedup); full keyframe SHA-256, `fsync`, per-prop `texture_source` provenance, `file_digest` consolidation.
+- **4-room metrics**: `room_01`/`room_02`/`friend_bedroom_01` **`Δ=0.0000`**; `friend_bedroom_02` (post-blind dev) common-obs (`n=68`) **`+0.0778`** (`0.4394→0.5172`), overlap vol **`0.7736→0.2892 m³ (−62.6%)`**, unresolved **`4→1 (−75%)`**, `6W/1D/2Amb/0Win/10P`.
+- **Minor follow-ups**: move `monitor` subtype tag after `apply_thin_physical_geometry_v263()`; multi-component base+upper shrine (`Cabinet_01×Counter_02`); corridor sliver guard (`Desk_02`); bed length truncation (`Bed_01`); curtained window recovery.
+- **Next**: review `outputs/review/engine_v2_8_lightweight_review.zip` & `engine_v2_8_complete_review/`, then decide whether to authorize V3.0 multi-room run on locked `friend_full_house_01.mp4`.
+
 ## 2027-01-02 - V2.7 Official Blind External Validation Complete (`friend_bedroom_02`) (Antigravity)
 
 - Single authorized free T4 run (`a9b254b5a58e4d77802a33ba665d621a`) **complete & runtime released** (`0` active assignments, `0` balance, `0` rate). **`friend_full_house_01.mp4` remains strictly locked.**

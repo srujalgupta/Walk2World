@@ -1,5 +1,16 @@
 # Changelog
 
+## 2027-01-02 - Engine V2.8.0: cache parity, logic audit, semantic fusion, duplicate merge, opening gating & frustum visibility (Antigravity)
+
+- `src/texture_cache.py` & `src/pipeline_runner.py`: upgraded to `w2w_tex_cache_v2` persisting exact per-prop metadata (`texture_source`, `requires_review`, `bedcover_quality`), full SHA-256 keyframe hashing, expanded `prop_sig`, `flush()`/`os.fsync()`, legacy v1 rejection, and `file_digest` reuse.
+- `src/evaluation/pipeline_eval.py` & `src/evaluation/release_validator.py`: consolidated duplicate SHA-256 helpers to `src.artifact_io.file_digest`.
+- `src/semantic_classification.py`: added `prune_elevation_outlier_observations_v28()`, non-circular `_infer_room_context_v28()`, `_weighted_label_support_v28()`, AC-duplicate & bedroom ceiling kitchen-label rejection, and desktop `monitor` subtype.
+- `src/object_relations.py`: added opt-in `allow_contained_high_frame_overlap` for `analyze_cross_category_duplicates()` / `merge_confirmed_duplicates()`.
+- `src/opening_classification.py`: added `evaluate_hinged_wardrobe_door_v28()` and `evaluate_window_vs_wall_art_v28()`.
+- `src/floor_visibility.py`: added `visibility_mode`, explicit grid counts, `conservation_error_m2`, and `estimated_visible_free_pct`.
+- `src/scene_reconstructor.py`, `src/room_builder.py`, `viewer/index.html`: wired opt-in `v2_8_0`..`v2_8_clean` (`engine_version="2.8.0"`), countertop glare inheritance, and `v2_8_summary.json` Studio discovery.
+- Added `tests/test_cache_parity_v28.py`, `tests/test_engine_v2_8.py`, and 5 `docs/engine_v2_8_*.md` reports.
+
 ## 2027-01-02 - V2.7 blind external validation report & generalization assessment (`friend_bedroom_02`) (Antigravity)
 
 - Added `docs/external_blind_02_validation_report.md` and `docs/v2_7_generalization_assessment.md` documenting single-pass free T4 blind validation of frozen `v2_6_5_rc1` (`ae432ef`) on `friend_bedroom_02.mp4` (`a9b254b5a58e4d77802a33ba665d621a`, zero tuning, zero edits to frozen `src/`/`viewer/`, `friend_full_house_01.mp4` locked).
