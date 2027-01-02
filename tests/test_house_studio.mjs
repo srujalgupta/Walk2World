@@ -87,7 +87,8 @@ test("parseHouseManifest, bounds, room lookup & coordinate conversion", () => {
   assert.deepEqual(loc, [1.5, 1.0, 2.0]);
   const j = jumpToRoomTarget(h, "bedroom");
   assert.equal(j.room_id, "bedroom");
-  assert.equal(j.target[0], 6);
+  assert.ok(j.target[0] >= 4 && j.target[0] <= 8, `expected bedroom target inside [4, 8], got ${j.target[0]}`);
+  assert.ok(j.position[0] >= 4 && j.position[0] <= 8, `expected bedroom camera inside [4, 8], got ${j.position[0]}`);
 });
 
 test("canMoveInHouse allows confirmed portal crossing and blocks solid walls & furniture", () => {

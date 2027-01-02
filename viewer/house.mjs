@@ -148,9 +148,9 @@ export function selectBestInteriorViewpoint(house, roomId) {
   const fy = Number(room.floor_elevation_m || 0);
   const eyeY = fy + Math.min(1.85, Math.max(1.45, Number(room.ceiling_height_m || 2.65) * 0.65));
 
-  // Gather interesting targets inside this room (furniture + connected portals)
+  // Gather interesting targets belonging to THIS room (owned furniture + connected portals)
   const roomObjects = (house.global_objects || []).filter(
-    (o) => o.owner_room_id === roomId || (o.visible_from_rooms || []).includes(roomId),
+    (o) => o.owner_room_id === roomId,
   );
   const roomPortals = (house.shared_openings || []).filter(
     (p) => p.room_a === roomId || p.room_b === roomId,
