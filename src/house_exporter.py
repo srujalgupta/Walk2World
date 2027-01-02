@@ -131,6 +131,7 @@ def export_connected_house_bundle(
     mode: str = "textured",
     include_ceilings: bool = False,
     nav_options: dict[str, Any] | None = None,
+    room_asset_dirs: dict[str, str | Path] | None = None,
 ) -> dict[str, Any]:
     """Export connected ``house.glb``, ``house_manifest.json``, ``house_navigation.json``, and ``house_diagnostics.json``."""
     val = validate_house_manifest(house_manifest)
@@ -152,17 +153,27 @@ def export_connected_house_bundle(
     scene.graph.update(frame_to=root_name, frame_from=scene.graph.base_frame, matrix=np.eye(4))
 
     mat_cache: dict[str, PBRMaterial] = {}
+    texture_provenance: list[dict[str, Any]] = []
+    room_tex_bundles: dict[str, dict[str, Any]] = {}
+    if mode == "video_derived":
+        from src.house_textures import load_room_texture_bundle
+        for r in house_manifest.get("rooms") or []:
+            rid = r["room_id"]
+            adir = Path(room_asset_dirs[rid]) if (room_asset_dirs and rid in room_asset_dirs) else None
+            tb, prov = load_room_texture_bundle(room_manifests.get(rid) or {}, adir)
+            room_tex_bundles[rid] = tb
+            texture_provenance.extend(prov)
 
     def _get_mat(key: str, rgba: list[int], roughness: float = 0.78) -> PBRMaterial:
         if key not in mat_cache:
             mat_cache[key] = (
                 _make_textured_tile_material(key, rgba, roughness=roughness)
-                if mode == "textured"
+                if mode in ("textured", "video_derived")
                 else _make_material(key, rgba, tuple(rgba), roughness=roughness)
             )
         return mat_cache[key]
 
-    node_counts = {"floors": 0, "ceilings": 0, "walls": 0, "openings": 0, "objects": 0}
+    node_counts = {"floors": 0, "ceilings": 0, "walls": 0, "shared_dual_faces": 0, "openings": 0, "objects": 0}
     wall_ids_added: list[str] = []
 
     # 1. Per-room hierarchy + floors (+ optional ceilings)
@@ -174,7 +185,8 @@ def export_connected_house_bundle(
         poly_pts = r["floor_polygon_world_xz"]
         floor_y = float(r.get("floor_elevation_m", 0.0))
         floor_rgba = _ROOM_FLOOR_PALETTE[r_idx % len(_ROOM_FLOOR_PALETTE)]
-        floor_mat = _get_mat(f"floor_{r_idx % len(_ROOM_FLOOR_PALETTE)}", floor_rgba, roughness=0.82)
+        vid_floor = room_tex_bundles.get(rid, {}).get("floor") if mode == "video_derived" else None
+        floor_mat = vid_floor or _get_mat(f"floor_{r_idx % len(_ROOM_FLOOR_PALETTE)}", floor_rgba, roughness=0.82)
         f_mesh = build_floor_mesh(
             {"polygon_xz": poly_pts, "y": floor_y, "thickness_m": 0.08},
             material=floor_mat,
@@ -192,13 +204,20 @@ def export_connected_house_bundle(
             scene.add_geometry(c_mesh, node_name=f"{rid}__Ceiling", geom_name=f"{rid}__Ceiling_geom", parent_node_name=r_frame)
             node_counts["ceilings"] += 1
 
-    # 2. Deduplicated walls (shared walls emitted once!)
+    # 2. Deduplicated walls (shared walls emitted once; video_derived adds opposite-face skins for distinct room finishes!)
     wall_segs = _deduplicated_wall_segments(house_manifest, room_manifests)
+    shared_by_a = {
+        (sw["room_a"], sw["wall_a_id"]): sw
+        for sw in (house_manifest.get("shared_walls") or [])
+        if sw.get("status") == "reconciled"
+    }
     for w_cfg in wall_segs:
         rid = w_cfg["room_id"]
+        orig_wid = w_cfg["id"].split("__", 1)[-1]
         r_frame = f"Room_{rid}"
         w_rgba = w_cfg["color_rgba"]
-        w_mat = _get_mat(f"wall_{'shared' if w_cfg['is_shared'] else 'std'}", w_rgba if not w_cfg["is_shared"] else [208, 214, 224, 255], roughness=0.88)
+        vid_wall_a = room_tex_bundles.get(rid, {}).get("walls", {}).get(orig_wid) if mode == "video_derived" else None
+        w_mat = vid_wall_a or _get_mat(f"wall_{'shared' if w_cfg['is_shared'] else 'std'}", w_rgba if not w_cfg["is_shared"] else [208, 214, 224, 255], roughness=0.88)
         w_mesh, _ = build_wall_mesh(
             w_cfg,
             w_cfg["ceiling_height_m"],
@@ -209,16 +228,40 @@ def export_connected_house_bundle(
         node_counts["walls"] += 1
         wall_ids_added.append(w_cfg["id"])
 
+        # Add distinct opposite-facing Room-B finish ONLY for solid reconciled shared walls without cutouts
+        if mode == "video_derived" and w_cfg["is_shared"] and not w_cfg["openings"]:
+            sw = shared_by_a.get((rid, orig_wid))
+            if sw is not None:
+                from src.house_textures import build_dual_sided_wall_faces
+                rb = sw["room_b"]
+                wb = sw["wall_b_id"]
+                mat_b = room_tex_bundles.get(rb, {}).get("walls", {}).get(wb) or _get_mat(f"wall_b_fallback_{rb}", [192, 200, 212, 255], roughness=0.88)
+                # Offset slightly outward (+2mm) past core wall shell to prevent Z-fighting while keeping distinct Room B appearance
+                fa_m, fb_m = build_dual_sided_wall_faces(
+                    sw["start_xz"],
+                    sw["end_xz"],
+                    ceiling_height_m=w_cfg["ceiling_height_m"],
+                    floor_y=w_cfg["floor_y"],
+                    thickness_m=float(w_cfg["thickness_m"]) + 0.004,
+                    mat_side_a=w_mat,
+                    mat_side_b=mat_b,
+                )
+                scene.add_geometry(fa_m, node_name=f"{sw['shared_wall_id']}__face_a", geom_name=f"{sw['shared_wall_id']}__fa_g", parent_node_name=r_frame)
+                scene.add_geometry(fb_m, node_name=f"{sw['shared_wall_id']}__face_b", geom_name=f"{sw['shared_wall_id']}__fb_g", parent_node_name=r_frame)
+                node_counts["shared_dual_faces"] += 2
+
         for op in w_cfg["openings"]:
             node_counts["openings"] += 1
 
     # 3. Canonical global objects (zero duplicate geometry/colliders across rooms!)
     for obj in house_manifest.get("global_objects") or []:
         owner_rid = obj["owner_room_id"]
+        local_id = obj["source_observations"][0]["local_entity_id"] if obj.get("source_observations") else ""
         r_frame = f"Room_{owner_rid}" if f"Room_{owner_rid}" in scene.graph.nodes else root_name
         cat = str(obj["category"]).lower()
         rgba = DEFAULT_PROP_COLORS.get(cat, [156, 163, 175, 255])
-        mat = _get_mat(f"prop_{cat}", rgba, roughness=0.72)
+        vid_prop = room_tex_bundles.get(owner_rid, {}).get("props", {}).get(local_id) if mode == "video_derived" else None
+        mat = vid_prop or _get_mat(f"prop_{cat}", rgba, roughness=0.72)
         omesh = _oriented_box_mesh(obj["center_xyz"], obj["size_whd"], obj.get("yaw_deg", 0.0), mat)
         node_name = obj["global_id"]
         scene.add_geometry(omesh, node_name=node_name, geom_name=f"{node_name}_geom", parent_node_name=r_frame)
@@ -250,13 +293,14 @@ def export_connected_house_bundle(
     # Diagnostics & reload fidelity verification
     reloaded = validate_exported_house_glb(glb_path, manifest_out)
     diag = {
-        "schema_version": "w2w_house_diagnostics_v3_alpha",
+        "schema_version": "w2w_house_diagnostics_v3_alpha2",
         "house_id": house_id,
         "engine_version": manifest_out["engine_version"],
         "mode": mode,
         "node_counts": node_counts,
         "wall_ids_exported": wall_ids_added,
         "shared_walls_deduplicated": sum(1 for w in manifest_out.get("shared_walls", []) if w.get("status") == "reconciled"),
+        "texture_provenance": texture_provenance,
         "artifacts": {
             "house_manifest.json": {"sha256": file_digest(manifest_path), "bytes": manifest_path.stat().st_size},
             "house.glb": {"sha256": file_digest(glb_path), "bytes": glb_path.stat().st_size},

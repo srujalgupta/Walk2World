@@ -170,6 +170,21 @@ export function editGlobalObject(house, globalId, patch) {
   if (!obj) throw new Error(`Unknown global_id: ${globalId}`);
   if (patch.center_xyz) {
     obj.center_xyz = patch.center_xyz.map((v) => Number(Number(v).toFixed(4)));
+    // Dynamic ownership update when edited across room boundaries (or flag ambiguity if outside!)
+    const destRoom = findRoomAtPosition(next, obj.center_xyz[0], obj.center_xyz[2]);
+    if (destRoom && destRoom.room_id !== obj.owner_room_id) {
+      obj.previous_owner_room_id = obj.owner_room_id;
+      obj.owner_room_id = destRoom.room_id;
+      if (!obj.visible_from_rooms.includes(destRoom.room_id)) {
+        obj.visible_from_rooms.push(destRoom.room_id);
+      }
+      obj.ownership_update_reason = "moved_across_room_boundary";
+    } else if (!destRoom) {
+      obj.ownership_ambiguous = true;
+      obj.ownership_update_reason = "outside_reconstructed_rooms";
+    } else {
+      obj.ownership_ambiguous = false;
+    }
   }
   if (patch.yaw_deg !== undefined) {
     obj.yaw_deg = Number(Number(patch.yaw_deg).toFixed(3));
@@ -181,6 +196,10 @@ export function editGlobalObject(house, globalId, patch) {
     obj.category = String(patch.category);
   }
   obj.last_edited = "studio_house_mode";
+  // Invalidate cached navigation reachability indicator so callers know to refresh
+  if (next.navigation_status) {
+    next.navigation_status.dirty_after_edit = true;
+  }
   return next;
 }
 
