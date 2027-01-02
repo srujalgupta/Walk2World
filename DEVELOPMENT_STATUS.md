@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-02 - Engine V3.0 Alpha CPU Architecture & 40-Scenario Validation Complete (Antigravity)
+
+- **Experimental multi-room (`3.0.0-alpha.1`)**: `40/40` deterministic synthetic scenarios passed; loop closure RMSE `0.1581 → 0.0060 m (−96.2%)`; connected 4-room `house.glb` valid & `100%` navigable; warm house pipeline `4/4` cache hits (`identical=True`).
+- **Studio House Mode**: offline Playwright verified (`0` console/failed/HTTP 400+/external errors, `9/9` unique PNGs, portal crossing allowed, solid wall blocked, edit save/reload persisted).
+- **Baselines & safety**: `v2_8_2_rc1` (`63914d2`) frozen locally (`4/4` SHA-256 matched); `4/4` inference caches healthy; **`friend_full_house_01.mp4` strictly locked**; Unity Editor not installed (`pending`).
+
 ## 2027-01-02 - Engine V2.8.2 Verified Across All 4 Cached Rooms (Antigravity)
 
 - **Suite (`outputs/test_suite_x3mbp1o0/receipt.json`, exit `0`)**: Python **`407 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** strict GLBs, `4/4` caches healthy, **`0/0/0/0`** cold/warm diffs (`41.81 s` warm).

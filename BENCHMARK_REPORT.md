@@ -1,5 +1,25 @@
 # Benchmark report
 
+## 2027-01-02 - Engine V3.0 Alpha CPU architecture, 40-scenario synthetic suite, House GLB, loop closure & regression receipt
+
+- **Scope**: CPU-only synthetic multi-room validation. **Zero GPU runs, zero access to locked `friend_full_house_01.mp4`.** Single-room default (`v2_8_2_rc1` @ `63914d2`) preserved unchanged.
+- **Full single-run suite (`outputs/test_suite_3stiyton/receipt.json`, `2027-01-02T11:45:17Z → 11:47:03Z`, exit `0`)**:
+  - Python: **`415 passed, 2 skipped`** (`79.39 s`)
+  - JavaScript: **`23/23`** (`330.0 ms`, `test_studio.mjs` + `test_studio_editor.mjs`) + **`3/3`** (`106.2 ms`, `test_house_studio.mjs`) = **`26/26` total**
+  - Strict saved GLB exports: **`6/6` passed** (`23.58 s`)
+  - Unity Editor runtime: **pending** (not installed on host)
+- **40-scenario deterministic synthetic multi-room suite (`seed=20270102`)**: **`40 / 40 PASSED`** (incl. negative/abstention cases for bad loops, similar-room aliasing, missing windows, weak/no overlap, collinear/planar/reflection/scale-bound rejection, closed doors, solid walls, ambiguous wardrobe doors, cache corruption & partial-run resume).
+- **Sim(3) pose graph loop closure (`loop_closure_before_after.json`)**: translation RMSE **`0.158125 → 0.006022 m (−96.2%)`**, rotation RMSE **`3.7500 → 2.0930° (−44.2%)`**, status `converged`.
+- **Incremental multi-room pipeline & cache parity (`house_perf_and_cache_parity.json`)**:
+  - `connected_4room` cold (incl. GLB export): `0.20096 s` (`0/4` hits), GLB reload **`valid=True`**, navigation **`navigable` (`reachable=1.0`, `1` component)**
+  - `connected_4room` warm: `0.15859 s` (**`4/4` cache hits**, `identical=True`)
+  - `disconnected_2comp`: honestly reported **`2` components**, `status=partially_navigable`
+- **90-second synthetic window planner dry-run (`window_planner_dry_run_90s.json`, planning estimates only)**: `8` windows, `1` segment, `16` max frames/window, est CPU RAM `3540.0 MB`, est peak VRAM `8640.0 MB`, est GPU `416.0 s`, est CPU `92.0 s`, `fits_budget=True`.
+- **Offline Playwright House Mode verification (`house_studio_playwright_report.json`)**: `console_errors=0`, `failed_requests=0`, `http_400_plus=0`, `external_blocked=0`, **`9/9` unique PNGs**, doorway traversal allowed, solid wall blocked, cross-room edit save/reload persisted.
+- **Inference cache health (`tools/cache_audit.py --verify-inference`)**: **`4/4` healthy** (`0` deleted, `0` corrupt, `0` digest mismatches).
+- **Telemetry fix (`src/pipeline_runner.py`)**: root cause of V2.8.2 `stages_s={}` / `texture_cache=null` was aggregation lookup mismatch (`run_manifest.json` had valid stage timings & `w2w_tex_cache_v2` records); `run_project()` now always writes top-level `stages_s`, `performance`, and non-null `texture_cache`.
+- Details: `docs/engine_v3_0_*.md`.
+
 ## 2027-01-02 - Engine V2.8.2 4-room ablation, controlled perf proof, cache parity & regression suite
 
 - **Fresh single-run suite (`outputs/test_suite_x3mbp1o0/receipt.json`, `2027-01-02T11:16:09Z → 11:20:43Z`, exit `0`)**: Python **`407 passed, 2 skipped`** (`227.032 s`), Node **`23/23`** (`1.018 s`), **`6/6`** strict GLBs (`45.620 s`), `4/4` inference caches healthy. Unity Editor not installed.

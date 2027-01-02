@@ -1,5 +1,16 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - Engine V3.0 Alpha: Connected Multi-Room Architecture, Pose Graph, Loop Closure, House GLB, Navigation & Studio House Mode (Antigravity)
+
+Implemented opt-in experimental **Engine V3.0 Alpha** (`engine_version="3.0.0-alpha.1"`, `walk2world_house_v3_alpha`; CPU-only engineering & synthetic validation; zero GPU/Colab runs; zero deletions; Legacy, `v2_6_5_rc1` @ `ae432ef`, and **`v2_8_2_rc1` @ `63914d2` preserved untouched**; **`friend_full_house_01.mp4` strictly locked**):
+
+- **Baseline freeze (`outputs/engine_v3_0_alpha_20270102/v2_8_2_baseline_record.json`)**: `v2_8_2_rc1` recorded with exact Git SHA `63914d22b39f9df73073b87dc148bb94b59b3723`, source tree SHA-256, and `4/4` verified room manifest checksums.
+- **Core V3.0 Alpha modules**: `schemas/house_manifest.schema.json`, `src/house_manifest.py`, `src/window_planner.py`, `src/multi_room.py` (`align_windows_sim3_robust()` preserving exact `align_overlapping_windows_sim3()`), `src/pose_graph.py`, `src/room_segmentation.py`, `src/shared_geometry.py`, `src/cross_room_objects.py`, `src/house_scale.py`, `src/house_navigation.py`, `src/house_exporter.py`, `src/house_pipeline.py`, `src/evaluation/multi_room_suite.py`.
+- **Telemetry gap fixed (`src/pipeline_runner.py`)**: root cause of V2.8.2 `stages_s={}` / `texture_cache=null` was aggregation lookup mismatch (`run_manifest.json` had valid `stages[name].runtime_seconds` and `w2w_tex_cache_v2` records); `run_project()` now always writes top-level `stages_s`, `performance`, and non-null `texture_cache`.
+- **Studio House Mode (`viewer/house.mjs`, `viewer/house_studio.html`, `viewer/index.html` link)**: offline Three.js multi-room viewer verified via Playwright Chromium (**`0` console errors, `0` failed requests, `0` HTTP 400+, `0` external requests, `9/9` unique PNGs**, doorway crossing allowed, solid wall blocked, cross-room edit save/reload persisted, disconnected warning shown).
+- **Verified results (synthetic CPU-only)**: **`40/40`** synthetic multi-room scenarios passed; loop closure RMSE **`0.1581 → 0.0060 m (−96.2%)`** (`3.75° → 2.09°`); `connected_4room` GLB valid & **`100%`** navigable; warm pipeline **`4/4`** cache hits (`identical=True`); **`4/4`** authorized raw inference caches healthy (`0` deleted).
+- **Docs**: `docs/engine_v3_0_{alpha_architecture,window_management,global_alignment,loop_closure,room_segmentation,shared_geometry,house_export,navigation,performance,synthetic_validation,real_execution_runbook,alpha_release_assessment}.md`.
+
 ## 2027-01-02 - Engine V2.8.2 Verified Across All 4 Cached Rooms: Post-Demotion Doorway Fix, 0.0 m³ Overlap on FB02, Perf Proof & V3.0 Synthetic Readiness (Antigravity)
 
 Implemented opt-in **Engine V2.8.2** (`relation_policy="v2_8_2_clean"`, `engine_version="2.8.2"`, audit-only `v2_8_2_audit`; zero GPU/Colab runs; zero deletions; Legacy, `v2_6_5_rc1` @ `ae432ef` / manifest `3dc81bcc...`, V2.8.0 @ `64fd3f7`, and V2.8.1 @ `d4d6390` preserved; **`friend_full_house_01.mp4` strictly locked**):

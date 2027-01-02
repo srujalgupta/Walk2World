@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Walk2World Studio — House Mode (V3.0 Alpha Experimental)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { margin: 0; display: flex; height: 100vh; background: #0b1120; color: #e2e8f0; overflow: hidden; }
+    #sidebar {
+      width: 336px; background: #1e293b; border-right: 1px solid #334155;
+      display: flex; flex-direction: column; padding: 12px; gap: 10px; overflow-y: auto;
+    }
+    h1 { font-size: 16px; margin: 0; color: #fff; }
+    .sub { font-size: 11px; color: #94a3b8; }
+    .badge-exp { display: inline-block; font-size: 9.5px; background: #7c3aed; color: #fff; padding: 1px 6px; border-radius: 999px; margin-left: 4px; vertical-align: middle; }
+    .card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 9px; display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }
+    .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #a5b4fc; margin: 0; }
+    button, select, input[type="number"], input[type="text"] {
+      border-radius: 5px; font-size: 12px; border: 1px solid #475569;
+    }
+    button { background: #4f46e5; color: #fff; border: none; padding: 6px 9px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #4338ca; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.active { background: #6366f1; box-shadow: inset 0 0 0 1px #c7d2fe; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    select, input[type="number"], input[type="text"] { background: #1e293b; color: #f8fafc; padding: 5px 6px; width: 100%; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+    .warn-box { background: rgba(245, 158, 11, 0.14); border: 1px solid #f59e0b; color: #fde68a; border-radius: 6px; padding: 6px 8px; font-size: 11px; }
+    .ok-box { background: rgba(34, 197, 94, 0.12); border: 1px solid #22c55e; color: #bbf7d0; border-radius: 6px; padding: 6px 8px; font-size: 11px; }
+    .room-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; padding: 4px 6px; border-radius: 5px; cursor: pointer; }
+    .room-row:hover { background: #1e293b; }
+    .room-row.active { background: #312e81; }
+    .kv { font-size: 11px; color: #cbd5e1; line-height: 1.45; }
+    #floorplan { width: 100%; height: 190px; background: #111c32; border-radius: 6px; border: 1px solid #334155; }
+    #viewport { flex: 1; position: relative; min-width: 0; }
+    #hud { position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.88); border: 1px solid #334155; border-radius: 7px; padding: 7px 10px; font-size: 11.5px; pointer-events: none; z-index: 4; }
+    #modeBadge { position: absolute; top: 10px; right: 10px; background: rgba(124,58,237,0.92); border: 1px solid #c4b5fd; border-radius: 999px; padding: 4px 11px; font-size: 11px; font-weight: 700; pointer-events: none; z-index: 4; }
+    #bottomStatus { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: rgba(15,23,42,0.92); border-top: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 11px; color: #cbd5e1; z-index: 4; }
+    #labelsLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .room-pill { position: absolute; transform: translate(-50%, -100%); background: rgba(15,23,42,0.86); border: 1px solid #64748b; color: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+    a.back-link { color: #a5b4fc; font-size: 11px; text-decoration: none; }
+    a.back-link:hover { text-decoration: underline; }
+    label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; cursor: pointer; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div>
+      <h1>Walk2World House Studio <span class="badge-exp">V3.0α</span></h1>
+      <div class="sub">Experimental Multi-Room • <a class="back-link" href="./index.html">← Single-Room Studio</a></div>
+    </div>
+
+    <div class="card">
+      <h2>House Preset & Visual Style</h2>
+      <select id="housePresetSelect">
+        <option value="connected_4room">Connected 4-Room Synthetic House</option>
+        <option value="disconnected_2comp">Disconnected 2-Component Test</option>
+      </select>
+      <div class="row3">
+        <button id="styleTextured" class="active">Textured</button>
+        <button id="styleStylized" class="secondary">Stylized</button>
+        <button id="styleGreybox" class="secondary">Greybox</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Navigation & Camera</h2>
+      <div class="row2">
+        <button id="btnOverview">House Overview</button>
+        <button id="btnTopDown" class="secondary">Top-Down Plan</button>
+      </div>
+      <div class="row2">
+        <button id="btnWalk" class="secondary">Walkthrough</button>
+        <button id="btnResetCam" class="secondary">Reset Camera</button>
+      </div>
+      <div class="row2">
+        <button id="btnToggleFloors" class="secondary active">Floors: ON</button>
+        <button id="btnToggleCeilings" class="secondary">Ceilings: OFF</button>
+      </div>
+      <div class="row2">
+        <button id="btnToggleTraj" class="secondary active">Trajectory: ON</button>
+        <button id="btnToggleNav" class="secondary active">Nav/Portals: ON</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Connected Floor Plan</h2>
+      <svg id="floorplan" viewBox="0 0 300 180"></svg>
+      <div class="kv" id="diagBox">Loading house diagnostics...</div>
+      <div id="warnBanner" class="ok-box">Checking topology...</div>
+    </div>
+
+    <div class="card">
+      <h2>Rooms & Visibility</h2>
+      <div id="roomList"></div>
+      <button id="btnJumpRoom" class="secondary">Enter Selected Room</button>
+    </div>
+
+    <div class="card">
+      <h2>Global Object Editor</h2>
+      <select id="objectSelect"></select>
+      <div class="kv" id="objectMeta">Select an object to inspect ownership & coordinates.</div>
+      <div class="row3">
+        <input id="objX" type="number" step="0.1" title="Global X (m)" />
+        <input id="objZ" type="number" step="0.1" title="Global Z (m)" />
+        <input id="objYaw" type="number" step="5" title="Yaw (deg)" />
+      </div>
+      <button id="btnApplyObj">Apply Object Edit</button>
+      <div class="row2">
+        <button id="btnUndo" class="secondary" disabled>Undo</button>
+        <button id="btnRedo" class="secondary" disabled>Redo</button>
+      </div>
+      <div class="row2">
+        <button id="btnSaveHouse" class="secondary">Save State</button>
+        <button id="btnReloadHouse" class="secondary">Reload Saved</button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="viewport">
+    <div id="hud">Engine: <strong id="hudEngine">3.0.0-alpha.1</strong> | House: <strong id="hudHouse">—</strong> | Mode: <strong id="hudView">Overview</strong></div>
+    <div id="modeBadge">HOUSE MODE • EXPERIMENTAL</div>
+    <div id="labelsLayer"></div>
+    <div id="bottomStatus"><span id="statusLeft">Ready</span><span id="statusRight">Coords: (0.00, 0.00, 0.00) m</span></div>
+  </main>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import {
+      parseHouseManifest,
+      getHouseBounds,
+      jumpToRoomTarget,
+      worldToLocalCoords,
+      canMoveInHouse,
+      editGlobalObject,
+      createHouseEditorHistory,
+      serializeHouseProject,
+      restoreHouseProject,
+      summarizeHouseDiagnostics,
+      findRoomAtPosition,
+    } from "./house.mjs";
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+    const viewport = document.getElementById("viewport");
+    const camera = new THREE.PerspectiveCamera(58, Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight), 0.05, 120);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    renderer.shadowMap.enabled = true;
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.05);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+    sun.position.set(10, 18, 9);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    const gltfLoader = new GLTFLoader();
+    let activeHouse = null;
+    let activeNav = null;
+    let activeHistory = null;
+    let activeRoomId = null;
+    let activeStyle = "textured";
+    let showFloors = true;
+    let showCeilings = false;
+    let showTraj = true;
+    let showNav = true;
+    let walkthroughActive = false;
+    let savedProjectJson = null;
+    const hiddenRooms = new Set();
+    const roomGroups = new Map();
+    const ceilingMeshes = [];
+    const floorMeshes = [];
+    const objectMeshes = new Map();
+    const overlayGroup = new THREE.Group();
+    scene.add(overlayGroup);
+    let modelRoot = new THREE.Group();
+    scene.add(modelRoot);
+
+    const PRESET_PATHS = {
+      connected_4room: "./houses/connected_4room",
+      disconnected_2comp: "./houses/disconnected_2comp",
+    };
+
+    function clearGroup(g) {
+      while (g.children.length > 0) g.remove(g.children[0]);
+    }
+
+    function applyStyle() {
+      modelRoot.traverse((node) => {
+        if (!node.isMesh || !node.material) return;
+        const m = node.material;
+        if (activeStyle === "greybox") {
+          m.wireframe = false;
+          if (m.userData.origColor === undefined && m.color) m.userData.origColor = m.color.getHex();
+          if (m.color) m.color.setHex(node.name.includes("Floor") ? 0x475569 : (node.name.includes("Wall") || node.name.includes("__W") ? 0x94a3b8 : 0x6366f1));
+          if (m.map) { m.userData.origMap = m.map; m.map = null; m.needsUpdate = true; }
+        } else {
+          if (m.userData.origMap && !m.map && activeStyle === "textured") { m.map = m.userData.origMap; m.needsUpdate = true; }
+          if (m.userData.origColor !== undefined && m.color) m.color.setHex(m.userData.origColor);
+        }
+      });
+    }
+
+    function renderOverlays() {
+      clearGroup(overlayGroup);
+      if (!activeHouse) return;
+      if (showNav) {
+        for (const op of activeHouse.shared_openings || []) {
+          const [cx, cz] = op.center_xz;
+          const col = op.status === "confirmed_shared" ? (op.traversable ? 0x22c55e : 0xf59e0b) : (op.status === "ambiguous_shared" ? 0xf97316 : 0x64748b);
+          const geo = new THREE.BoxGeometry(0.28, 2.0, 0.28);
+          const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, wireframe: true });
+          const box = new THREE.Mesh(geo, mat);
+          box.position.set(cx, 1.0, cz);
+          overlayGroup.add(box);
+        }
+      }
+      if (showTraj && (activeHouse.global_camera_poses || []).length >= 2) {
+        const pts = activeHouse.global_camera_poses.map((c) => new THREE.Vector3(c.position_xyz[0], c.position_xyz[1], c.position_xyz[2]));
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8 }),
+        );
+        overlayGroup.add(line);
+        for (const p of pts) {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+          dot.position.copy(p);
+          overlayGroup.add(dot);
+        }
+      }
+    }
+
+    function renderFloorPlan() {
+      const svg = document.getElementById("floorplan");
+      svg.innerHTML = "";
+      if (!activeHouse) return;
+      const b = getHouseBounds(activeHouse);
+      const pad = 16;
+      const scale = Math.min((300 - 2 * pad) / b.spanX, (180 - 2 * pad) / b.spanZ);
+      const sx = (x) => pad + (x - b.minX) * scale;
+      const sz = (z) => pad + (z - b.minZ) * scale;
+
+      const ns = "http://www.w3.org/2000/svg";
+      for (const r of activeHouse.rooms) {
+        const pts = r.floor_polygon_world_xz.map(([x, z]) => `${sx(x)},${sz(z)}`).join(" ");
+        const poly = document.createElementNS(ns, "polygon");
+        poly.setAttribute("points", pts);
+        const hidden = hiddenRooms.has(r.room_id);
+        poly.setAttribute("fill", r.room_id === activeRoomId ? "#4338ca" : (hidden ? "#1e293b" : "#1e3a5f"));
+        poly.setAttribute("fill-opacity", hidden ? "0.25" : "0.75");
+        poly.setAttribute("stroke", r.component_id === "comp_0" ? "#93c5fd" : "#f59e0b");
+        poly.setAttribute("stroke-width", r.room_id === activeRoomId ? "2.4" : "1.4");
+        poly.style.cursor = "pointer";
+        poly.addEventListener("click", () => { activeRoomId = r.room_id; renderUI(); });
+        svg.appendChild(poly);
+
+        const cx = r.floor_polygon_world_xz.reduce((s, p) => s + p[0], 0) / r.floor_polygon_world_xz.length;
+        const cz = r.floor_polygon_world_xz.reduce((s, p) => s + p[1], 0) / r.floor_polygon_world_xz.length;
+        const txt = document.createElementNS(ns, "text");
+        txt.setAttribute("x", String(sx(cx)));
+        txt.setAttribute("y", String(sz(cz)));
+        txt.setAttribute("fill", "#f8fafc");
+        txt.setAttribute("font-size", "9");
+        txt.setAttribute("text-anchor", "middle");
+        txt.textContent = r.room_id;
+        svg.appendChild(txt);
+      }
+      for (const op of activeHouse.shared_openings || []) {
+        const c = document.createElementNS(ns, "circle");
+        c.setAttribute("cx", String(sx(op.center_xz[0])));
+        c.setAttribute("cy", String(sz(op.center_xz[1])));
+        c.setAttribute("r", "4");
+        c.setAttribute("fill", op.status === "confirmed_shared" ? "#22c55e" : (op.status === "ambiguous_shared" ? "#f97316" : "#94a3b8"));
+        svg.appendChild(c);
+      }
+      if (showTraj && (activeHouse.global_camera_poses || []).length >= 2) {
+        const pl = document.createElementNS(ns, "polyline");
+        pl.setAttribute("points", activeHouse.global_camera_poses.map((p) => `${sx(p.position_xyz[0])},${sz(p.position_xyz[2])}`).join(" "));
+        pl.setAttribute("fill", "none");
+        pl.setAttribute("stroke", "#38bdf8");
+        pl.setAttribute("stroke-width", "1.6");
+        svg.appendChild(pl);
+      }
+    }
+
+    function renderLabels() {
+      const layer = document.getElementById("labelsLayer");
+      layer.innerHTML = "";
+      if (!activeHouse) return;
+      const w = viewport.clientWidth, h = viewport.clientHeight;
+      for (const r of activeHouse.rooms) {
+        if (hiddenRooms.has(r.room_id)) continue;
+        const cx = r.floor_polygon_world_xz.reduce((s, p) => s + p[0], 0) / r.floor_polygon_world_xz.length;
+        const cz = r.floor_polygon_world_xz.reduce((s, p) => s + p[1], 0) / r.floor_polygon_world_xz.length;
+        const v = new THREE.Vector3(cx, (r.floor_elevation_m || 0) + 1.4, cz).project(camera);
+        if (v.z > 1) continue;
+        const px = (v.x * 0.5 + 0.5) * w;
+        const py = (-v.y * 0.5 + 0.5) * h;
+        const el = document.createElement("div");
+        el.className = "room-pill";
+        el.style.left = `${px}px`;
+        el.style.top = `${py}px`;
+        el.textContent = `${r.room_id} (${r.room_type})`;
+        layer.appendChild(el);
+      }
+    }
+
+    function renderUI() {
+      if (!activeHouse) return;
+      const sum = summarizeHouseDiagnostics(activeHouse, activeNav);
+      document.getElementById("hudEngine").textContent = activeHouse.engine_version;
+      document.getElementById("hudHouse").textContent = activeHouse.house_id;
+      document.getElementById("diagBox").innerHTML =
+        `Rooms: <strong>${sum.room_count}</strong> | Shared Walls: <strong>${sum.shared_wall_count}</strong> | Portals: <strong>${sum.confirmed_portal_count}</strong><br>` +
+        `Objects: <strong>${sum.global_object_count}</strong> (Shared: ${sum.cross_room_shared_objects}) | Scale: <strong>${sum.scale_confidence}</strong><br>` +
+        `Nav: <strong>${sum.nav_status}</strong>` + (sum.reachable_ratio !== null ? ` (Reachable: ${(sum.reachable_ratio * 100).toFixed(1)}%)` : "");
+      const wb = document.getElementById("warnBanner");
+      if (sum.warnings.length > 0) {
+        wb.className = "warn-box";
+        wb.textContent = "Warnings: " + sum.warnings.join(" • ");
+      } else {
+        wb.className = "ok-box";
+        wb.textContent = "All rooms connected • No alignment conflicts";
+      }
+
+      const rlist = document.getElementById("roomList");
+      rlist.innerHTML = "";
+      for (const r of activeHouse.rooms) {
+        const row = document.createElement("div");
+        row.className = "room-row" + (r.room_id === activeRoomId ? " active" : "");
+        const left = document.createElement("span");
+        left.textContent = `${r.room_id} (${r.area_m2.toFixed(1)} m²)`;
+        left.addEventListener("click", () => { activeRoomId = r.room_id; renderUI(); });
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = !hiddenRooms.has(r.room_id);
+        chk.addEventListener("change", (ev) => {
+          ev.stopPropagation();
+          if (chk.checked) hiddenRooms.delete(r.room_id); else hiddenRooms.add(r.room_id);
+          const grp = roomGroups.get(r.room_id);
+          if (grp) grp.visible = chk.checked;
+          renderFloorPlan();
+        });
+        row.append(left, chk);
+        rlist.appendChild(row);
+      }
+
+      const osel = document.getElementById("objectSelect");
+      const prevVal = osel.value;
+      osel.innerHTML = "";
+      for (const obj of activeHouse.global_objects || []) {
+        const opt = document.createElement("option");
+        opt.value = obj.global_id;
+        opt.textContent = `${obj.category} — ${obj.global_id} (${obj.owner_room_id})`;
+        osel.appendChild(opt);
+      }
+      if (prevVal && [...osel.options].some((o) => o.value === prevVal)) osel.value = prevVal;
+      syncObjectFields();
+
+      document.getElementById("btnUndo").disabled = !activeHistory?.canUndo;
+      document.getElementById("btnRedo").disabled = !activeHistory?.canRedo;
+      renderFloorPlan();
+      renderOverlays();
+    }
+
+    function syncObjectFields() {
+      const id = document.getElementById("objectSelect").value;
+      const obj = activeHouse?.global_objects?.find((o) => o.global_id === id);
+      if (!obj) return;
+      const local = worldToLocalCoords(activeHouse, obj.owner_room_id, obj.center_xyz);
+      document.getElementById("objX").value = obj.center_xyz[0];
+      document.getElementById("objZ").value = obj.center_xyz[2];
+      document.getElementById("objYaw").value = obj.yaw_deg;
+      document.getElementById("objectMeta").innerHTML =
+        `Owner: <strong>${obj.owner_room_id}</strong> (${obj.ownership_kind})<br>` +
+        `Visible in: ${(obj.visible_from_rooms || []).join(", ")}<br>` +
+        `Local: (${local[0]}, ${local[1]}, ${local[2]}) m`;
+    }
+
+    function setOverviewCamera() {
+      walkthroughActive = false;
+      const b = getHouseBounds(activeHouse);
+      const dist = Math.max(b.spanX, b.spanZ) * 1.15;
+      controls.target.set(b.centerX, 0.8, b.centerZ);
+      camera.position.set(b.centerX + dist * 0.65, dist * 0.85, b.centerZ + dist * 0.85);
+      controls.update();
+      document.getElementById("hudView").textContent = "Overview";
+    }
+
+    function setTopDownCamera() {
+      walkthroughActive = false;
+      const b = getHouseBounds(activeHouse);
+      const h = Math.max(b.spanX, b.spanZ) * 1.35;
+      controls.target.set(b.centerX, 0.0, b.centerZ);
+      camera.position.set(b.centerX, h, b.centerZ + 0.01);
+      controls.update();
+      document.getElementById("hudView").textContent = "Top-Down Plan";
+    }
+
+    async function loadHousePreset(baseUrl) {
+      clearGroup(modelRoot);
+      roomGroups.clear();
+      objectMeshes.clear();
+      floorMeshes.length = 0;
+      ceilingMeshes.length = 0;
+      hiddenRooms.clear();
+
+      const mRes = await fetch(`${baseUrl}/house_manifest.json`, { cache: "no-store" });
+      if (!mRes.ok) throw new Error(`Failed to fetch house_manifest.json (${mRes.status})`);
+      activeHouse = parseHouseManifest(await mRes.json());
+      activeHistory = createHouseEditorHistory(activeHouse);
+      activeRoomId = activeHouse.rooms[0]?.room_id ?? null;
+
+      try {
+        const nRes = await fetch(`${baseUrl}/house_navigation.json`, { cache: "no-store" });
+        activeNav = nRes.ok ? await nRes.json() : null;
+      } catch {
+        activeNav = null;
+      }
+
+      const gltf = await gltfLoader.loadAsync(`${baseUrl}/house.glb`);
+      modelRoot.add(gltf.scene);
+      gltf.scene.traverse((node) => {
+        if (node.name.startsWith("Room_")) {
+          roomGroups.set(node.name.slice(5), node);
+        }
+        if (node.isMesh && node.name.includes("__Floor")) floorMeshes.push(node);
+        if (node.isMesh && node.name.includes("__Ceiling")) {
+          ceilingMeshes.push(node);
+          node.visible = showCeilings;
+        }
+        if (node.name.startsWith("obj_")) objectMeshes.set(node.name, node);
+      });
+      applyStyle();
+      setOverviewCamera();
+      renderUI();
+      document.getElementById("statusLeft").textContent = `Loaded ${activeHouse.house_id}`;
+    }
+
+    function applyObjectMeshesFromHouse() {
+      for (const obj of activeHouse.global_objects || []) {
+        const mesh = objectMeshes.get(obj.global_id);
+        if (!mesh) continue;
+        mesh.position.set(obj.center_xyz[0], obj.center_xyz[1], obj.center_xyz[2]);
+        mesh.rotation.y = (Number(obj.yaw_deg || 0) * Math.PI) / 180;
+      }
+    }
+
+    document.getElementById("housePresetSelect").addEventListener("change", (ev) => {
+      loadHousePreset(PRESET_PATHS[ev.target.value] || ev.target.value).catch(console.error);
+    });
+    document.getElementById("objectSelect").addEventListener("change", syncObjectFields);
+    document.getElementById("btnOverview").addEventListener("click", setOverviewCamera);
+    document.getElementById("btnTopDown").addEventListener("click", setTopDownCamera);
+    document.getElementById("btnResetCam").addEventListener("click", setOverviewCamera);
+    document.getElementById("btnJumpRoom").addEventListener("click", () => {
+      if (!activeHouse || !activeRoomId) return;
+      const t = jumpToRoomTarget(activeHouse, activeRoomId);
+      walkthroughActive = true;
+      camera.position.set(...t.position);
+      controls.target.set(t.target[0], t.position[1], t.target[2] - 1.5);
+      controls.update();
+      document.getElementById("hudView").textContent = `Room: ${activeRoomId}`;
+    });
+    document.getElementById("btnWalk").addEventListener("click", () => {
+      if (!activeHouse || !activeHouse.rooms.length) return;
+      const t = jumpToRoomTarget(activeHouse, activeRoomId || activeHouse.rooms[0].room_id);
+      walkthroughActive = true;
+      camera.position.set(...t.position);
+      controls.target.set(t.position[0] + 1.5, t.position[1], t.position[2]);
+      controls.update();
+      document.getElementById("hudView").textContent = "Walkthrough";
+    });
+    document.getElementById("btnToggleFloors").addEventListener("click", (ev) => {
+      showFloors = !showFloors;
+      ev.target.textContent = `Floors: ${showFloors ? "ON" : "OFF"}`;
+      ev.target.classList.toggle("active", showFloors);
+      for (const m of floorMeshes) m.visible = showFloors;
+    });
+    document.getElementById("btnToggleCeilings").addEventListener("click", (ev) => {
+      showCeilings = !showCeilings;
+      ev.target.textContent = `Ceilings: ${showCeilings ? "ON" : "OFF"}`;
+      ev.target.classList.toggle("active", showCeilings);
+      for (const m of ceilingMeshes) m.visible = showCeilings;
+    });
+    document.getElementById("btnToggleTraj").addEventListener("click", (ev) => {
+      showTraj = !showTraj;
+      ev.target.textContent = `Trajectory: ${showTraj ? "ON" : "OFF"}`;
+      ev.target.classList.toggle("active", showTraj);
+      renderOverlays(); renderFloorPlan();
+    });
+    document.getElementById("btnToggleNav").addEventListener("click", (ev) => {
+      showNav = !showNav;
+      ev.target.textContent = `Nav/Portals: ${showNav ? "ON" : "OFF"}`;
+      ev.target.classList.toggle("active", showNav);
+      renderOverlays();
+    });
+    for (const [id, st] of [["styleTextured", "textured"], ["styleStylized", "stylized"], ["styleGreybox", "greybox"]]) {
+      document.getElementById(id).addEventListener("click", () => {
+        activeStyle = st;
+        for (const bid of ["styleTextured", "styleStylized", "styleGreybox"]) {
+          document.getElementById(bid).className = bid === id ? "active" : "secondary";
+        }
+        applyStyle();
+      });
+    }
+    document.getElementById("btnApplyObj").addEventListener("click", () => {
+      const id = document.getElementById("objectSelect").value;
+      const obj = activeHouse?.global_objects?.find((o) => o.global_id === id);
+      if (!obj) return;
+      const next = editGlobalObject(activeHouse, id, {
+        center_xyz: [Number(document.getElementById("objX").value), obj.center_xyz[1], Number(document.getElementById("objZ").value)],
+        yaw_deg: Number(document.getElementById("objYaw").value),
+      });
+      activeHouse = activeHistory.push(next);
+      applyObjectMeshesFromHouse();
+      renderUI();
+      document.getElementById("statusLeft").textContent = `Edited ${id}`;
+    });
+    document.getElementById("btnUndo").addEventListener("click", () => {
+      activeHouse = activeHistory.undo();
+      applyObjectMeshesFromHouse(); renderUI();
+    });
+    document.getElementById("btnRedo").addEventListener("click", () => {
+      activeHouse = activeHistory.redo();
+      applyObjectMeshesFromHouse(); renderUI();
+    });
+    document.getElementById("btnSaveHouse").addEventListener("click", () => {
+      savedProjectJson = serializeHouseProject(activeHouse, { style: activeStyle });
+      try { localStorage.setItem(`w2w_house_${activeHouse.house_id}`, savedProjectJson); } catch {}
+      document.getElementById("statusLeft").textContent = `Saved ${activeHouse.house_id}`;
+    });
+    document.getElementById("btnReloadHouse").addEventListener("click", () => {
+      const raw = savedProjectJson || (activeHouse ? localStorage.getItem(`w2w_house_${activeHouse.house_id}`) : null);
+      if (!raw) { document.getElementById("statusLeft").textContent = "No saved house state"; return; }
+      activeHouse = restoreHouseProject(raw, activeHouse?.house_id);
+      activeHistory.push(activeHouse);
+      applyObjectMeshesFromHouse(); renderUI();
+      document.getElementById("statusLeft").textContent = `Reloaded ${activeHouse.house_id}`;
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = Math.max(1, viewport.clientWidth) / Math.max(1, viewport.clientHeight);
+      camera.updateProjectionMatrix();
+      renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    });
+
+    // Expose deterministic debug handle for automated Playwright verification
+    window.__walk2worldHouse = {
+      getHouse: () => activeHouse,
+      getDiagnostics: () => activeHouse ? summarizeHouseDiagnostics(activeHouse, activeNav) : null,
+      loadPreset: (url) => loadHousePreset(url),
+      setView: (mode) => mode === "topdown" ? setTopDownCamera() : setOverviewCamera(),
+      jumpToRoom: (rid) => { activeRoomId = rid; document.getElementById("btnJumpRoom").click(); },
+      canMove: (x, z, fx, fz) => canMoveInHouse(activeHouse, x, z, { fromX: fx, fromZ: fz }),
+      setStyle: (st) => document.getElementById(st === "greybox" ? "styleGreybox" : (st === "stylized" ? "styleStylized" : "styleTextured")).click(),
+      editObject: (id, x, z, yaw) => {
+        document.getElementById("objectSelect").value = id;
+        document.getElementById("objX").value = x;
+        document.getElementById("objZ").value = z;
+        document.getElementById("objYaw").value = yaw;
+        document.getElementById("btnApplyObj").click();
+      },
+      saveAndReload: () => {
+        document.getElementById("btnSaveHouse").click();
+        document.getElementById("btnUndo").click();
+        document.getElementById("btnReloadHouse").click();
+      },
+    };
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+      renderLabels();
+      const cp = camera.position;
+      const rm = activeHouse ? findRoomAtPosition(activeHouse, cp.x, cp.z) : null;
+      document.getElementById("statusRight").textContent =
+        `Coords: (${cp.x.toFixed(2)}, ${cp.y.toFixed(2)}, ${cp.z.toFixed(2)}) m` + (rm ? ` • ${rm.room_id}` : "");
+    }
+    animate();
+
+    const params = new URLSearchParams(location.search);
+    const initialPreset = params.get("house") || PRESET_PATHS.connected_4room;
+    loadHousePreset(initialPreset).catch((err) => {
+      document.getElementById("statusLeft").textContent = `Load error: ${err.message}`;
+    });
+  </script>
+</body>
+</html>

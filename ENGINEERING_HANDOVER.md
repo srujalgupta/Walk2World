@@ -1,5 +1,13 @@
 # Engineering handover
 
+## 2027-01-02 - Engine V3.0 Alpha CPU Architecture Complete (Antigravity)
+
+- Opt-in experimental **`3.0.0-alpha.1`** (`walk2world_house_v3_alpha`). Single-room defaults (`v2_8_2_rc1` @ `63914d2`) and `v2_6_5_rc1` (`ae432ef`) untouched. **`friend_full_house_01.mp4` strictly locked**; zero GPU/Colab runs.
+- Added house manifest schema/validator, adaptive window planner, robust weighted RANSAC+IRLS `Sim(3)` alignment, SciPy `least_squares` Sim(3) pose graph & loop-closure verifier, conservative room segmentation, shared wall & reciprocal doorway reconciliation, cross-room object identity, global scale manager (Mode A/B/C isolated), connected navigation, connected `house.glb` exporter, incremental window pipeline, 40-scenario synthetic suite, and offline Studio House Mode (`viewer/house.mjs`, `viewer/house_studio.html`).
+- Fixed `src/pipeline_runner.py` top-level `stages_s` / `performance` / non-null `texture_cache`.
+- Verified: **`40/40`** synthetic scenarios, **`9/9`** offline Playwright House Mode shots (`0` errors), **`4/4`** inference caches healthy, **`26/26`** Node tests. Unity Editor not installed (`pending`).
+- **Next**: review `outputs/review/engine_v3_0_alpha_lightweight_review.zip` & `engine_v3_0_alpha_complete_review/`; decide on explicit authorization for first real free-tier T4 run on `friend_full_house_01.mp4` (`docs/engine_v3_0_real_execution_runbook.md`).
+
 ## 2027-01-02 - Engine V2.8.2 Complete Across All 4 Cached Rooms (Antigravity)
 
 - Opt-in **`relation_policy="v2_8_2_clean"`** (`engine_version="2.8.2"`, audit-only `v2_8_2_audit`). Legacy, frozen `v2_6_5_rc1` (`ae432ef` / manifest `3dc81bcc...`), V2.8.0 (`64fd3f7`), and V2.8.1 (`d4d6390`) untouched.

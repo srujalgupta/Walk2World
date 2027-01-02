@@ -390,6 +390,31 @@ def run_project(source: str | Path, *, runs_dir: str | Path | None = None,
     journal.data["calibration_source"] = manifest.get("calibration_source")
     journal.data["shape_adjustments"] = manifest.get("reconstruction_meta", {}).get("shape_adjustments", [])
     journal.data["completed_stages"] = [n for n, s in journal.data["stages"].items() if s["status"] == "complete"]
+    # V3.0 Alpha telemetry fix: always expose top-level stages_s, performance, and texture_cache
+    stages_s = {n: s.get("runtime_seconds") for n, s in journal.data["stages"].items() if s.get("runtime_seconds") is not None}
+    journal.data["stages_s"] = stages_s
+    if journal.data.get("texture_cache") is None:
+        journal.data["texture_cache"] = {
+            "hit": False,
+            "reason": "texture_cache_disabled" if texture_cache_dir is None else "not_invoked",
+            "algorithm_version": None,
+        }
+    rss_mb = None
+    peak_mb = None
+    try:
+        import psutil
+        mi = psutil.Process().memory_info()
+        rss_mb = round(mi.rss / (1024.0 * 1024.0), 2)
+        pw = getattr(mi, "peak_wset", None)
+        peak_mb = round(pw / (1024.0 * 1024.0), 2) if pw is not None else None
+    except ImportError:
+        pass
+    journal.data["performance"] = {
+        "stages_s": stages_s,
+        "total_s": round(sum(float(v) for v in stages_s.values()), 4),
+        "post_run_rss_mb": rss_mb,
+        "peak_wset_mb": peak_mb,
+    }
     journal.save()
     return manifest, destination
 

@@ -287,6 +287,261 @@ def align_overlapping_windows_sim3(
     }
 
 
+def _weighted_umeyama_sim3(
+    src: Any,
+    dst: Any,
+    weights: Any,
+) -> tuple[float, Any, Any, float, float]:
+    """Compute weighted Umeyama Sim(3) (scale, R, t, det_R, condition_number)."""
+    import numpy as np
+
+    w = np.asarray(weights, dtype=np.float64)
+    w_sum = float(np.sum(w))
+    if w_sum <= 1e-12:
+        raise ValueError("Non-positive weights in weighted Umeyama.")
+    w = w / w_sum
+    mu_s = np.sum(src * w[:, None], axis=0)
+    mu_d = np.sum(dst * w[:, None], axis=0)
+    cs = src - mu_s
+    cd = dst - mu_d
+    var_s = float(np.sum(w * np.sum(cs ** 2, axis=1)))
+    if var_s <= 1e-12:
+        raise ValueError("Degenerate source configuration (zero variance).")
+    cov = (cd.T * w[None, :]) @ cs
+    _, svals_src, _ = np.linalg.svd(cs * np.sqrt(w)[:, None], full_matrices=False)
+    cond = float(svals_src[0] / max(svals_src[-1], 1e-12))
+    U, D, Vt = np.linalg.svd(cov)
+    raw_det = float(np.linalg.det(U) * np.linalg.det(Vt))
+    S = np.eye(3, dtype=np.float64)
+    if raw_det < 0.0:
+        S[2, 2] = -1.0
+    R = U @ S @ Vt
+    scale = float(np.trace(np.diag(D) @ S) / var_s)
+    t = mu_d - scale * (R @ mu_s)
+    return scale, R, t, raw_det, cond
+
+
+def align_windows_sim3_robust(
+    pts_src: Any,
+    pts_dst: Any,
+    *,
+    weights: Any | None = None,
+    inlier_threshold_m: float = 0.20,
+    min_inliers: int = 4,
+    min_inlier_ratio: float = 0.45,
+    min_scale: float = 0.25,
+    max_scale: float = 4.0,
+    max_condition_number: float = 80.0,
+    max_rmse_m: float = 0.25,
+    ransac_iterations: int = 96,
+    seed: int = 42,
+    reject_reflection: bool = True,
+    require_non_coplanar: bool = False,
+) -> dict[str, Any]:
+    """Robust weighted RANSAC + IRLS Sim(3) window alignment with full degeneracy checks.
+
+    Never forces an alignment when evidence is inadequate, collinear, planar
+    (when required), reflected, scale-inconsistent, or outlier-dominated.
+    """
+    import numpy as np
+
+    src = np.asarray(pts_src, dtype=np.float64)
+    dst = np.asarray(pts_dst, dtype=np.float64)
+    n = int(len(src)) if src.ndim == 2 else 0
+    if src.ndim != 2 or dst.ndim != 2 or src.shape != dst.shape or src.shape[1] != 3:
+        return {
+            "accepted": False,
+            "rejection_reason": "invalid_input_shape",
+            "inlier_count": 0,
+            "inlier_ratio": 0.0,
+            "num_correspondences": n,
+        }
+    if not (np.all(np.isfinite(src)) and np.all(np.isfinite(dst))):
+        return {
+            "accepted": False,
+            "rejection_reason": "non_finite_correspondences",
+            "inlier_count": 0,
+            "inlier_ratio": 0.0,
+            "num_correspondences": n,
+        }
+    if n < max(3, min_inliers):
+        return {
+            "accepted": False,
+            "rejection_reason": "insufficient_correspondences",
+            "inlier_count": 0,
+            "inlier_ratio": 0.0,
+            "num_correspondences": n,
+        }
+
+    w_all = np.ones(n, dtype=np.float64) if weights is None else np.asarray(weights, dtype=np.float64)
+    if w_all.shape != (n,) or np.any(~np.isfinite(w_all)) or np.sum(np.maximum(w_all, 0.0)) <= 1e-12:
+        w_all = np.ones(n, dtype=np.float64)
+    w_all = np.maximum(w_all, 1e-6)
+
+    # Check global spread / collinearity before RANSAC
+    src_centered = src - src.mean(axis=0)
+    _, sv_g, _ = np.linalg.svd(src_centered, full_matrices=False)
+    global_collinear = (sv_g[0] < 1e-6) or (sv_g[1] / max(sv_g[0], 1e-12) < 1.0 / max_condition_number)
+    global_planar = (sv_g[2] / max(sv_g[0], 1e-12) < 1e-3)
+    if global_collinear:
+        return {
+            "accepted": False,
+            "rejection_reason": "collinear_degenerate_geometry",
+            "inlier_count": 0,
+            "inlier_ratio": 0.0,
+            "condition_number": round(float(sv_g[0] / max(sv_g[1], 1e-12)), 4),
+            "is_collinear": True,
+            "is_planar": bool(global_planar),
+            "num_correspondences": n,
+        }
+    if require_non_coplanar and global_planar:
+        return {
+            "accepted": False,
+            "rejection_reason": "planar_degenerate_geometry",
+            "inlier_count": 0,
+            "inlier_ratio": 0.0,
+            "condition_number": round(float(sv_g[0] / max(sv_g[2], 1e-12)), 4),
+            "is_collinear": False,
+            "is_planar": True,
+            "num_correspondences": n,
+        }
+
+    rng = np.random.default_rng(seed)
+    sample_k = min(n, 4)
+    best_mask: Any = None
+    best_score = -1.0
+    reflection_hits = 0
+
+    for _ in range(max(16, ransac_iterations)):
+        idx = rng.choice(n, size=sample_k, replace=False)
+        try:
+            sc, R, t, raw_det, _ = _weighted_umeyama_sim3(src[idx], dst[idx], w_all[idx])
+        except ValueError:
+            continue
+        if reject_reflection and raw_det < 0.0:
+            reflection_hits += 1
+            continue
+        if not (min_scale <= sc <= max_scale) or not math.isfinite(sc):
+            continue
+        errs = np.linalg.norm((sc * (src @ R.T)) + t - dst, axis=1)
+        mask = errs <= inlier_threshold_m
+        cnt = int(np.sum(mask))
+        if cnt < 3:
+            continue
+        # Score rewards weighted inlier count while breaking ties with lower residual
+        score = float(np.sum(w_all[mask])) - 0.1 * float(np.mean(errs[mask])) / max(1e-3, inlier_threshold_m)
+        if score > best_score:
+            best_score = score
+            best_mask = mask
+
+    # Also test full-set hypothesis in case RANSAC sampled noisy subsets
+    try:
+        sc_f, R_f, t_f, raw_det_f, _ = _weighted_umeyama_sim3(src, dst, w_all)
+        if (not reject_reflection or raw_det_f >= 0.0) and min_scale <= sc_f <= max_scale:
+            errs_f = np.linalg.norm((sc_f * (src @ R_f.T)) + t_f - dst, axis=1)
+            mask_f = errs_f <= inlier_threshold_m
+            if int(np.sum(mask_f)) >= 3:
+                score_f = float(np.sum(w_all[mask_f])) - 0.1 * float(np.mean(errs_f[mask_f])) / max(1e-3, inlier_threshold_m)
+                if score_f > best_score:
+                    best_score = score_f
+                    best_mask = mask_f
+    except ValueError:
+        pass
+
+    if best_mask is None:
+        reason = "reflection_rejected" if reflection_hits > 0 else "no_consistent_inlier_model"
+        return {
+            "accepted": False,
+            "rejection_reason": reason,
+            "inlier_count": 0,
+            "inlier_ratio": 0.0,
+            "num_correspondences": n,
+            "reflection_hits": reflection_hits,
+        }
+
+    # Refine with 3 IRLS (Huber-like) steps on inliers
+    mask = best_mask.copy()
+    sc, R, t, raw_det, cond = _weighted_umeyama_sim3(src[mask], dst[mask], w_all[mask])
+    delta = max(0.02, 0.5 * inlier_threshold_m)
+    for _ in range(3):
+        errs = np.linalg.norm((sc * (src @ R.T)) + t - dst, axis=1)
+        new_mask = errs <= inlier_threshold_m
+        if int(np.sum(new_mask)) < 3:
+            break
+        mask = new_mask
+        huber_w = w_all[mask] * np.minimum(1.0, delta / np.maximum(errs[mask], 1e-6))
+        try:
+            sc, R, t, raw_det, cond = _weighted_umeyama_sim3(src[mask], dst[mask], huber_w)
+        except ValueError:
+            break
+
+    inlier_count = int(np.sum(mask))
+    inlier_ratio = inlier_count / float(n)
+    aligned_inliers = (sc * (src[mask] @ R.T)) + t
+    inlier_errs = np.linalg.norm(aligned_inliers - dst[mask], axis=1)
+    med_err = float(np.median(inlier_errs))
+    rmse = float(np.sqrt(np.mean(inlier_errs ** 2)))
+    max_err = float(np.max(inlier_errs))
+    det_r = float(np.linalg.det(R))
+
+    # Compute inlier degeneracy indicators (ignoring z-axis flatness if planar allowed)
+    in_c = src[mask] - src[mask].mean(axis=0)
+    _, sv_in, _ = np.linalg.svd(in_c, full_matrices=False)
+    is_collinear_in = (sv_in[0] < 1e-6) or (sv_in[1] / max(sv_in[0], 1e-12) < 1.0 / max_condition_number)
+    is_planar_in = sv_in[2] / max(sv_in[0], 1e-12) < 1e-3
+
+    # Strict acceptance gates (abstention over wrong forced alignment!)
+    rejection_reason: str | None = None
+    if reject_reflection and raw_det < 0.0:
+        rejection_reason = "reflection_rejected"
+    elif inlier_count < min_inliers:
+        rejection_reason = "insufficient_inliers"
+    elif inlier_ratio < min_inlier_ratio:
+        rejection_reason = "low_inlier_ratio"
+    elif not (min_scale <= sc <= max_scale):
+        rejection_reason = "scale_out_of_bounds"
+    elif is_collinear_in:
+        rejection_reason = "collinear_inlier_configuration"
+    elif require_non_coplanar and is_planar_in:
+        rejection_reason = "planar_inlier_configuration"
+    elif rmse > max_rmse_m:
+        rejection_reason = "residual_too_high"
+    elif abs(det_r - 1.0) > 1e-4:
+        rejection_reason = "improper_rotation"
+
+    # Overlap quality score combining inlier support, accuracy, and conditioning
+    cond_pen = min(1.0, cond / max(1.0, max_condition_number))
+    quality = max(0.0, min(1.0, 0.45 * inlier_ratio + 0.35 * max(0.0, 1.0 - rmse / max(1e-3, max_rmse_m)) + 0.20 * (1.0 - 0.5 * cond_pen)))
+    uncert_trans = round(float(rmse / math.sqrt(max(1, inlier_count))), 6)
+    uncert_scale = round(float(min(0.5, rmse / max(0.2, float(sv_in[0]) / math.sqrt(max(1, inlier_count))))), 6)
+
+    return {
+        "accepted": rejection_reason is None,
+        "rejection_reason": rejection_reason,
+        "scale": round(float(sc), 6),
+        "rotation_3x3": [[round(float(v), 6) for v in row] for row in R],
+        "translation_xyz": [round(float(v), 6) for v in t],
+        "det_r": round(det_r, 6),
+        "raw_det_before_fix": round(raw_det, 6),
+        "scale_ratio": round(float(sc), 6),
+        "num_correspondences": n,
+        "inlier_count": inlier_count,
+        "inlier_ratio": round(inlier_ratio, 4),
+        "inlier_indices": [int(i) for i in np.where(mask)[0]],
+        "residual_median_m": round(med_err, 6),
+        "rmse_m": round(rmse, 6),
+        "max_error_m": round(max_err, 6),
+        "condition_number": round(float(cond), 4),
+        "is_collinear": bool(is_collinear_in),
+        "is_planar": bool(is_planar_in),
+        "overlap_quality": round(quality, 4),
+        "estimated_uncertainty": {
+            "translation_1sigma_m": uncert_trans,
+            "scale_rel_1sigma": uncert_scale,
+        },
+    }
+
+
 def estimate_trajectory_segments(
     cam_centers_xyz: list[list[float]],
     *,

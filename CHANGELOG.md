@@ -1,5 +1,13 @@
 # Changelog
 
+## 2027-01-02 - Engine V3.0 Alpha: connected multi-room architecture, pose graph, loop closure, house GLB, navigation & Studio House Mode (Antigravity)
+
+- Added `schemas/house_manifest.schema.json`, `src/house_manifest.py`, `src/window_planner.py`, `src/pose_graph.py`, `src/room_segmentation.py`, `src/shared_geometry.py`, `src/cross_room_objects.py`, `src/house_scale.py`, `src/house_navigation.py`, `src/house_exporter.py`, `src/house_pipeline.py`, and `src/evaluation/multi_room_suite.py`.
+- Extended `src/multi_room.py` with `align_windows_sim3_robust()` (weighted RANSAC + IRLS, reflection/collinearity/planarity/scale-bound guards) preserving exact `align_overlapping_windows_sim3()`.
+- Fixed `src/pipeline_runner.py` to always populate top-level `stages_s`, `performance`, and non-null `texture_cache`.
+- Added offline Studio House Mode (`viewer/house.mjs`, `viewer/house_studio.html`) and non-breaking link in `viewer/index.html`.
+- Added `tests/test_engine_v3_0_alpha.py`, `tests/test_house_studio.mjs`, and 12 `docs/engine_v3_0_*.md` reports.
+
 ## 2027-01-02 - Engine V2.8.2: post-demotion doorway audit, sliver counter merge, junction-safe temp lifecycle & V3.0 synthetic suite (Antigravity)
 
 - `src/room_containment.py` & `src/scene_reconstructor.py`: fixed `BUG-V282-01/02` by running containment strictly after opening demotion on `v2_8_2_audit` / `v2_8_2_clean`, separating confirmed/ambiguous/rejected openings, selecting inward swing direction, estimating clear passage width, adding BFS reachability, and adding prepared-polygon + AABB fast paths.

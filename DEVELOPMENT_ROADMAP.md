@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - Engine V3.0 Alpha CPU Architecture Verified (Experimental Alpha Freeze Candidate) (Antigravity)
+
+Delivered opt-in experimental V3.0 Alpha CPU architecture (`walk2world_house_v3_alpha`, `3.0.0-alpha.1`) with `40/40` synthetic multi-room scenarios, connected `house.glb` export, multi-room navigation, incremental window caching, telemetry fix, offline Studio House Mode, 12 engineering docs, and future real-run safety runbook. **`friend_full_house_01.mp4` strictly locked.** **Next**: review V3.0 Alpha packages and decide on explicit authorization for one free-tier T4 run on `friend_full_house_01.mp4` (plus future real multi-window GPU runner & dual-sided texture baking).
+
 ## 2027-01-02 - Engine V2.8.2 Verified (Experimental Freeze Candidate) & V3.0 Synthetic Foundation (Antigravity)
 
 Completed V2.8.2 across all 4 authorized cached rooms (`0` GPU runs, `0` deletions, `friend_full_house_01.mp4` strictly locked): resolved doorway ordering (`BUG-V282-01/02`), eliminated final `friend_bedroom_02` overlap (`0.00000 m³`), disproved V2.8.1 perf regression via 20-trial alternating profiling (`+1.1%`), validated curtain threshold across 21 pairs in 4 rooms, hardened NTFS junction/PID temp lifecycle, and passed 10/10 synthetic V3.0 multi-room tests. **Next**: user review of V2.8.2 packages and explicit authorization decision for real Engine V3.0 development on `friend_full_house_01.mp4`.

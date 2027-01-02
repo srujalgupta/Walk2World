@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Walk2World House Manifest V3.0 Alpha",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "engine_version",
+    "experimental",
+    "house_id",
+    "coordinate_system",
+    "units",
+    "rooms",
+    "adjacency",
+    "shared_walls",
+    "shared_openings",
+    "global_objects",
+    "connected_components",
+    "navigation_status",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": { "const": "walk2world_house_v3_alpha" },
+    "engine_version": { "type": "string", "minLength": 1 },
+    "experimental": { "const": true },
+    "house_id": { "$ref": "#/$defs/id" },
+    "coordinate_system": { "const": "right_handed_y_up_meters" },
+    "units": { "const": "meters" },
+    "global_scale": {
+      "type": "object",
+      "required": ["scale_meters_per_unit", "mode", "confidence"],
+      "properties": {
+        "scale_meters_per_unit": { "$ref": "#/$defs/positive" },
+        "mode": { "enum": ["mode_a_automatic", "mode_b_assisted", "mode_c_precision"] },
+        "confidence": { "enum": ["high", "medium", "low", "unknown"] },
+        "uncertainty_rel_1sigma": { "type": ["number", "null"], "minimum": 0 },
+        "ci_90": {
+          "type": ["array", "null"],
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number" }
+        },
+        "local_accuracy_note": { "type": "string" }
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/room" }
+    },
+    "global_camera_poses": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/camera_pose" }
+    },
+    "source_windows": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/window_ref" }
+    },
+    "adjacency": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/adjacency_edge" }
+    },
+    "shared_walls": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/shared_wall" }
+    },
+    "shared_openings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/shared_opening" }
+    },
+    "global_objects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/global_object" }
+    },
+    "cross_room_object_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["global_object_id", "local_entity_id", "room_id", "role"],
+        "properties": {
+          "global_object_id": { "$ref": "#/$defs/id" },
+          "local_entity_id": { "$ref": "#/$defs/id" },
+          "room_id": { "$ref": "#/$defs/id" },
+          "role": { "enum": ["owner", "secondary_view", "boundary_shared", "mirror_reflection_suspected"] }
+        }
+      }
+    },
+    "unresolved_alignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["edge_id", "from_id", "to_id", "reason"],
+        "properties": {
+          "edge_id": { "type": "string" },
+          "from_id": { "type": "string" },
+          "to_id": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "connected_components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["component_id", "room_ids", "anchored"],
+        "properties": {
+          "component_id": { "type": "string" },
+          "room_ids": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "anchored": { "type": "boolean" }
+        }
+      }
+    },
+    "navigation_status": {
+      "type": "object",
+      "required": ["status", "is_fully_connected", "component_count"],
+      "properties": {
+        "status": { "enum": ["navigable", "partially_navigable", "disconnected", "uncomputed"] },
+        "is_fully_connected": { "type": "boolean" },
+        "component_count": { "type": "integer", "minimum": 0 },
+        "reachable_ratio": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "confirmed_portal_count": { "type": "integer", "minimum": 0 },
+        "navigation_file": { "type": ["string", "null"] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["reconstruction_mode", "is_synthetic", "source_type", "created_at_stage"],
+      "properties": {
+        "reconstruction_mode": { "enum": ["mode_a_automatic", "mode_b_assisted", "mode_c_precision"] },
+        "is_synthetic": { "type": "boolean" },
+        "source_type": { "type": "string" },
+        "created_at_stage": { "type": "string" },
+        "single_room_engine_reference": { "type": "string" },
+        "git_revision": { "type": "string" },
+        "config_fingerprint": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:-]*$" },
+    "positive": { "type": "number", "exclusiveMinimum": 0 },
+    "unit": { "type": "number", "minimum": 0, "maximum": 1 },
+    "vec2": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "vec3": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+    "mat3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/vec3" }
+    },
+    "transform": {
+      "type": "object",
+      "required": ["scale", "rotation_3x3", "translation_xyz"],
+      "properties": {
+        "scale": { "$ref": "#/$defs/positive" },
+        "rotation_3x3": { "$ref": "#/$defs/mat3" },
+        "translation_xyz": { "$ref": "#/$defs/vec3" }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": ["room_id", "room_type", "room_type_confidence", "local_to_global", "floor_polygon_world_xz", "area_m2", "ceiling_height_m", "component_id"],
+      "properties": {
+        "room_id": { "$ref": "#/$defs/id" },
+        "room_type": {
+          "enum": ["bedroom", "bathroom", "kitchen", "living_room", "corridor", "alcove", "open_plan", "unclassified"]
+        },
+        "room_type_confidence": { "$ref": "#/$defs/unit" },
+        "alternative_room_types": { "type": "array", "items": { "type": "string" } },
+        "local_to_global": { "$ref": "#/$defs/transform" },
+        "floor_polygon_world_xz": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/vec2" } },
+        "floor_elevation_m": { "type": "number" },
+        "area_m2": { "$ref": "#/$defs/positive" },
+        "ceiling_height_m": { "type": "number", "exclusiveMinimum": 0.5 },
+        "component_id": { "type": "string" },
+        "ownership_confidence": { "$ref": "#/$defs/unit" },
+        "scale_uncertainty_rel": { "type": ["number", "null"], "minimum": 0 },
+        "source_window_ids": { "type": "array", "items": { "type": "string" } },
+        "revisit_count": { "type": "integer", "minimum": 1 },
+        "local_manifest_ref": { "type": ["string", "null"] },
+        "room_glb_ref": { "type": ["string", "null"] }
+      }
+    },
+    "camera_pose": {
+      "type": "object",
+      "required": ["frame_idx", "position_xyz", "window_id"],
+      "properties": {
+        "frame_idx": { "type": "integer", "minimum": 0 },
+        "window_id": { "type": "string" },
+        "room_id": { "type": ["string", "null"] },
+        "position_xyz": { "$ref": "#/$defs/vec3" },
+        "rotation_3x3": { "$ref": "#/$defs/mat3" },
+        "confidence": { "$ref": "#/$defs/unit" }
+      }
+    },
+    "window_ref": {
+      "type": "object",
+      "required": ["window_id", "start_frame", "end_frame", "component_id"],
+      "properties": {
+        "window_id": { "type": "string" },
+        "start_frame": { "type": "integer", "minimum": 0 },
+        "end_frame": { "type": "integer", "minimum": 0 },
+        "frame_count": { "type": "integer", "minimum": 1 },
+        "component_id": { "type": "string" },
+        "aligned_to_global": { "type": "boolean" },
+        "global_transform": { "$ref": "#/$defs/transform" }
+      }
+    },
+    "adjacency_edge": {
+      "type": "object",
+      "required": ["room_a", "room_b", "connection_type", "status", "confidence"],
+      "properties": {
+        "room_a": { "$ref": "#/$defs/id" },
+        "room_b": { "$ref": "#/$defs/id" },
+        "portal_id": { "type": ["string", "null"] },
+        "connection_type": { "enum": ["doorway", "open_passage", "sliding_door", "closed_door", "ambiguous", "shared_wall_only"] },
+        "status": { "enum": ["confirmed", "ambiguous", "rejected", "unverified"] },
+        "confidence": { "$ref": "#/$defs/unit" }
+      }
+    },
+    "shared_wall": {
+      "type": "object",
+      "required": ["shared_wall_id", "room_a", "wall_a_id", "room_b", "wall_b_id", "start_xz", "end_xz", "thickness_m"],
+      "properties": {
+        "shared_wall_id": { "$ref": "#/$defs/id" },
+        "room_a": { "$ref": "#/$defs/id" },
+        "wall_a_id": { "type": "string" },
+        "room_b": { "$ref": "#/$defs/id" },
+        "wall_b_id": { "type": "string" },
+        "start_xz": { "$ref": "#/$defs/vec2" },
+        "end_xz": { "$ref": "#/$defs/vec2" },
+        "thickness_m": { "$ref": "#/$defs/positive" },
+        "overlap_length_m": { "type": "number", "minimum": 0 },
+        "separation_m": { "type": "number", "minimum": 0 },
+        "elevation_diff_m": { "type": "number", "minimum": 0 },
+        "side_a_appearance": { "type": ["object", "null"] },
+        "side_b_appearance": { "type": ["object", "null"] },
+        "owner_room_id": { "$ref": "#/$defs/id" },
+        "status": { "enum": ["reconciled", "uncertain", "conflict"] }
+      }
+    },
+    "shared_opening": {
+      "type": "object",
+      "required": ["portal_id", "opening_kind", "room_a", "status", "center_xz", "width_m", "height_m", "traversable"],
+      "properties": {
+        "portal_id": { "$ref": "#/$defs/id" },
+        "shared_wall_id": { "type": ["string", "null"] },
+        "opening_kind": { "enum": ["hinged_door", "open_passage", "closed_door", "sliding_door", "ambiguous_opening"] },
+        "room_a": { "$ref": "#/$defs/id" },
+        "door_a_id": { "type": ["string", "null"] },
+        "room_b": { "type": ["string", "null"] },
+        "door_b_id": { "type": ["string", "null"] },
+        "destination": { "type": ["string", "null"] },
+        "center_xz": { "$ref": "#/$defs/vec2" },
+        "normal_xz": { "$ref": "#/$defs/vec2" },
+        "width_m": { "$ref": "#/$defs/positive" },
+        "height_m": { "$ref": "#/$defs/positive" },
+        "sill_m": { "type": "number", "minimum": 0 },
+        "floor_elevation_m": { "type": "number" },
+        "status": { "enum": ["confirmed_shared", "ambiguous_shared", "exterior_or_unvisited", "rejected"] },
+        "traversable": { "type": "boolean" },
+        "confidence": { "$ref": "#/$defs/unit" },
+        "center_disagreement_m": { "type": ["number", "null"], "minimum": 0 },
+        "width_disagreement_m": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "global_object": {
+      "type": "object",
+      "required": ["global_id", "category", "owner_room_id", "center_xyz", "size_whd", "yaw_deg", "ownership_kind", "source_observations"],
+      "properties": {
+        "global_id": { "$ref": "#/$defs/id" },
+        "category": { "type": "string", "minLength": 1 },
+        "owner_room_id": { "$ref": "#/$defs/id" },
+        "visible_from_rooms": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "center_xyz": { "$ref": "#/$defs/vec3" },
+        "size_whd": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/positive" }
+        },
+        "yaw_deg": { "type": "number" },
+        "elevation_m": { "type": "number", "minimum": -0.05 },
+        "ownership_kind": {
+          "enum": ["single_room", "cross_room_shared", "boundary_shared", "wall_mounted", "built_in", "mirror_reflection_suspected"]
+        },
+        "alternative_labels": { "type": "array", "items": { "type": "string" } },
+        "source_observations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["room_id", "local_entity_id"],
+            "properties": {
+              "room_id": { "$ref": "#/$defs/id" },
+              "local_entity_id": { "type": "string" },
+              "confidence": { "$ref": "#/$defs/unit" }
+            }
+          }
+        },
+        "merge_confidence": { "$ref": "#/$defs/unit" },
+        "merge_history": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
