@@ -30,6 +30,8 @@ def compute_robust_multiview_envelope(
     camera_positions_xz: list[tuple[float, float]] | None = None,
     max_expansion_per_side_m: float = 0.55,
     current_bounds_xz: tuple[float, float, float, float] | None = None,
+    clamp_to_concave_polygon: bool = False,
+    wall_inset_m: float = 0.07,
 ) -> dict[str, Any]:
     """Compute robust union envelope from per-frame `p05..p95` XZ bounds clamped to floor."""
     if not per_frame_bounds:
@@ -91,6 +93,44 @@ def compute_robust_multiview_envelope(
                 if cz1 < cam_z < uz1:
                     uz1 = min(uz1, cam_z - 0.12)
 
+    # Engine V2.8.1: Concave polygon wall-face clamp so expansion NEVER pokes through
+    # an L-shaped notch or alcove wall (e.g. Wall_05 / Wall_06 inside poly.bounds)!
+    concave_clamped = False
+    if clamp_to_concave_polygon and poly is not None and poly.is_valid and current_bounds_xz is not None:
+        from shapely.geometry import box as _sbox
+        safe_poly = poly.buffer(-wall_inset_m, join_style=2)
+        if safe_poly.is_empty or not safe_poly.is_valid:
+            safe_poly = poly
+        cx0, cz0, cx1, cz1 = current_bounds_xz
+        if not safe_poly.contains(_sbox(ux0, uz0, ux1, uz1)):
+            def _max_safe(side: str, start: float, target: float) -> float:
+                if abs(target - start) < 1e-4:
+                    return start
+                lo, hi = 0.0, 1.0
+                for _ in range(14):
+                    mid = 0.5 * (lo + hi)
+                    val = start + mid * (target - start)
+                    b = [cx0, cz0, cx1, cz1]
+                    idx = {"x0": 0, "z0": 1, "x1": 2, "z1": 3}[side]
+                    b[idx] = val
+                    if safe_poly.contains(_sbox(*b)):
+                        lo = mid
+                    else:
+                        hi = mid
+                return start + lo * (target - start)
+
+            # Test each expanding side independently against safe_poly
+            n_ux0 = _max_safe("x0", cx0, ux0) if ux0 < cx0 else cx0
+            n_ux1 = _max_safe("x1", cx1, ux1) if ux1 > cx1 else cx1
+            n_uz0 = _max_safe("z0", cz0, uz0) if uz0 < cz0 else cz0
+            n_uz1 = _max_safe("z1", cz1, uz1) if uz1 > cz1 else cz1
+            if (n_ux0, n_uz0, n_ux1, n_uz1) != (ux0, uz0, ux1, uz1):
+                concave_clamped = True
+                ux0, uz0, ux1, uz1 = n_ux0, n_uz0, n_ux1, n_uz1
+            if not safe_poly.contains(_sbox(ux0, uz0, ux1, uz1)):
+                # Combination of corners pokes out -> keep safe current bounds
+                ux0, uz0, ux1, uz1 = cx0, cz0, cx1, cz1
+
     if ux1 - ux0 < 0.2 or uz1 - uz0 < 0.2:
         return {"status": "rejected_degenerate"}
 
@@ -102,6 +142,7 @@ def compute_robust_multiview_envelope(
         "center_xz": [round(0.5 * (ux0 + ux1), 3), round(0.5 * (uz0 + uz1), 3)],
         "frame_count_used": len(valid),
         "clipped_frame_count": sum(1 for b in valid if b.get("border_clipped")),
+        "concave_wall_clamped": concave_clamped,
     }
 
 
@@ -159,6 +200,7 @@ def apply_occlusion_aware_completion(
     per_frame_bounds_by_prop: dict[str, list[dict[str, Any]]],
     *,
     camera_positions_xz: list[tuple[float, float]] | None = None,
+    clamp_to_concave_polygon: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Apply conservative multi-view envelope completion & wall-contact diagnostics."""
     out: list[dict[str, Any]] = []
@@ -178,7 +220,8 @@ def apply_occlusion_aware_completion(
             cur_bounds = (cx - hx, cz - hz, cx + hx, cz + hz)
 
             comp = compute_robust_multiview_envelope(
-                p_frames, floor_poly_xz, camera_positions_xz=camera_positions_xz, current_bounds_xz=cur_bounds,
+                p_frames, floor_poly_xz, camera_positions_xz=camera_positions_xz,
+                current_bounds_xz=cur_bounds, clamp_to_concave_polygon=clamp_to_concave_polygon,
             )
             if comp.get("status") == "completed":
                 # Solid-neighbor clamping: trim only the colliding expansion axis flush against

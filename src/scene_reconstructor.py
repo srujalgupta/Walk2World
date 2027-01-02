@@ -3535,16 +3535,22 @@ def reconstruct_scene(
         props_m = kept_props
     clamp_trace_rows: list[dict[str, Any]] = []
     wall_attach_audit_rows: list[dict[str, Any]] = []
-    _v28_policies = ("v2_8_0", "v2_8_1", "v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean")
+    _v281_policies = ("v2_8_1_conc", "v2_8_1_curt", "v2_8_1_mon", "v2_8_1_clean")
+    _v28_policies = ("v2_8_0", "v2_8_1", "v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
     _v261_plus = ("v2_6_1_clean", "v2_6_2_clean", "v2_6_3_clean", "v2_6_4_clean", "v2_6_5_clean", *_v28_policies)
     _v262_plus = ("v2_6_2_clean", "v2_6_3_clean", "v2_6_4_clean", "v2_6_5_clean", *_v28_policies)
     _v263_plus = ("v2_6_3_clean", "v2_6_4_clean", "v2_6_5_clean", *_v28_policies)
     _v264_plus = ("v2_6_4_clean", "v2_6_5_clean", *_v28_policies)
     _v265_plus = ("v2_6_5_clean", *_v28_policies)
-    _v28_sem = relation_policy in ("v2_8_1", "v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean")
-    _v28_dup = relation_policy in ("v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean")
-    _v28_open = relation_policy in ("v2_8_3", "v2_8_4", "v2_8_clean")
-    _v28_vis = relation_policy in ("v2_8_4", "v2_8_clean")
+    _v28_sem = relation_policy in ("v2_8_1", "v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
+    _v28_dup = relation_policy in ("v2_8_2", "v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
+    _v28_open = relation_policy in ("v2_8_3", "v2_8_4", "v2_8_clean", *_v281_policies)
+    _v28_vis = relation_policy in ("v2_8_4", "v2_8_clean", *_v281_policies)
+    _v281_conc = relation_policy in ("v2_8_1_conc", "v2_8_1_clean")
+    _v281_curt = relation_policy in ("v2_8_1_curt", "v2_8_1_clean")
+    _v281_mon = relation_policy in ("v2_8_1_mon", "v2_8_1_clean")
+    _v281_audits = relation_policy in _v281_policies
+    monitor_subtype_audit_v281: list[dict[str, Any]] = []
     elevation_split_audit: list[dict[str, Any]] = []
     props_final = _finalize_prop_orientations_and_bounds(
         props_m,
@@ -3658,6 +3664,7 @@ def reconstruct_scene(
                     walls_cfg,
                     frame_bounds_by_pid,
                     camera_positions_xz=cam_pts_xz,
+                    clamp_to_concave_polygon=_v281_conc,
                 )
                 props_final = in_room_props + adj_props
             else:
@@ -3745,7 +3752,7 @@ def reconstruct_scene(
                 if elevs_p:
                     obs_elevs[pid] = elevs_p
             if _v28_sem:
-                from src.semantic_classification import apply_semantic_validation_v28
+                from src.semantic_classification import apply_monitor_subtype_post_thin_v281, apply_semantic_validation_v28
                 props_final, rejected_semantic_candidates, semantic_audit, elevation_split_audit = apply_semantic_validation_v28(
                     props_final,
                     sup_rels,
@@ -3753,6 +3760,7 @@ def reconstruct_scene(
                     obs_elevations_by_prop=obs_elevs,
                     apply_safe_refinements=True,
                     enable_elevation_prune=True,
+                    enable_curtain_vs_storage_reject=_v281_curt,
                 )
             else:
                 props_final, rejected_semantic_candidates, semantic_audit = apply_semantic_validation_v261(
@@ -3769,6 +3777,8 @@ def reconstruct_scene(
                 thin_geometry_audit = apply_thin_physical_geometry_v263(
                     props_final, walls_cfg, record_raw_stage=(relation_policy in _v264_plus),
                 )
+                if _v281_mon:
+                    monitor_subtype_audit_v281 = apply_monitor_subtype_post_thin_v281(props_final, sup_rels)
                 props_final, assembly_summary = build_furniture_assemblies(props_final, walls_cfg)
                 physical_relationships_audit = audit_physical_relationships_v263(props_final)
         else:
@@ -3782,7 +3792,11 @@ def reconstruct_scene(
     for p in props_final:
         p.pop("_supporting_frames", None)
 
-    if relation_policy == "v2_8_clean":
+    if relation_policy == "v2_8_1_clean":
+        engine_version = "2.8.1"
+    elif relation_policy in _v281_policies:
+        engine_version = f"2.8.1-{relation_policy}"
+    elif relation_policy == "v2_8_clean":
         engine_version = "2.8.0"
     elif relation_policy in _v28_policies:
         engine_version = f"2.8.0-{relation_policy}"
@@ -3917,6 +3931,18 @@ def reconstruct_scene(
                 manifest["reconstruction_meta"]["furniture_assemblies"] = assembly_summary
             if physical_relationships_audit is not None:
                 manifest["reconstruction_meta"]["physical_relationships_audit"] = physical_relationships_audit
+            if _v281_audits:
+                from src.collision_severity import audit_collision_severity
+                from src.room_containment import audit_room_containment
+                manifest["reconstruction_meta"]["collision_severity_report"] = audit_collision_severity(
+                    props_final,
+                    relationship_pairs=(physical_relationships_audit or {}).get("physical_pairs"),
+                )
+                manifest["reconstruction_meta"]["room_containment_report"] = audit_room_containment(
+                    floor_cfg.get("polygon_xz", []), walls_cfg, props_final,
+                )
+                if monitor_subtype_audit_v281:
+                    manifest["reconstruction_meta"]["monitor_subtype_audit_v281"] = monitor_subtype_audit_v281
             if relation_policy in _v264_plus:
                 from src.boundary_hypotheses import evaluate_boundary_hypotheses
                 from src.floor_coverage import compute_exact_floor_coverage

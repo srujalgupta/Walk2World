@@ -741,6 +741,7 @@ def apply_semantic_validation_v28(
     obs_elevations_by_prop: dict[str, list[float]] | None = None,
     apply_safe_refinements: bool = True,
     enable_elevation_prune: bool = True,
+    enable_curtain_vs_storage_reject: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Engine V2.8.1 evidence-weighted semantic validation & AC/curtain split layer.
 
@@ -841,6 +842,32 @@ def apply_semantic_validation_v28(
                 new_rejected.append(item)
                 continue
 
+        # Rule V2.8.1-C (opt-in): Low-confidence storage cluster dominated by co-located curtain/blinds
+        # Requires >=2 distinct frames where a higher-or-equal scoring curtain/blinds box overlaps at IoU >= 0.85!
+        if (
+            enable_curtain_vs_storage_reject
+            and cat in {"wardrobe", "cabinet", "bookshelf"}
+            and conf < 0.45
+            and raw_detections_by_frame
+        ):
+            curt_dom_hits = _curtain_colocation_hits(item, raw_detections_by_frame, iou_threshold=0.85)
+            dom_frames = sorted({h["frame_index"] for h in curt_dom_hits if h["curtain_score"] >= h["prop_score"]})
+            if len(dom_frames) >= 2:
+                aud["decision_state"] = "rejected_with_evidence"
+                aud["rejection_reason"] = "mislabeled_curtain_or_blinds"
+                aud["semantic_subtype"] = "curtain_hypothesis"
+                aud["manual_review_required"] = True
+                aud.setdefault("supporting_evidence", []).append(
+                    f"curtain_dominates_frames={dom_frames}_max_iou={max(h['iou_with_prop'] for h in curt_dom_hits):.3f}"
+                )
+                aud["curtain_co_location_hits"] = curt_dom_hits
+                item["semantic_audit"] = aud
+                item["semantic_decision_state"] = "rejected_with_evidence"
+                item["manual_review_required"] = True
+                item["requires_review"] = True
+                new_rejected.append(item)
+                continue
+
         # Rule V2.8-B: Desktop monitor vs TV/laptop refinement (viewer-safe category='tv', subtype='monitor')
         if cat == "tv" and elev >= 0.65 and max(w, d) <= 0.65 and min(w, d) <= 0.14:
             host_id = sup_map.get(pid)
@@ -856,4 +883,49 @@ def apply_semantic_validation_v28(
         new_active.append(item)
 
     return new_active, new_rejected, list(audit_by_id.values()), elevation_split_audit
+
+
+def apply_monitor_subtype_post_thin_v281(
+    props: list[dict[str, Any]],
+    support_relations: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Engine V2.8.1 post-thinning desktop monitor subtype tagger.
+
+    Runs AFTER ``apply_thin_physical_geometry_v263()`` so thin flatscreen
+    displays (e.g. ``depth=0.044 m``) seated on a desk/counter/table at eye/desk
+    elevation receive ``semantic_subtype="monitor"`` and avoid laptop confusion.
+    """
+    by_id = {p["id"]: p for p in props}
+    sup_map = {
+        str(r["entity_id"]): str(r["supported_by"])
+        for r in (support_relations or [])
+        if r.get("entity_id") and r.get("supported_by")
+    }
+    tagged: list[dict[str, Any]] = []
+    for item in props:
+        cat = str(item.get("category", "")).lower()
+        if cat != "tv" or item.get("semantic_subtype") == "monitor":
+            continue
+        w, h, d = [float(v) for v in item["size_whd"]]
+        elev = float(item.get("elevation_m", 0.0))
+        if elev >= 0.65 and max(w, d) <= 0.70 and min(w, d) <= 0.14:
+            host_id = sup_map.get(item["id"])
+            host_cat = str(by_id[host_id].get("category", "")).lower() if host_id in by_id else None
+            if host_cat in {"desk", "counter", "table"} or elev <= 1.25:
+                item["semantic_subtype"] = "monitor"
+                item["display_name"] = "Monitor"
+                item["stylized_asset_hint"] = "monitor"
+                aud = item.setdefault("semantic_audit", {})
+                aud["semantic_subtype"] = "monitor"
+                aud.setdefault("supporting_evidence", []).append(
+                    f"post_thin_desk_monitor_depth={min(w, d):.3f}m_elev={elev:.2f}m_host={host_cat}"
+                )
+                tagged.append({
+                    "prop_id": item["id"],
+                    "depth_m": round(min(w, d), 3),
+                    "elevation_m": round(elev, 3),
+                    "host_category": host_cat,
+                    "subtype": "monitor",
+                })
+    return tagged
 
