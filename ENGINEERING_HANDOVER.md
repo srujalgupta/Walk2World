@@ -1,5 +1,31 @@
 # Engineering handover
 
+## 2027-01-02 - Alpha 4 mask/lifecycle milestone verified (Codex)
+
+Implemented src/mask_artifacts.py; modified GPU callbacks, gpu_inference session
+reuse, orchestrator staged execution and numeric historical callback fixture.
+CPU verification: 8 new numerical/production-factory tests and 9 existing
+orchestrator/worker tests passed. One corrupt mask reruns only SAM once; warm
+resume initializes zero models. Exception cleanup checked at all three stages.
+GPU allocation/performance NOT TESTED. Evidence: outputs/engine_v3_0_alpha4_20270102.
+Remaining: furniture/structure/strict segmentation/portal/connectivity integration,
+real cached replay, full regression/Studio/review package. Next: evidence bridge.
+
+
+## 2027-01-02 - Alpha 4 critical integration corrections in progress (Codex)
+
+Scope: repair numerical SAM persistence and cache validation; stage model lifetimes;
+connect masks to furniture; remove unsupported architectural/portal confirmations;
+separate automatic evidence from fixture hints; verify graph connectivity. Then
+run CPU synthetic/cache/regression/Studio checks and assemble private review evidence.
+Baseline: clean ed87ec7 on checkpoint/colab-validation-20261223. Earlier Alpha 3
+readiness claims are historical and are superseded pending executable verification.
+Pending: all Alpha 4 checks; no GPU, Colab, downloads, locked recording access,
+or protected-output overwrites authorized. Commits/pushes are authorized by the
+current request after tests and privacy review. Next: canonical mask artifacts and
+production callback lifecycle tests.
+
+
 ## 2027-01-02 - Engine V3.0 Alpha 3 Complete — Ready for First Authorized Free-Tier T4 Run (Antigravity)
 
 - Focused commits on `checkpoint/colab-validation-20261223`: `27c483c` (M1 honest alignment status), `3d90e5c` (M2 automatic window-to-house bridge + doorway-plane clipping), `523d914` (M3 executable production GPU worker), `b78389e` (M4 genuine rehearsal + multi-seed robustness + scored interior framing), `5ba3dfa` (room-owned interior target fix).

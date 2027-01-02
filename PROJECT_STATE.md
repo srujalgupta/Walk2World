@@ -1,5 +1,31 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - Alpha 4 mask/lifecycle milestone verified (Codex)
+
+Implemented src/mask_artifacts.py; modified GPU callbacks, gpu_inference session
+reuse, orchestrator staged execution and numeric historical callback fixture.
+CPU verification: 8 new numerical/production-factory tests and 9 existing
+orchestrator/worker tests passed. One corrupt mask reruns only SAM once; warm
+resume initializes zero models. Exception cleanup checked at all three stages.
+GPU allocation/performance NOT TESTED. Evidence: outputs/engine_v3_0_alpha4_20270102.
+Remaining: furniture/structure/strict segmentation/portal/connectivity integration,
+real cached replay, full regression/Studio/review package. Next: evidence bridge.
+
+
+## 2027-01-02 - Alpha 4 critical integration corrections in progress (Codex)
+
+Scope: repair numerical SAM persistence and cache validation; stage model lifetimes;
+connect masks to furniture; remove unsupported architectural/portal confirmations;
+separate automatic evidence from fixture hints; verify graph connectivity. Then
+run CPU synthetic/cache/regression/Studio checks and assemble private review evidence.
+Baseline: clean ed87ec7 on checkpoint/colab-validation-20261223. Earlier Alpha 3
+readiness claims are historical and are superseded pending executable verification.
+Pending: all Alpha 4 checks; no GPU, Colab, downloads, locked recording access,
+or protected-output overwrites authorized. Commits/pushes are authorized by the
+current request after tests and privacy review. Next: canonical mask artifacts and
+production callback lifecycle tests.
+
+
 ## 2027-01-02 - Engine V3.0 Alpha 3 Complete: Automatic Window-to-House Bridge, Executable GPU Worker, Honest Alignment Status & Scored Interior Framing (Antigravity)
 
 Closed the independent Alpha 2 review finding (`rehearsal_report.json` fixture shortcut & misleading `global_alignment_complete=True` flag) across focused commits `27c483c`, `3d90e5c`, `523d914`, `b78389e`, `5ba3dfa` (CPU-only; zero GPU runs; **`friend_full_house_01.mp4` strictly locked**; Alpha 1 @ `de7d0a3`, Alpha 2 @ `f0594ce`, V2.8.2 RC1 @ `63914d2` preserved):

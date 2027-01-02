@@ -1,5 +1,17 @@
 # Walk2World development status
 
+## 2027-01-02 - Alpha 4 mask/lifecycle milestone verified (Codex)
+
+Implemented src/mask_artifacts.py; modified GPU callbacks, gpu_inference session
+reuse, orchestrator staged execution and numeric historical callback fixture.
+CPU verification: 8 new numerical/production-factory tests and 9 existing
+orchestrator/worker tests passed. One corrupt mask reruns only SAM once; warm
+resume initializes zero models. Exception cleanup checked at all three stages.
+GPU allocation/performance NOT TESTED. Evidence: outputs/engine_v3_0_alpha4_20270102.
+Remaining: furniture/structure/strict segmentation/portal/connectivity integration,
+real cached replay, full regression/Studio/review package. Next: evidence bridge.
+
+
 ## 2027-01-02 - Engine V3.0 Alpha 3 Complete: Genuine Automatic Bridge & GPU Worker Verified (Antigravity)
 
 - **Commits**: `27c483c`, `3d90e5c`, `523d914`, `b78389e`, `5ba3dfa`.

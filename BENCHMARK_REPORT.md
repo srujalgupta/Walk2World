@@ -1,5 +1,17 @@
 # Benchmark report
 
+## 2027-01-02 - Alpha 4 mask/lifecycle milestone verified (Codex)
+
+Implemented src/mask_artifacts.py; modified GPU callbacks, gpu_inference session
+reuse, orchestrator staged execution and numeric historical callback fixture.
+CPU verification: 8 new numerical/production-factory tests and 9 existing
+orchestrator/worker tests passed. One corrupt mask reruns only SAM once; warm
+resume initializes zero models. Exception cleanup checked at all three stages.
+GPU allocation/performance NOT TESTED. Evidence: outputs/engine_v3_0_alpha4_20270102.
+Remaining: furniture/structure/strict segmentation/portal/connectivity integration,
+real cached replay, full regression/Studio/review package. Next: evidence bridge.
+
+
 ## 2027-01-02 - Engine V3.0 Alpha 3: automatic window-to-house bridge, executable GPU worker, honest status & scored interior views
 
 - **Scope**: CPU-only automatic multi-window validation. **Zero GPU runs, zero access to locked `friend_full_house_01.mp4`.** Alpha 1 (`de7d0a3`), Alpha 2 (`f0594ce`), and V2.8.2 RC1 (`63914d2`) preserved unchanged.

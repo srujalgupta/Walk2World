@@ -24,6 +24,7 @@ Key guarantees:
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -37,6 +38,7 @@ from typing import Any, Callable
 import numpy as np
 
 from src.artifact_io import atomic_json, file_digest
+from src.mask_artifacts import frame_token, fingerprint, read_masks, write_masks
 from src.window_planner import build_exact_frame_schedule, validate_window_coverage
 
 ORCHESTRATOR_VERSION = "w2w_mw_orch_v3_alpha2_1"
@@ -137,13 +139,22 @@ class MultiWindowOrchestrator:
         vggt_callback: Callable[[dict[str, Any], Path], dict[str, Any]] | None = None,
         dino_callback: Callable[[dict[str, Any]], list[dict[str, Any]]] | None = None,
         sam_callback: Callable[[dict[str, Any], list[dict[str, Any]]], dict[str, Any]] | None = None,
+        stage_context=None,
     ) -> dict[str, Any]:
         """Execute (or resume) the canonical multi-window orchestration flow."""
         t0 = time.perf_counter()
         if not global_frames:
             raise ValueError("global_frames cannot be empty")
         frame_ids = [str(f["global_frame_id"]) for f in global_frames]
+        if len(frame_ids) != len(set(frame_ids)):
+            raise ValueError("Duplicate global frame identities")
+        if self.backend == "gpu_t4" and not all(callable(c) for c in (vggt_callback, dino_callback, sam_callback)):
+            raise ValueError("Authorized GPU execution requires all explicit production callbacks")
         frame_by_id = {str(f["global_frame_id"]): f for f in global_frames}
+        frame_keys = {fid: fingerprint({"cfg": self.config_fp, "frame": f,
+                      "source_sha256": file_digest(f["path"]) if f.get("path") else None})
+                      for fid, f in frame_by_id.items()}
+        scope = stage_context or (lambda stage: nullcontext())
 
         # Check storage safeguard BEFORE writing anything heavy
         disk = (
@@ -184,87 +195,104 @@ class MultiWindowOrchestrator:
             "missing_masks": [],
         }
 
+        _write_atomic_json(run_manifest_p, {"status": "running", "config_fingerprint": self.config_fp})
+
         # Stage A: Window-specific VGGT (strictly isolated per window!)
-        for win in schedule["windows"]:
-            wid = win["window_id"]
-            wdir = self.run_dir / "windows" / wid
-            wdir.mkdir(parents=True, exist_ok=True)
-            ckpt_p = wdir / "vggt_checkpoint.json"
-            npz_p = wdir / "vggt_out.npz"
-            win_key = _sha256_obj({"cfg": self.config_fp, "window": win})[:16]
+        with scope("vggt"):
+            for win in schedule["windows"]:
+                wid = win["window_id"]
+                wdir = self.run_dir / "windows" / wid
+                wdir.mkdir(parents=True, exist_ok=True)
+                ckpt_p = wdir / "vggt_checkpoint.json"
+                npz_p = wdir / "vggt_out.npz"
+                win_key = _sha256_obj({"cfg": self.config_fp, "window": win, "inputs": [frame_keys[f] for f in win["frame_ids"]]})[:16]
 
-            if ckpt_p.is_file() and npz_p.is_file():
+                if ckpt_p.is_file() and npz_p.is_file():
+                    try:
+                        ck = json.loads(ckpt_p.read_text(encoding="utf-8"))
+                        actual_sha = file_digest(npz_p)
+                        if inject_bad_checksum_window == wid:
+                            actual_sha = "0" * 64
+                        if ck.get("status") == "complete" and ck.get("window_key") == win_key and ck.get("vggt_sha256") == actual_sha:
+                            metrics["vggt_cache_hits"] += 1
+                            continue
+                        if ck.get("vggt_sha256") != actual_sha:
+                            metrics["failed_windows"].append({"window_id": wid, "reason": "checksum_mismatch"})
+                            raise ValueError(f"Checksum mismatch for cached window {wid}")
+                    except ValueError as exc:
+                        if "Checksum mismatch" in str(exc):
+                            raise
+                        # Corrupt checkpoint JSON -> rebuild cleanly
+
+                if inject_oom_window == wid:
+                    _write_atomic_json(ckpt_p, {"status": "failed", "reason": "simulated_cuda_oom", "window_key": win_key})
+                    metrics["failed_windows"].append({"window_id": wid, "reason": "simulated_cuda_oom"})
+                    raise SimulatedGpuOomError(f"Simulated CUDA OOM on {wid} (partial checkpoint preserved)")
+
+                details = vggt_callback(win, wdir) if vggt_callback else self._run_mock_vggt_window(win, wdir)
+                if not npz_p.is_file():
+                    raise FileNotFoundError(f"VGGT callback did not write {npz_p}")
+                _write_atomic_json(ckpt_p, {
+                    "status": "complete",
+                    "window_id": wid,
+                    "window_key": win_key,
+                    "frame_ids": win["frame_ids"],
+                    "vggt_sha256": file_digest(npz_p),
+                    "details": details,
+                    "completed_utc": datetime.now(timezone.utc).isoformat(),
+                })
+                metrics["vggt_runs"] += 1
+
+        # Stage B: detect all unique frames, then release DINO before starting SAM.
+        detections = {}
+        with scope("dino"):
+            for fid in frame_ids:
+                fmeta = frame_by_id[fid]
+                det_p = self.run_dir / "shared_assets" / "detections" / f"{frame_token(fid)}.json"
+                fkey = frame_keys[fid]
+                dets_data = None
+                if det_p.is_file():
+                    try:
+                        rec = json.loads(det_p.read_text(encoding="utf-8"))
+                        if (rec.get("frame_key") == fkey and rec.get("global_frame_id") == fid
+                                and rec.get("detections_sha256") == fingerprint(rec["detections"])):
+                            dets_data = rec["detections"]
+                            metrics["dino_cache_hits"] += 1
+                    except (ValueError, KeyError, OSError):
+                        pass  # Invalid entries are regenerated; never accepted as cache hits.
+                if dets_data is None:
+                    dets_data = dino_callback(fmeta) if dino_callback else [{"category": "wall", "score": 0.8, "box_xyxy": [0, 0, 8, 8]}]
+                    _write_atomic_json(det_p, {"global_frame_id": fid, "frame_key": fkey,
+                                             "detections": dets_data, "detections_sha256": fingerprint(dets_data)})
+                    metrics["dino_runs"] += 1
+                detections[fid] = dets_data
+
+        # Stage C: verify actual numerical masks on every cache hit.
+        with scope("sam"):
+            for fid in frame_ids:
+                dets_data = detections[fid]
+                fmeta = frame_by_id[fid]
+                mask_p = self.run_dir / "shared_assets" / "masks" / f"{frame_token(fid)}.json"
+                mkey = fingerprint({"input": frame_keys[fid], "detections": dets_data})
+                if inject_missing_mask_frame == fid:
+                    metrics["missing_masks"].append(fid)
+                    continue
                 try:
-                    ck = json.loads(ckpt_p.read_text(encoding="utf-8"))
-                    actual_sha = file_digest(npz_p)
-                    if inject_bad_checksum_window == wid:
-                        actual_sha = "0" * 64
-                    if ck.get("status") == "complete" and ck.get("window_key") == win_key and ck.get("vggt_sha256") == actual_sha:
-                        metrics["vggt_cache_hits"] += 1
-                        continue
-                    if ck.get("vggt_sha256") != actual_sha:
-                        metrics["failed_windows"].append({"window_id": wid, "reason": "checksum_mismatch"})
-                        raise ValueError(f"Checksum mismatch for cached window {wid}")
-                except ValueError as exc:
-                    if "Checksum mismatch" in str(exc):
-                        raise
-                    # Corrupt checkpoint JSON -> rebuild cleanly
-
-            if inject_oom_window == wid:
-                _write_atomic_json(ckpt_p, {"status": "failed", "reason": "simulated_cuda_oom", "window_key": win_key})
-                metrics["failed_windows"].append({"window_id": wid, "reason": "simulated_cuda_oom"})
-                raise SimulatedGpuOomError(f"Simulated CUDA OOM on {wid} (partial checkpoint preserved)")
-
-            if self.backend == "gpu_t4":
-                raise RuntimeError("Real GPU execution is disabled in CPU-only build; invoke authorized Colab worker.")
-
-            details = vggt_callback(win, wdir) if vggt_callback else self._run_mock_vggt_window(win, wdir)
-            if not npz_p.is_file():
-                raise FileNotFoundError(f"VGGT callback did not write {npz_p}")
-            _write_atomic_json(ckpt_p, {
-                "status": "complete",
-                "window_id": wid,
-                "window_key": win_key,
-                "frame_ids": win["frame_ids"],
-                "vggt_sha256": file_digest(npz_p),
-                "details": details,
-                "completed_utc": datetime.now(timezone.utc).isoformat(),
-            })
-            metrics["vggt_runs"] += 1
-
-        # Stage B: Frame-independent DINO & SAM — RUN ONCE PER UNIQUE global_frame_id!
-        for fid in frame_ids:
-            fmeta = frame_by_id[fid]
-            safe_fid = fid.replace(":", "_").replace("/", "_")
-            det_p = self.run_dir / "shared_assets" / "detections" / f"{safe_fid}.json"
-            mask_p = self.run_dir / "shared_assets" / "masks" / f"{safe_fid}.json"
-            fkey = _sha256_obj({"cfg": self.config_fp, "frame": fmeta})[:16]
-
-            # DINO dedup
-            dets_data = None
-            if det_p.is_file():
-                rec = json.loads(det_p.read_text(encoding="utf-8"))
-                if rec.get("frame_key") == fkey:
-                    dets_data = rec["detections"]
-                    metrics["dino_cache_hits"] += 1
-            if dets_data is None:
-                dets_data = dino_callback(fmeta) if dino_callback else [{"category": "wall", "score": 0.8, "box_xyxy": [0, 0, 100, 100]}]
-                _write_atomic_json(det_p, {"global_frame_id": fid, "frame_key": fkey, "detections": dets_data})
-                metrics["dino_runs"] += 1
-
-            # SAM dedup
-            if inject_missing_mask_frame == fid:
-                metrics["missing_masks"].append(fid)
-                continue
-            mask_hit = False
-            if mask_p.is_file():
-                mrec = json.loads(mask_p.read_text(encoding="utf-8"))
-                if mrec.get("frame_key") == fkey:
-                    mask_hit = True
+                    read_masks(mask_p, detections=dets_data, expected_fingerprint=mkey, expected_frame_id=fid)
                     metrics["sam_cache_hits"] += 1
-            if not mask_hit:
-                mdata = sam_callback(fmeta, dets_data) if sam_callback else {"mask_count": len(dets_data), "simulated": True}
-                _write_atomic_json(mask_p, {"global_frame_id": fid, "frame_key": fkey, "mask": mdata})
+                    continue
+                except (OSError, ValueError, KeyError, EOFError):
+                    pass
+                fm = {**fmeta, "mask_destination": str(mask_p), "mask_input_fingerprint": mkey}
+                mdata = sam_callback(fm, dets_data) if sam_callback else {
+                    "arrays": np.ones((len(dets_data), 8, 8), dtype=bool),
+                    "original_image_size": [8, 8], "algorithm_version": "numerical_cpu_mock"}
+                if not isinstance(mdata, dict) or "arrays" not in mdata:
+                    raise ValueError("SAM callback did not return numerical mask arrays")
+                write_masks(mask_p, mdata["arrays"], global_frame_id=fid, detections=dets_data,
+                            original_image_size=mdata["original_image_size"], input_fingerprint=mkey,
+                            preprocessing=mdata.get("preprocessing"),
+                            algorithm_version=mdata.get("algorithm_version", "injected_cpu"))
                 metrics["sam_runs"] += 1
 
         status = "incomplete_missing_masks" if metrics["missing_masks"] else "complete"

@@ -15,6 +15,7 @@ STRICT SAFETY GATES:
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import argparse
 import gc
 import json
@@ -42,6 +43,9 @@ def build_real_gpu_callbacks(
     preprocess_mode: str = "pad",
     local_models: dict[str, str | Path] | None = None,
     min_free_vram_gib: float = 8.5,
+    gpu_module=None,
+    vram_check=None,
+    cleanup=None,
 ) -> dict[str, Callable[..., Any]]:
     """Build production callback bundle delegating strictly to ``src/gpu_inference.py``.
 
@@ -71,49 +75,69 @@ def build_real_gpu_callbacks(
         if free_gib < min_free_vram_gib:
             raise RuntimeError(f"Insufficient free VRAM before {stage}: {free_gib:.2f} GiB < {min_free_vram_gib:.2f} GiB")
 
-    def vggt_cb(win: dict[str, Any], out_dir: Path) -> dict[str, Any]:
-        from src import gpu_inference as gpu
-        _check_vram(f"vggt:{win['window_id']}")
-        frames = [frame_paths_by_id[fid] for fid in win["frame_ids"]]
+    sessions = {stage: {} for stage in ("vggt", "dino", "sam")}
+
+    @contextmanager
+    def stage_scope(stage):
         try:
-            return gpu.geometry(
-                out_dir,
-                frames,
-                weights_dir,
-                revisions["vggt"],
-                allow_downloads=allow_downloads,
-                preprocess_mode=preprocess_mode,
-                local_model=lm.get("vggt"),
-            )
+            yield
         finally:
-            _free_gpu()
+            # Drop owning references BEFORE allocator cleanup, including on exceptions.
+            sessions[stage].clear()
+            (cleanup or _free_gpu)()
+
+    def module(stage):
+        if not sessions[stage]:
+            (vram_check or _check_vram)(stage)
+        if gpu_module is not None:
+            return gpu_module
+        from src import gpu_inference
+        return gpu_inference
+
+    def vggt_cb(win: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+        gpu = module("vggt")
+        return gpu.geometry(
+            out_dir, [frame_paths_by_id[fid] for fid in win["frame_ids"]],
+            weights_dir, revisions["vggt"], allow_downloads=allow_downloads,
+            preprocess_mode=preprocess_mode, local_model=lm.get("vggt"), session=sessions["vggt"],
+        )
 
     def dino_cb(frame_meta: dict[str, Any]) -> list[dict[str, Any]]:
-        from src import gpu_inference as gpu
         import tempfile
+        gpu = module("dino")
         fid = str(frame_meta["global_frame_id"])
         with tempfile.TemporaryDirectory(prefix="w2w_dino_") as td:
-            gpu.detect(Path(td), [frame_paths_by_id[fid]], revisions["dino"], allow_downloads=allow_downloads, local_model=lm.get("dino"))
+            gpu.detect(Path(td), [frame_paths_by_id[fid]], revisions["dino"],
+                       allow_downloads=allow_downloads, local_model=lm.get("dino"), session=sessions["dino"])
             dets = json.loads((Path(td) / "detections.json").read_text(encoding="utf-8"))
-        _free_gpu()
-        return list(dets.get(frame_paths_by_id[fid].name, []))
+        return list(dets[frame_paths_by_id[fid].name])
 
     def sam_cb(frame_meta: dict[str, Any], dets: list[dict[str, Any]]) -> dict[str, Any]:
-        from src import gpu_inference as gpu
         import tempfile
-        import numpy as np
+        from PIL import Image
+        from src.mask_artifacts import read_legacy_masks, write_masks
+        gpu = module("sam")
         fid = str(frame_meta["global_frame_id"])
         fpath = frame_paths_by_id[fid]
+        with Image.open(fpath) as img:
+            size = list(img.size)
         with tempfile.TemporaryDirectory(prefix="w2w_sam_") as td:
             td_p = Path(td)
             atomic_json(td_p / "detections.json", {fpath.name: dets})
-            gpu.segment(td_p, [fpath], td_p / "detections.json", revisions["sam"], local_model=lm.get("sam"))
-            mz = np.load(td_p / "masks.npz", allow_pickle=False)
-            keys = sorted(mz.files)
-        _free_gpu()
-        return {"mask_keys": keys, "frame": fpath.name}
+            gpu.segment(td_p, [fpath], td_p / "detections.json", revisions["sam"],
+                        allow_downloads=allow_downloads, local_model=lm.get("sam"), session=sessions["sam"])
+            arrays = read_legacy_masks(td_p / "masks.npz", fpath.stem, dets, size)
+            if frame_meta.get("mask_destination"):
+                write_masks(frame_meta["mask_destination"], arrays, global_frame_id=fid,
+                            detections=dets, original_image_size=size,
+                            input_fingerprint=frame_meta["mask_input_fingerprint"],
+                            algorithm_version="sam2.1:" + revisions["sam"])
+        return {"arrays": arrays, "original_image_size": size, "algorithm_version": "sam2.1:" + revisions["sam"]}
 
-    return {"vggt": vggt_cb, "dino": dino_cb, "sam": sam_cb}
+    class Callbacks(dict):
+        stage_context = staticmethod(stage_scope)
+
+    return Callbacks(vggt=vggt_cb, dino=dino_cb, sam=sam_cb)
 
 
 def run_multi_window_worker(
@@ -191,6 +215,7 @@ def run_multi_window_worker(
         vggt_callback=callbacks["vggt"],
         dino_callback=callbacks["dino"],
         sam_callback=callbacks["sam"],
+        stage_context=getattr(callbacks, "stage_context", None),
     )
     manifest["worker_profile"] = profile
     manifest["production_mode"] = production

@@ -28,7 +28,7 @@ def _dummy_callbacks(log: list[str]):
 
     def sam(fm, dets):
         log.append(f"sam:{fm['global_frame_id']}")
-        return {"count": len(dets)}
+        return {"arrays": np.ones((len(dets), 6, 6), dtype=bool), "original_image_size": [6, 6]}
 
     return {"vggt": vggt, "dino": dino, "sam": sam}
 

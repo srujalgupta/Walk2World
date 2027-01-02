@@ -21,7 +21,7 @@ MODELS = {"vggt":"facebook/VGGT-1B-Commercial","dino":"IDEA-Research/grounding-d
           "sam":"facebook/sam2.1-hiera-small"}
 
 
-def geometry(output, frames, weights, revision, allow_downloads=False, preprocess_mode="pad", *, local_model=None):
+def geometry(output, frames, weights, revision, allow_downloads=False, preprocess_mode="pad", *, local_model=None, session=None):
     import torch
     from huggingface_hub import snapshot_download
     from vggt.models.vggt import VGGT
@@ -36,7 +36,11 @@ def geometry(output, frames, weights, revision, allow_downloads=False, preproces
     local = Path(local_model or snapshot_download(repo_id=MODELS["vggt"], revision=revision,
                                    cache_dir=str(cache), local_files_only=not allow_downloads))
     device = "cuda"
-    vggt_model = VGGT.from_pretrained(str(local)).to(device).eval()
+    if session is None:
+        session = {}
+    if "model" not in session:
+        session["model"] = VGGT.from_pretrained(str(local)).to(device).eval()
+    vggt_model = session["model"]
     images = load_and_preprocess_images([str(p) for p in frames], mode=preprocess_mode).to(device)
     with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.float16):
         predictions = vggt_model(images)
@@ -106,18 +110,24 @@ def _box_iou_xyxy(a, b):
     area_b = max(1e-6, (b[2] - b[0]) * (b[3] - b[1]))
     return inter / max(1e-6, area_a + area_b - inter)
 
-def detect(output, frames, revision, allow_downloads=False, *, local_model=None):
+def detect(output, frames, revision, allow_downloads=False, *, local_model=None, session=None):
     import torch
     from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
     kwargs = dict(revision=revision,cache_dir="/content/hf_cache",local_files_only=not allow_downloads)
     device = "cuda"
-    dino_processor = AutoProcessor.from_pretrained(local_model or MODELS["dino"],**kwargs)
-    dino_model = AutoModelForZeroShotObjectDetection.from_pretrained(local_model or MODELS["dino"],**kwargs).to(device).eval()
+    if session is None:
+        session = {}
+    if "processor" not in session:
+        session["processor"] = AutoProcessor.from_pretrained(local_model or MODELS["dino"],**kwargs)
+    if "model" not in session:
+        session["model"] = AutoModelForZeroShotObjectDetection.from_pretrained(local_model or MODELS["dino"],**kwargs).to(device).eval()
+    dino_processor, dino_model = session["processor"], session["model"]
     pp_params = inspect.signature(dino_processor.post_process_grounded_object_detection).parameters
     box_kw = "threshold" if "threshold" in pp_params else "box_threshold"
     all_detections, audit = {}, []
     for frame_path in frames:
-        pil_img = Image.open(frame_path).convert("RGB")
+        with Image.open(frame_path) as source_image:
+            pil_img = source_image.convert("RGB")
         raw_cands = []
         for prompt_text, b_thr, t_thr in PROMPT_GROUPS:
             d_inputs = dino_processor(images=pil_img, text=prompt_text, return_tensors="pt").to(device)
@@ -174,26 +184,33 @@ def detect(output, frames, revision, allow_downloads=False, *, local_model=None)
     return {"raw_candidates":len(audit),"selected":sum(map(len,all_detections.values()))}
 
 
-def segment(output, frames, detections_path, revision, allow_downloads=False, *, local_model=None):
+def segment(output, frames, detections_path, revision, allow_downloads=False, *, local_model=None, session=None):
     import torch
     from transformers import Sam2Model, Sam2Processor
     kwargs = dict(revision=revision,cache_dir="/content/hf_cache",local_files_only=not allow_downloads)
     device = "cuda"
-    sam_processor = Sam2Processor.from_pretrained(local_model or MODELS["sam"],**kwargs)
-    sam_model = Sam2Model.from_pretrained(local_model or MODELS["sam"],**kwargs).to(device).eval()
+    if session is None:
+        session = {}
+    if "processor" not in session:
+        session["processor"] = Sam2Processor.from_pretrained(local_model or MODELS["sam"],**kwargs)
+    if "model" not in session:
+        session["model"] = Sam2Model.from_pretrained(local_model or MODELS["sam"],**kwargs).to(device).eval()
+    sam_processor, sam_model = session["processor"], session["model"]
     all_detections = json.loads(detections_path.read_text(encoding="utf-8"))
     all_masks = {}
     rng = np.random.default_rng(7)
     preview_dir = output/"masks_preview"
     preview_dir.mkdir(exist_ok=True)
     for frame_path in frames:
-        pil_img = Image.open(frame_path).convert("RGB")
+        with Image.open(frame_path) as source_image:
+            pil_img = source_image.convert("RGB")
         items = all_detections[frame_path.name]
         boxes = [it["box_xyxy"] for it in items]
         labels = [it["label"] for it in items]
         scores = [it["score"] for it in items]
         vis_bgr = cv2.imread(str(frame_path))
 
+        all_masks[frame_path.stem] = np.empty((0, pil_img.height, pil_img.width), dtype=bool)
         if boxes:
             s_inputs = sam_processor(images=pil_img, input_boxes=[boxes], return_tensors="pt").to(device)
             with torch.no_grad():
@@ -217,7 +234,5 @@ def segment(output, frames, detections_path, revision, allow_downloads=False, *,
                 cv2.putText(overlay, f"{label} {score:.2f}", (x1, max(16, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2)
             vis_bgr = overlay
         cv2.imwrite(str(preview_dir/f"{frame_path.stem}_masked.jpg"),vis_bgr)
-    if not all_masks:
-        raise RuntimeError("No segmentation masks. Inspect the video before reconstruction.")
     np.savez_compressed(output/"masks.npz", **all_masks)
     return {"frames_with_masks":len(all_masks)}
