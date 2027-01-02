@@ -287,6 +287,32 @@ def align_overlapping_windows_sim3(
     }
 
 
+def assess_correspondence_observability(pts: Any, *, max_condition_number: float = 80.0) -> dict[str, Any]:
+    """Distinguish genuinely underconstrained collinear points from well-spread planar surfaces."""
+    import numpy as np
+
+    arr = np.asarray(pts, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] != 3 or len(arr) < 3:
+        return {"observable": False, "classification": "insufficient_points", "sv_ratios": []}
+    centered = arr - arr.mean(axis=0)
+    _, sv, _ = np.linalg.svd(centered, full_matrices=False)
+    if sv[0] < 1e-6:
+        return {"observable": False, "classification": "point_degenerate", "sv_ratios": [0.0, 0.0, 0.0]}
+    r1 = float(sv[1] / max(sv[0], 1e-12))
+    r2 = float(sv[2] / max(sv[0], 1e-12))
+    if r1 < 1.0 / max_condition_number:
+        return {"observable": False, "classification": "collinear_underconstrained", "sv_ratios": [1.0, round(r1, 6), round(r2, 6)]}
+    if r2 < 1e-3:
+        # Planar walls/floors DO constrain 2D translation + in-plane rotation + scale when well-spread!
+        return {
+            "observable": True,
+            "classification": "planar_conditionally_observable",
+            "sv_ratios": [1.0, round(r1, 6), round(r2, 6)],
+            "caveat": "Verify normal/roll orientation with independent gravity or camera-pose evidence.",
+        }
+    return {"observable": True, "classification": "full_3d_observable", "sv_ratios": [1.0, round(r1, 6), round(r2, 6)]}
+
+
 def _weighted_umeyama_sim3(
     src: Any,
     dst: Any,
