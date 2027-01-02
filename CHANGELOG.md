@@ -1,5 +1,15 @@
 # Changelog
 
+## 2027-01-02 - Engine V2.8.1: concave wall clamp, curtain/storage disambiguation, post-thin monitor subtype & containment/severity audits (Antigravity)
+
+- `src/object_completion.py`: added opt-in `clamp_to_concave_polygon=True` (`wall_inset_m=0.07`) using `poly.buffer(-wall_inset_m)` and 14-step per-side bisection to prevent expansion through interior L-notch walls.
+- `src/semantic_classification.py`: added opt-in `enable_curtain_vs_storage_reject=True` (rejects `<0.45` `wardrobe`/`cabinet`/`bookshelf` dominated by `curtain`/`blinds` at `IoU>=0.85` on `>=2` frames with full evidence) and post-thinning `apply_monitor_subtype_post_thin_v281()`.
+- `src/collision_severity.py` (new): relationship-independent collision severity metrics (`pct_a/b_occupied`, containment, penetration depth, min XZ separation, severity grade, `multi_component_storage_candidate`).
+- `src/room_containment.py` (new): exact outside-room area/volume, wall penetration depth, and doorway swing obstruction audit.
+- `tools/temp_lifecycle.py` (new): `disposable_scratch_dir()` context manager (delete-on-success, preserve-on-error) and read-only `audit_obsolete_temp_dirs()`.
+- `src/scene_reconstructor.py` & `viewer/index.html`: wired opt-in `v2_8_1_conc`, `v2_8_1_curt`, `v2_8_1_mon`, and `v2_8_1_clean` (`engine_version="2.8.1"`) and added `v2_8_1_summary.json` Studio probe.
+- Added `tests/test_engine_v2_8_1.py` and 5 `docs/engine_v2_8_1_*.md` reports.
+
 ## 2027-01-02 - Engine V2.8.0: cache parity, logic audit, semantic fusion, duplicate merge, opening gating & frustum visibility (Antigravity)
 
 - `src/texture_cache.py` & `src/pipeline_runner.py`: upgraded to `w2w_tex_cache_v2` persisting exact per-prop metadata (`texture_source`, `requires_review`, `bedcover_quality`), full SHA-256 keyframe hashing, expanded `prop_sig`, `flush()`/`os.fsync()`, legacy v1 rejection, and `file_digest` reuse.

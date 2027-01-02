@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - Engine V2.8.1 Verified (Opt-In Experimental RC) (Antigravity)
+
+Completed V2.8.1 across all 4 authorized cached rooms (`0` GPU runs, `0` deletions, `friend_full_house_01.mp4` strictly locked): concave polygon wall-face clamp (`Desk_01` protrusion gone; `room_01` `mIoU 0.5385 → 0.5402`), curtain/blinds vs. low-conf storage rejection (`friend_bedroom_02` overlap vol **`−83.8%` vs V2.6.5**), post-thinning `monitor` subtype (`Tv_01`), relationship-independent collision severity & room containment/doorway swing audits, and safe temp lifecycle tooling. **Next**: user review of V2.8.1 packages; optional follow-ups (`room_01` `Appliance_01` corner clip, `friend_bedroom_01` cabinet overlaps, shrine multi-component assembly, bed length truncation) or explicit authorization for Engine V3.0 multi-room work on `friend_full_house_01.mp4`.
+
 ## 2027-01-02 - Engine V2.8.0 Verified (Opt-In Experimental RC) (Antigravity)
 
 Completed V2.8.0–V2.8.4 across all 4 authorized cached rooms (`0` new GPU runs, `0` deletions, `friend_full_house_01.mp4` strictly locked): fixed derivative texture cache parity (`0/0/0/0` diffs), AC/curtain elevation outlier split, non-circular bedroom/kitchen context & AC-duplicate rejection, contained cross-category duplicate merge, hinged wardrobe & framed-art opening demotion, and camera-frustum floor visibility accounting. **Next**: user review of V2.8 packages; minor `monitor`/shrine/corridor/curtain polish or user-authorized Engine V3.0 multi-room development on `friend_full_house_01.mp4`.

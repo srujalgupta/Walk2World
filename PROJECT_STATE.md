@@ -1,5 +1,16 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - Engine V2.8.1 Verified Across All 4 Cached Rooms: Concave Clamping, Curtain Rejection, Monitor Subtype & Containment Audits (Antigravity)
+
+Implemented opt-in **Engine V2.8.1** (`relation_policy="v2_8_1_clean"`, `engine_version="2.8.1"`, ablation variants `v2_8_1_conc`, `v2_8_1_curt`, `v2_8_1_mon`; zero GPU/Colab runs; zero deletions; Legacy, `v2_6_5_rc1` @ `ae432ef` / blind manifest `3dc81bcc...`, and V2.8.0 @ `64fd3f7` preserved; **`friend_full_house_01.mp4` strictly locked**; `friend_bedroom_02` is post-blind dev data):
+
+- **Concave polygon wall-face clamp (`src/object_completion.py`)**: replaced `poly.bounds` clamping with `poly.buffer(-wall_inset_m)` + 14-step per-side bisection. Fixed `Desk_01` `0.33 m` protrusion through `Wall_05` (`friend_bedroom_02` penetrating props **`2 → 0`**, outside vol **`0.1345 → 0.0000 m³`**) and lifted `room_01` `bed` IoU (`0.7341 → 0.7422`, overall **`mIoU 0.5385 → 0.5402`**, `0` regressions).
+- **Curtain/blinds vs. low-conf storage & post-thin monitor subtype (`src/semantic_classification.py`)**: rejects `<0.45` `wardrobe`/`cabinet`/`bookshelf` dominated by `curtain`/`blinds` (`IoU>=0.85` on `>=2` frames), removing phantom `Wardrobe_01` and cutting `friend_bedroom_02` overlap vol **`0.28917 → 0.12540 m³` (`−83.8%` vs V2.6.5)**; `apply_monitor_subtype_post_thin_v281()` tags `Tv_01` (`0.044 m` deep, `y=0.928 m`) as `monitor`.
+- **New audits & lifecycle tools**: `src/collision_severity.py`, `src/room_containment.py`, `tools/temp_lifecycle.py` (dry-run only: `0` deleted, `25` obsolete `webgl_*` dirs / `16.88 MB`).
+- **4-room fixed-denominator & LOCO**: `room_01` **`33/102 @ 0.5402`** (`pen=1`: `Appliance_01` `0.1935 m`), `room_02` `71/172 @ 0.4749` (`pen=0`), `friend_bedroom_01` `57/143 @ 0.4626` (`pen=0`), `friend_bedroom_02` `64/141 @ 0.5469` (`zIoU 0.2482`, `cErr 0.0750`, common `n=64` **`+9.83 pp`**, **`without_appliance` `n=53` `+1.835 pp`**, `pen=0`, `Cabinet_01 × Counter_02` honestly flagged `multi_component_storage_candidate=true`).
+- **Verification**: `outputs/test_suite_18x6a265/receipt.json` exit `0` (**`399 passed, 2 skipped` Python, `23/23` Node, `6/6` strict GLBs**); `4/4` inference caches healthy; **`0` cold/warm manifest diffs** across all 4 rooms (`w2w_tex_cache_v2`); **`25/25` unique Studio PNGs** (`0` console errors, `0` failed reqs, `0` HTTP 400+). Unity Editor runtime remains pending.
+- **Reports**: `docs/engine_v2_8_1_{scale_audit,geometry_report,object_evaluation,regression_report,release_assessment}.md`.
+
 ## 2027-01-02 - Engine V2.8.0 Verified Across All 4 Cached Rooms: 0-Diff Cache Parity, AC Split, Duplicate Merge & Opening Cleanup (Antigravity)
 
 Implemented opt-in **Engine V2.8.0** (`relation_policy="v2_8_clean"`, ablation policies `v2_8_0`..`v2_8_4`; zero GPU runs; zero edits to frozen `v2_6_5_rc1` outputs at `ae432ef` / manifest `3dc81bcc...`; **`friend_full_house_01.mp4` strictly locked**; `friend_bedroom_02` now post-blind development data):

@@ -1,5 +1,21 @@
 # Benchmark report
 
+## 2027-01-02 - Engine V2.8.1 4-room ablation, cache parity, containment & regression suite
+
+- **Fresh single-run suite (`outputs/test_suite_18x6a265/receipt.json`, `2027-01-02T10:35:06Z → 10:37:19Z`, exit `0`)**: Python **`399 passed, 2 skipped`** (`101.395 s`), Node **`23/23`** (`0.596 s`), **`6/6`** strict GLBs (`30.051 s`), `4/4` inference caches healthy. Unity Editor runtime pending.
+- **Cold → Warm cache parity (`w2w_tex_cache_v2`, `0` manifest diffs on all 4 rooms)**:
+  - `room_01`: `22.719 → 16.966 s` (`−25.3%`, tex `9.875 → 1.043 s`, `diffs=0`)
+  - `room_02`: `50.875 → 27.949 s` (`−45.1%`, tex `25.444 → 2.024 s`, `diffs=0`)
+  - `friend_bedroom_01`: `45.104 → 25.805 s` (`−42.8%`, tex `20.730 → 1.511 s`, `diffs=0`)
+  - `friend_bedroom_02`: `45.424 → 24.255 s` (`−46.6%`, tex `22.002 → 1.513 s`, `diffs=0`)
+- **4-room fixed-denominator eval (`v2_6_5 → v2_8_0 → v2_8_1_clean`)**:
+  - `room_01` (`n=102`): `33/102`, **`mIoU 0.5385 → 0.5402 (+0.172 pp)`**, `zIoU 0.1742 → 0.1748`, `cErr 0.0699 → 0.0696`, `vol 0.01695 m³`, `pen=1` (`Appliance_01`, `0.02979 m³`), `obsD=1`.
+  - `room_02` (`n=172`): `71/172`, `mIoU 0.4749`, `zIoU 0.1960`, `cErr 0.0778`, `vol 0.00991 m³`, **`pen=0`**, `obsD=0` (zero regression).
+  - `friend_bedroom_01` (`n=143`): `57/143`, `mIoU 0.4626`, `zIoU 0.1844`, `cErr 0.0828`, `vol 0.27485 m³`, **`pen=0`**, `obsD=1` (zero regression).
+  - `friend_bedroom_02` (post-blind dev, `n=141`): `v2_6_5` `81/141 mIoU 0.4155 zIoU 0.2387 vol 0.77365 m³` → `v2_8_0` `68/141 mIoU 0.5172 zIoU 0.2494 vol 0.28917 m³` → `v2_8_1_conc` `68/141 mIoU 0.5122 pen=0` → `v2_8_1_curt` `64/141 mIoU 0.5546 pen=2` → **`v2_8_1_clean` `64/141 mIoU 0.5469 zIoU 0.2482 cErr 0.0750 vol 0.12540 m³ (−83.8% vs V2.6.5) pen=0 outV=0.0000 m³ obsD=2`** (common `n=64`: `0.4486 → 0.5469`, **`+9.83 pp`**; LOCO `without_appliance` `n=53`: **`0.4946 → 0.5130`, `+1.835 pp`**).
+- **Scale uncertainty (`metric_scale_audit.json`, Mode A statistical priors only)**: `room_01` `12.02% 1σ` (`low`), `room_02` `7.52%` (`medium`), `friend_bedroom_01` `8.30%` (`medium`, rejected `door_2` outlier), `friend_bedroom_02` `6.90%` (`medium`).
+- Details: `docs/engine_v2_8_1_{scale_audit,geometry_report,object_evaluation,regression_report,release_assessment}.md`.
+
 ## 2027-01-02 - Engine V2.8.0 4-room ablation, cache parity & floor visibility accounting
 
 - **Cold → Warm cache parity (`w2w_tex_cache_v2`, recursive JSON diff)**:

@@ -1,5 +1,11 @@
 # Walk2World development status
 
+## 2027-01-02 - Engine V2.8.1 Verified Across All 4 Cached Rooms (Antigravity)
+
+- **Test suite (`outputs/test_suite_18x6a265/receipt.json`, exit `0`)**: Python **`399 passed, 2 skipped`**, Node **`23/23`**, **`6/6`** strict GLBs, `4/4` inference caches healthy, **`0/0/0/0`** cold/warm manifest diffs, **`25/25`** unique Studio PNGs (`0` console/HTTP 400+ errors).
+- **4-room metrics (`v2_8_1_clean`)**: `room_01` `33/102 @ 0.5402` (`+0.172 pp`, `pen=1`), `room_02` `71/172 @ 0.4749` (`pen=0`), `friend_bedroom_01` `57/143 @ 0.4626` (`pen=0`), `friend_bedroom_02` (post-blind dev) `64/141 @ 0.5469` (`zIoU 0.2482`, `cErr 0.0750`, vol **`0.1254 m³`**, `pen=0`, `without_appliance` **`+1.835 pp`**).
+- **Reports**: `docs/engine_v2_8_1_{scale_audit,geometry_report,object_evaluation,regression_report,release_assessment}.md`. **`friend_full_house_01.mp4` strictly locked.** Unity runtime pending.
+
 ## 2027-01-02 - Engine V2.8.0 Verified Across All 4 Cached Rooms (Antigravity)
 
 - **Cache parity (`w2w_tex_cache_v2`)**: **`0` cold/warm manifest diffs** on all 4 rooms (`12 → 0` on `friend_bedroom_02`), `−41.9%` to `−46.9%` warm speedup.

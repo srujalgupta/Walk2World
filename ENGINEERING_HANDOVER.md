@@ -1,5 +1,12 @@
 # Engineering handover
 
+## 2027-01-02 - Engine V2.8.1 Complete Across All 4 Cached Rooms (Antigravity)
+
+- Opt-in **`relation_policy="v2_8_1_clean"`** (`engine_version="2.8.1"`, ablations `v2_8_1_conc`, `v2_8_1_curt`, `v2_8_1_mon`). Legacy, frozen `v2_6_5_rc1` (`ae432ef` / manifest `3dc81bcc...`), and V2.8.0 (`64fd3f7`) untouched & reproducible.
+- **Key fixes**: concave L-polygon wall clamp (`src/object_completion.py` — eliminated `Desk_01` `Wall_05` protrusion & boosted `room_01` `0.5385→0.5402`), curtain-dominated low-conf storage rejection (`friend_bedroom_02` vol **`0.2892→0.1254 m³`, `−83.8%` vs V2.6.5**), post-thinning `monitor` subtype (`Tv_01`), plus `src/collision_severity.py`, `src/room_containment.py`, `tools/temp_lifecycle.py` (dry-run only).
+- **Verified**: `outputs/test_suite_18x6a265/receipt.json` (`399/2` Python, `23/23` Node, `6/6` GLBs), `4/4` caches healthy, `0/0/0/0` cold/warm manifest diffs, `25/25` unique Studio PNGs (`0` console errors / `0` HTTP 400+), Stage B quarantine intact (`7,758` entries). Unity Editor runtime pending.
+- **Next**: inspect `outputs/review/engine_v2_8_1_lightweight_review.zip` & `engine_v2_8_1_complete_review/`; decide on remaining `room_01` `Appliance_01` alcove clip, `friend_bedroom_01` cabinet overlaps, or explicit authorization for V3.0 multi-room work on locked `friend_full_house_01.mp4`.
+
 ## 2027-01-02 - Engine V2.8.0 Complete Across All 4 Cached Rooms (Antigravity)
 
 - Opt-in **`relation_policy="v2_8_clean"`** (`engine_version="2.8.0"`, ablation steps `v2_8_0..v2_8_4`). Legacy and frozen `v2_6_5_rc1` (`ae432ef` / blind manifest `3dc81bcc...`) remain untouched & reproducible.
