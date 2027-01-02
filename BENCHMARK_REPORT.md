@@ -1,5 +1,23 @@
 # Benchmark report
 
+## 2027-01-02 - Engine V3.0 Alpha 2 integration, real cached replay, GPU profiles, video-derived textures & 16-failure rehearsal
+
+- **Scope**: CPU-only integration & rehearsal. **Zero GPU runs, zero access to locked `friend_full_house_01.mp4`.** V3.0 Alpha 1 (`de7d0a3`) and V2.8.2 RC1 (`63914d2`) preserved unchanged.
+- **Full single-run suite (`outputs/test_suite_dk3moof2/receipt.json`, `2027-01-02T12:08:31Z → 12:10:22Z`, exit `0`)**:
+  - Python: **`438 passed, 2 skipped`** (`86.67 s`)
+  - JavaScript: **`23/23`** (`317.4 ms`) + **`3/3`** (`96.1 ms`, `test_house_studio.mjs`) = **`26/26` total**
+  - Strict saved GLB exports: **`6/6` passed** (`21.54 s`)
+  - Inference caches (`cache_audit_report.json`): **`4/4` healthy** (`0` deleted, `0` corrupt, `0` digest mismatches)
+- **Window math correction (`window_coverage_validation.json`, `W+(N-1)*(W-O)`)**: `W=16, O=5` → `6:71, 7:82, 8:93, 9:104` (`96` unique frames require `>= 9` windows); validated across `32, 48, 64, 72, 80, 96, 120, 160` frames.
+- **T4 planning profiles (`gpu_resource_profiles.json`, 90 s estimate)**: `conservative` (`W=12, O=4, 52–68 frames, 6–8 windows`, VRAM margin **`2.02–2.40 GiB`**, `low` risk), `balanced` (`W=16, O=5, 64–96 frames, 6–9 windows`, margin **`0.21–0.61 GiB`**, `high_oom_risk`), `high_detail` (`W=16, O=6, 96–128 frames, 9–13 windows`, margin **`0.21–0.61 GiB`**).
+- **4-room real cached inference subset replay (`cached_inference_replay_report.json`, non-independent split)**: `room_01`/`room_02`/`friend_bedroom_01`/`friend_bedroom_02` all `144` corresp., exact `RMSE=0.0000 m`, synthetic `1.35×` recovered `1.3462–1.3531×` (`RMSE 0.0164–0.0165 m`).
+- **90 s CPU rehearsal & 16 failure/recovery tests (`rehearsal_report.json`)**: `9` windows, `96` unique DINO/SAM runs, `glb_valid=True`, **`16/16` passed**.
+- **Video-derived house GLB (`texture_baking_comparison.json`, synthetic layout from cached `room_01` + `room_02`)**: `greybox` (`11,604 B`), `textured` (`26,532 B`, `8` imgs), **`video_derived` (`3,951,708 B`, `30` real embedded PBR imgs, `31` provenance refs, `0` fallbacks, `reload_valid=True`)**, **`dual_solid_video_derived` (`3,949,060 B`, `shared_dual_faces=2`, `reload_valid=True`)**.
+- **Selective single-window invalidation (`alpha2_perf_and_cache_parity.json`)**: warm `2/2` hits → modify `win_b` → **`1 hit / 1 miss`** (`True`).
+- **`Desk_02` navigation forensics (`desk_02_and_navigation_audit.json`)**: `conf=0.36`, `2` edge-clipped frames, `0.046 m` observed width inflated `11.9×`; diagnostic removal drops `reachable_ratio` `0.4795 → 0.4505` (preserved honestly).
+- **Offline Playwright comparative screenshots (`house_studio_alpha2_playwright.json`)**: **`7/7` unique PNGs**, `0` console/failed/HTTP 400+/external errors.
+- Details: `docs/engine_v3_0_alpha2_*.md`.
+
 ## 2027-01-02 - Engine V3.0 Alpha CPU architecture, 40-scenario synthetic suite, House GLB, loop closure & regression receipt
 
 - **Scope**: CPU-only synthetic multi-room validation. **Zero GPU runs, zero access to locked `friend_full_house_01.mp4`.** Single-room default (`v2_8_2_rc1` @ `63914d2`) preserved unchanged.

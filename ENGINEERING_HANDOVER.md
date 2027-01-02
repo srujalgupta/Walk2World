@@ -1,5 +1,11 @@
 # Engineering handover
 
+## 2027-01-02 - Engine V3.0 Alpha 2 Complete (Antigravity)
+
+- Opt-in **`3.0.0-alpha.2`** on `checkpoint/colab-validation-20261223` (milestones `1e27c70`, `72127e3`, `64c8726`, `13510d1`). V3.0 Alpha 1 (`de7d0a3`) and `v2_8_2_rc1` (`63914d2`) untouched. **`friend_full_house_01.mp4` strictly locked**; zero GPU runs.
+- Closed all Alpha 1 integration gaps: exact window math + T4 profiles (`conservative` `W=12, O=4` recommended), real 4-cache inference adapter, multi-window orchestrator with DINO/SAM dedup & hard GPU auth gate, video-derived dual-sided `house.glb` textures, 90 s CPU rehearsal + `16/16` failure-recovery tests, planar-vs-collinear observability, selective window invalidation, `Desk_02` forensic audit (`reach_with=0.4795` vs `without_diag=0.4505` — preserved), and `7/7` unique offline Playwright comparative screenshots (`0` errors).
+- **Next**: review `outputs/review/engine_v3_0_alpha2_lightweight_review.zip` & `engine_v3_0_alpha2_complete_review/`; decide whether to grant explicit single-session free-tier T4 authorization (`docs/engine_v3_0_alpha2_execution_readiness.md`).
+
 ## 2027-01-02 - Engine V3.0 Alpha CPU Architecture Complete (Antigravity)
 
 - Opt-in experimental **`3.0.0-alpha.1`** (`walk2world_house_v3_alpha`). Single-room defaults (`v2_8_2_rc1` @ `63914d2`) and `v2_6_5_rc1` (`ae432ef`) untouched. **`friend_full_house_01.mp4` strictly locked**; zero GPU/Colab runs.

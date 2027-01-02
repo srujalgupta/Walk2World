@@ -1,5 +1,10 @@
 # Walk2World development status
 
+## 2027-01-02 - Engine V3.0 Alpha 2 Integration & GPU Readiness Complete (Antigravity)
+
+- **Milestones pushed**: `1e27c70` (M1 window math/GPU profiles), `72127e3` (M2 real-cache adapter/orchestrator), `64c8726` (M3 video-derived textures/dual-sided shared walls), `13510d1` (M4 90 s rehearsal/16 failures/observability).
+- **Verified**: `4/4` real caches replayed (`exact_rmse=0.0`, `syn_1.35x` `0.016 m`), `16/16` failure/recovery passed, `video_derived` GLB (`30` embedded PBR images, `shared_dual_faces=2`, `reload_valid=True`), `7/7` unique offline Playwright screenshots (`0` errors), selective single-window invalidation verified. **`friend_full_house_01.mp4` strictly locked.**
+
 ## 2027-01-02 - Engine V3.0 Alpha CPU Architecture & 40-Scenario Validation Complete (Antigravity)
 
 - **Experimental multi-room (`3.0.0-alpha.1`)**: `40/40` deterministic synthetic scenarios passed; loop closure RMSE `0.1581 → 0.0060 m (−96.2%)`; connected 4-room `house.glb` valid & `100%` navigable; warm house pipeline `4/4` cache hits (`identical=True`).

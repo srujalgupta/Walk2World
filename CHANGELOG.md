@@ -1,5 +1,13 @@
 # Changelog
 
+## 2027-01-02 - Engine V3.0 Alpha 2: real cache adapter, multi-window orchestrator, exact window math, dual-sided video textures & 16-failure rehearsal (Antigravity)
+
+- `src/window_planner.py` & `src/gpu_planning.py` (`1e27c70`): fixed window coverage math (`W+(N-1)*(W-O)`) across `32..160` frames and added evidence-based T4 planning profiles (`conservative`, `balanced`, `high_detail`).
+- `src/real_inference_adapter.py` & `src/multi_window_orchestrator.py` (`72127e3`): SHA-256 verified cached replay adapter, canonical multi-window tree, DINO/SAM deduplication per unique frame, VGGT window isolation, and hard `AUTHORIZED_SINGLE_T4_*` GPU gate.
+- `src/house_textures.py`, `src/house_exporter.py`, `viewer/house.mjs` (`64c8726`): evidence-based texture scoring, room-isolated video-derived PBR loading, dual-sided non-coplanar shared-wall faces, and dynamic cross-room object ownership updates on edit.
+- `src/multi_room.py`, `src/house_rehearsal.py`, `tools/rehearse_v3_house.py` (`13510d1`): `assess_correspondence_observability()`, 90 s CPU rehearsal, and 16-failure recovery suite.
+- Added `tests/test_engine_v3_0_alpha2_m{1,2,3,4}.py` and 8 `docs/engine_v3_0_alpha2_*.md` reports.
+
 ## 2027-01-02 - Engine V3.0 Alpha: connected multi-room architecture, pose graph, loop closure, house GLB, navigation & Studio House Mode (Antigravity)
 
 - Added `schemas/house_manifest.schema.json`, `src/house_manifest.py`, `src/window_planner.py`, `src/pose_graph.py`, `src/room_segmentation.py`, `src/shared_geometry.py`, `src/cross_room_objects.py`, `src/house_scale.py`, `src/house_navigation.py`, `src/house_exporter.py`, `src/house_pipeline.py`, and `src/evaluation/multi_room_suite.py`.

@@ -1,5 +1,9 @@
 # Development roadmap
 
+## 2027-01-02 - Engine V3.0 Alpha 2 Complete (Ready for Single-Session T4 Authorization Request) (Antigravity)
+
+Completed real cached inference integration, multi-window orchestrator with DINO/SAM dedup & hard GPU auth gate, corrected window math (`W+(N-1)*(W-O)`), conservative/balanced/high-detail T4 VRAM profiles, dual-sided video-derived `house.glb` textures, 90 s CPU rehearsal, 16-failure recovery suite, planar-vs-collinear observability, and `Desk_02` forensics. **`friend_full_house_01.mp4` strictly locked.** **Next**: user review of Alpha 2 packages and explicit single-session free T4 authorization decision (`conservative`, `W=12, O=4`).
+
 ## 2027-01-02 - Engine V3.0 Alpha CPU Architecture Verified (Experimental Alpha Freeze Candidate) (Antigravity)
 
 Delivered opt-in experimental V3.0 Alpha CPU architecture (`walk2world_house_v3_alpha`, `3.0.0-alpha.1`) with `40/40` synthetic multi-room scenarios, connected `house.glb` export, multi-room navigation, incremental window caching, telemetry fix, offline Studio House Mode, 12 engineering docs, and future real-run safety runbook. **`friend_full_house_01.mp4` strictly locked.** **Next**: review V3.0 Alpha packages and decide on explicit authorization for one free-tier T4 run on `friend_full_house_01.mp4` (plus future real multi-window GPU runner & dual-sided texture baking).

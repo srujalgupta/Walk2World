@@ -1,5 +1,15 @@
 # Walk2World — Project Context & Current State
 
+## 2027-01-02 - Engine V3.0 Alpha 2 Complete: Real Cached Replay, Multi-Window Orchestrator, Exact Window Math, Dual-Sided Video Textures & 16-Failure Rehearsal (Antigravity)
+
+Implemented opt-in experimental **Engine V3.0 Alpha 2** (`3.0.0-alpha.2`; CPU-only; zero GPU/Colab runs; zero deletions; V3.0 Alpha 1 @ `de7d0a3` and `v2_8_2_rc1` @ `63914d2` preserved untouched; **`friend_full_house_01.mp4` strictly locked**):
+
+- **Window math correction & T4 GPU planning (`1e27c70`)**: fixed Alpha 1 `64–96 / 6–8` mismatch using exact `W + (N-1)*(W-O)` (`6→71, 7→82, 8→93, 9→104`; validated across `32..160` frames); calibrated 3 T4 planning profiles from real 4-room receipts (`conservative` `W=12, O=4` yields **`2.02–2.40 GiB`** margin vs `balanced` `0.21–0.61 GiB` matching `room_02`'s real `14.025 GiB` reservation).
+- **Real cached inference adapter & multi-window orchestrator (`72127e3`)**: `src/real_inference_adapter.py` (SHA-256 verified replay across all **4/4 real caches**: `144` correspondences, exact `RMSE=0.0 m`, synthetic `1.35×` recovered `1.346–1.353×` @ `0.016 m`, clearly tagged non-independent subset replay); `src/multi_window_orchestrator.py` (canonical multi-window tree, DINO/SAM dedup once per unique frame, VGGT isolation, hard `AUTHORIZED_SINGLE_T4_*` GPU gate).
+- **Video-derived house textures & dual-sided shared walls (`64c8726`)**: `src/house_textures.py` + `mode="video_derived"` in `src/house_exporter.py` (`3.77 MB` GLB, `30` embedded real PBR images, `31` provenance entries, `0` fallbacks, `2` non-coplanar opposite-face wall skins) + dynamic cross-room ownership update in `viewer/house.mjs`; offline Playwright **`7/7` unique PNGs** (`0` console/HTTP 400+/external errors).
+- **90 s rehearsal, 16-failure suite, planar observability & `Desk_02` forensics (`13510d1`)**: **`9` windows / `96` DINO runs / `16/16` failure-recovery tests passed**; `assess_correspondence_observability()` distinguishes planar vs collinear; selective single-window cache invalidation verified (`2/2` warm → `1 hit / 1 miss`). `Desk_02` (`friend_bedroom_02`) audited honestly: `conf=0.36`, `2` edge-clipped frames, `0.046 m` observed width inflated `11.9×`; diagnostic removal drops `reachable_ratio` `0.4795 → 0.4505` (preserved, never auto-deleted).
+- **Docs**: `docs/engine_v3_0_alpha2_{integration,cached_replay,orchestration,texture_baking,gpu_planning,performance,regression,execution_readiness}.md`.
+
 ## 2027-01-02 - Engine V3.0 Alpha: Connected Multi-Room Architecture, Pose Graph, Loop Closure, House GLB, Navigation & Studio House Mode (Antigravity)
 
 Implemented opt-in experimental **Engine V3.0 Alpha** (`engine_version="3.0.0-alpha.1"`, `walk2world_house_v3_alpha`; CPU-only engineering & synthetic validation; zero GPU/Colab runs; zero deletions; Legacy, `v2_6_5_rc1` @ `ae432ef`, and **`v2_8_2_rc1` @ `63914d2` preserved untouched**; **`friend_full_house_01.mp4` strictly locked**):
