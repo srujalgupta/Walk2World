@@ -23,54 +23,57 @@ from src.multi_window_orchestrator import (
 from src.pose_graph import Sim3PoseGraph, compose_sim3, identity_sim3, invert_sim3
 
 
-def run_90s_cpu_rehearsal(work_dir: str | Path, *, n_frames: int = 96) -> dict[str, Any]:
-    """Run a complete ~90-second multi-window CPU rehearsal (mock inference + real V3.0 pipeline)."""
+def run_90s_cpu_rehearsal(work_dir: str | Path, *, n_frames: int = 96, window_size: int = 16, overlap: int = 5, room_count: int = 4) -> dict[str, Any]:
+    """Run a genuine end-to-end automatic multi-window rehearsal (ZERO fixture poses in reconstruction!)."""
+    from src.synthetic_multiview_fixture import generate_synthetic_multi_window_run
+    from src.window_house_bridge import reconstruct_house_from_windows
+
     wd = Path(work_dir)
     wd.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
 
-    # 1. Orchestrate 96 unique frames -> 9 windows (W=16, O=5) with DINO/SAM dedup
-    frames = [{"global_frame_id": f"gf_{i:04d}", "timestamp_s": round(i * (90.0 / n_frames), 3)} for i in range(n_frames)]
-    orch = MultiWindowOrchestrator(wd / "orchestration", backend="mock", config={"window_size": 16, "overlap": 5})
-    orch_rep = orch.execute(frames, window_size=16, overlap=5, min_overlap=3)
-
-    # 2. Construct multi-room layout aligned through house_pipeline + GLB export + navigation
-    rooms = [
-        _make_rect_room("living", 4.5, 4.0, offset_xz=(0, 0), room_type="living_room", doors=[("east", 1.5, 0.95), ("south", 1.6, 0.95)],
-            props=[{"id": "Sofa_1", "category": "sofa", "center_xyz": [1.5, 0.45, 2.0], "size_whd": [2.0, 0.9, 0.9]}]),
-        _make_rect_room("kitchen", 4.0, 4.0, offset_xz=(4.5, 0), room_type="kitchen", doors=[("west", 1.55, 0.95), ("south", 1.5, 0.9)],
-            props=[{"id": "Cnt_1", "category": "counter", "center_xyz": [3.2, 0.45, 1.8], "size_whd": [0.65, 0.9, 2.4]}]),
-        _make_rect_room("corridor", 4.5, 1.8, offset_xz=(0, 4.0), room_type="corridor", doors=[("north", 1.65, 0.95), ("east", 0.45, 0.9)]),
-        _make_rect_room("bedroom", 4.0, 4.0, offset_xz=(4.5, 4.0), room_type="bedroom", doors=[("north", 1.5, 0.9), ("west", 2.65, 0.9)],
-            props=[{"id": "Bed_1", "category": "bed", "center_xyz": [2.5, 0.3, 2.3], "size_whd": [1.6, 0.6, 2.0]}]),
-    ]
-    hres = run_house_pipeline(
-        "rehearsal_90s",
-        rooms,
-        wd / "house_out",
-        cache_dir=wd / "house_cache",
-        export_glb=True,
-        export_mode="video_derived",
-        is_synthetic=True,
-        source_type="cpu_rehearsal_90s",
+    # 1. Generate raw multi-window predictions with INDEPENDENT random local Sim(3) frames (GT isolated!)
+    raw_dir, gt = generate_synthetic_multi_window_run(
+        wd / "raw_windows",
+        num_frames=n_frames,
+        window_size=window_size,
+        overlap=overlap,
+        room_count=room_count,
+        point_noise_m=0.008,
+        seed=20270102,
     )
 
+    # 2. Run the GENUINE automatic window-to-house bridge (NO predefined poses/adjacency/room counts!)
+    auto_res = reconstruct_house_from_windows(
+        raw_dir,
+        wd / "house_auto",
+        house_id=f"auto_rehearsal_{n_frames}f",
+        export_glb=True,
+        export_mode="textured",
+        is_synthetic=True,
+        source_type="automatic_bridge_synthetic_raw_windows",
+    )
+    diag = auto_res["diagnostics"]
+
     return {
-        "schema_version": "w2w_cpu_rehearsal_v3_alpha2",
+        "schema_version": "w2w_cpu_rehearsal_v3_alpha3",
         "elapsed_s": round(time.perf_counter() - t0, 4),
         "stage_provenance": {
-            "window_planning": "real_production_code",
-            "orchestration_and_checkpoints": "real_production_code",
-            "vggt_dino_sam_inference": "simulated_mock_cpu",
-            "alignment_pose_graph_seg_shared": "real_production_code",
+            "raw_window_generation": "synthetic_independent_local_sim3_gt_isolated",
+            "correspondence_and_sim3_alignment": "real_production_code",
+            "pose_graph_optimization": "real_production_code",
+            "room_segmentation": "real_production_code",
+            "shared_geometry_and_navigation": "real_production_code",
             "house_glb_export_and_reload": "real_production_code",
-            "navigation_graph": "real_production_code",
         },
-        "orchestration": orch_rep,
-        "house_telemetry": hres["telemetry"],
-        "glb_valid": hres["export"]["diagnostics"]["glb_reload_validation"]["valid"],
-        "nav_status": hres["navigation"]["status"],
-        "nav_reachable": hres["navigation"]["summary"]["reachable_ratio_largest"],
+        "ground_truth_window_count": gt["window_count"],
+        "ground_truth_room_count": gt["room_count"],
+        "bridge_diagnostics": diag,
+        "glb_valid": bool(diag["house_export_valid"]),
+        "nav_status": auto_res["navigation"]["status"],
+        "nav_reachable": auto_res["navigation"]["summary"]["reachable_ratio_largest"],
+        "direct_fixture_poses_used": diag["direct_fixture_poses_used"],
+        "automatic_alignment_complete": diag["automatic_alignment_complete"],
     }
 
 

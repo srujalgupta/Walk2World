@@ -41,8 +41,10 @@ def test_multi_seed_alignment_robustness_sweep():
 
 def test_90s_rehearsal_and_all_16_failures(tmp_path: Path):
     reh = run_90s_cpu_rehearsal(tmp_path / "reh", n_frames=96)
-    assert reh["orchestration"]["window_count"] == 9
-    assert reh["orchestration"]["metrics"]["dino_runs"] == 96
+    assert reh["direct_fixture_poses_used"] is False
+    assert reh["automatic_alignment_complete"] is True
+    assert reh["bridge_diagnostics"]["input_window_count"] == 9
+    assert reh["bridge_diagnostics"]["accepted_edge_count"] >= 8
     assert reh["glb_valid"] is True
     assert reh["nav_status"] == "navigable"
 

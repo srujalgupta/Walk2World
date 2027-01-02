@@ -477,7 +477,7 @@
       const t = jumpToRoomTarget(activeHouse, activeRoomId);
       walkthroughActive = true;
       camera.position.set(...t.position);
-      controls.target.set(t.target[0], t.position[1], t.target[2] - 1.5);
+      controls.target.set(...t.target);
       controls.update();
       document.getElementById("hudView").textContent = `Room: ${activeRoomId}`;
     });

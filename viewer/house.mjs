@@ -137,19 +137,81 @@ export function canMoveInHouse(house, x, z, options = {}) {
   return { allowed: true, reason: inPortal ? "portal_transition" : "room_interior", room_id: destRoom ? destRoom.room_id : inPortal.room_a };
 }
 
-export function jumpToRoomTarget(house, roomId) {
+export function selectBestInteriorViewpoint(house, roomId) {
   const room = (house.rooms || []).find((r) => r.room_id === roomId);
   if (!room) throw new Error(`Unknown room_id: ${roomId}`);
   const poly = room.floor_polygon_world_xz;
-  const cx = poly.reduce((s, p) => s + Number(p[0]), 0) / poly.length;
-  const cz = poly.reduce((s, p) => s + Number(p[1]), 0) / poly.length;
+  const xs = poly.map((p) => Number(p[0]));
+  const zs = poly.map((p) => Number(p[1]));
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
   const fy = Number(room.floor_elevation_m || 0);
-  return {
+  const eyeY = fy + Math.min(1.85, Math.max(1.45, Number(room.ceiling_height_m || 2.65) * 0.65));
+
+  // Gather interesting targets inside this room (furniture + connected portals)
+  const roomObjects = (house.global_objects || []).filter(
+    (o) => o.owner_room_id === roomId || (o.visible_from_rooms || []).includes(roomId),
+  );
+  const roomPortals = (house.shared_openings || []).filter(
+    (p) => p.room_a === roomId || p.room_b === roomId,
+  );
+  const focalPts = [
+    ...roomObjects.map((o) => ({ x: Number(o.center_xyz[0]), y: Number(o.center_xyz[1]), z: Number(o.center_xyz[2]), w: 2.0 })),
+    ...roomPortals.map((p) => ({ x: Number(p.center_xz[0]), y: fy + 1.0, z: Number(p.center_xz[1]), w: 1.4 })),
+  ];
+  const fallbackCx = 0.5 * (minX + maxX), fallbackCz = 0.5 * (minZ + maxZ);
+  const wSum = focalPts.reduce((s, f) => s + f.w, 0);
+  const target = wSum > 0
+    ? [
+        focalPts.reduce((s, f) => s + f.x * f.w, 0) / wSum,
+        focalPts.reduce((s, f) => s + f.y * f.w, 0) / wSum,
+        focalPts.reduce((s, f) => s + f.z * f.w, 0) / wSum,
+      ]
+    : [fallbackCx, fy + 1.0, fallbackCz];
+
+  // Sample interior corner-offset candidates staying well clear of walls & furniture!
+  let best = null;
+  const fracs = [0.22, 0.35, 0.50, 0.65, 0.78];
+  for (const fx of fracs) {
+    for (const fz of fracs) {
+      const px = minX + fx * (maxX - minX);
+      const pz = minZ + fz * (maxZ - minZ);
+      if (!pointInPolygonXZ(px, pz, poly)) continue;
+      if ((house.global_objects || []).some((o) => pointHitsObject(o, px, pz, 0.30))) continue;
+      const distTarget = Math.hypot(target[0] - px, target[2] - pz);
+      if (distTarget < 0.9) continue;
+      const wallDist = Math.min(px - minX, maxX - px, pz - minZ, maxZ - pz);
+      // Score rewards clear sightline distance to furniture/doors + safe wall margin
+      const score = Math.min(3.5, distTarget) * 1.4 + Math.min(1.0, wallDist) * 0.6 + roomObjects.length * 0.3 + roomPortals.length * 0.2;
+      if (!best || score > best.score) {
+        best = {
+          room_id: room.room_id,
+          room_type: room.room_type,
+          position: [Number(px.toFixed(3)), Number(eyeY.toFixed(3)), Number(pz.toFixed(3))],
+          target: [Number(target[0].toFixed(3)), Number(target[1].toFixed(3)), Number(target[2].toFixed(3))],
+          visible_entity_count: roomObjects.length + roomPortals.length,
+          distance_to_target_m: Number(distTarget.toFixed(3)),
+          score: Number(score.toFixed(4)),
+        };
+      }
+    }
+  }
+  return best || {
     room_id: room.room_id,
     room_type: room.room_type,
-    target: [cx, fy + 1.0, cz],
-    position: [cx, fy + 1.62, cz + 0.01],
-    overviewPosition: [cx + 2.8, fy + 4.2, cz + 3.4],
+    position: [fallbackCx, eyeY, maxZ - 0.5],
+    target: [fallbackCx, fy + 1.0, fallbackCz],
+    visible_entity_count: roomObjects.length + roomPortals.length,
+    distance_to_target_m: Number(Math.max(0.5, 0.5 * (maxZ - minZ) - 0.5).toFixed(3)),
+    score: 0.5,
+  };
+}
+
+export function jumpToRoomTarget(house, roomId) {
+  const vp = selectBestInteriorViewpoint(house, roomId);
+  return {
+    ...vp,
+    overviewPosition: [vp.target[0] + 2.8, vp.target[1] + 3.2, vp.target[2] + 3.4],
   };
 }
 

@@ -20,9 +20,11 @@ def main() -> None:
     out = {"rehearsal": reh, "failure_tests": fail_rep}
     (args.work_dir / "rehearsal_report.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(json.dumps({
-        "windows": reh["orchestration"]["window_count"],
-        "dino_runs": reh["orchestration"]["metrics"]["dino_runs"],
-        "sam_runs": reh["orchestration"]["metrics"]["sam_runs"],
+        "input_windows": reh["bridge_diagnostics"]["input_window_count"],
+        "accepted_edges": reh["bridge_diagnostics"]["accepted_edge_count"],
+        "inferred_rooms": reh["bridge_diagnostics"]["inferred_room_count"],
+        "direct_fixture_poses_used": reh["direct_fixture_poses_used"],
+        "automatic_alignment_complete": reh["automatic_alignment_complete"],
         "glb_valid": reh["glb_valid"],
         "nav_reachable": reh["nav_reachable"],
         "failures_passed": f"{fail_rep['passed']}/{fail_rep['total']}" if fail_rep else "skipped",
