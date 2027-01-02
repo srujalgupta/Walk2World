@@ -527,3 +527,333 @@ def apply_semantic_validation_v261(
 
     return active, rejected, full_audit
 
+
+# --- Engine V2.8.1 Generalizable Multi-View Semantic Fusion & AC/Curtain Split ---
+
+_V28_KITCHEN_ALIAS_TOKENS = ("range hood", "range hooder", "chimney", "stove", "induction", "oven", "water purifier")
+_V28_ELEVATION_SPLIT_CATS = frozenset({"appliance", "stove", "microwave", "tv", "monitor"})
+
+
+def _infer_room_context_v28(
+    props: list[dict[str, Any]],
+    *,
+    exclude_prop_id: str | None = None,
+) -> dict[str, Any]:
+    """Non-circular room context inference excluding the candidate prop itself.
+
+    Prevents a hallucinated elevated stove or desk-labeled counter from serving
+    as evidence for its own kitchen context!
+    """
+    in_room = [
+        p for p in props
+        if p.get("room_ownership", "current_room") == "current_room"
+        and p.get("id") != exclude_prop_id
+    ]
+    has_bed = any(
+        str(p.get("category", "")).lower() == "bed" and float(p.get("confidence", 0.0)) >= 0.45
+        for p in in_room
+    )
+    has_sink = any(
+        str(p.get("category", "")).lower() == "sink" and float(p.get("confidence", 0.0)) >= 0.35
+        for p in in_room
+    )
+    has_fridge = any(
+        str(p.get("category", "")).lower() == "refrigerator" and float(p.get("confidence", 0.0)) >= 0.40
+        for p in in_room
+    )
+    has_counter = any(
+        str(p.get("category", "")).lower() == "counter" and float(p.get("confidence", 0.0)) >= 0.40
+        for p in in_room
+    )
+    cooking_anchors = sum(
+        1 for p in in_room
+        if str(p.get("category", "")).lower() in {"stove", "microwave"}
+        and float(p.get("elevation_m", 0.0)) < 1.50
+        and float(p.get("confidence", 0.0)) >= 0.40
+    )
+
+    if (has_sink or has_fridge) and (has_counter or cooking_anchors >= 1 or not has_bed):
+        label = "kitchen_dominant"
+    elif has_bed and not has_sink and not has_fridge:
+        label = "bedroom_dominant"
+    elif has_counter and cooking_anchors >= 1:
+        label = "kitchen_dominant"
+    else:
+        label = "mixed_or_unknown"
+    return {
+        "context": label,
+        "has_bed": has_bed,
+        "has_sink": has_sink,
+        "has_fridge": has_fridge,
+        "has_counter": has_counter,
+        "cooking_anchors": cooking_anchors,
+    }
+
+
+def _weighted_label_support_v28(obs: list[dict[str, Any]]) -> tuple[dict[str, float], dict[str, int]]:
+    """Aggregate independent per-frame max(score)^2 support per raw label.
+
+    Prevents neighboring repeated frames or many weak 0.30 false alarms from
+    overriding strong multi-view consensus.
+    """
+    best_per_frame_lbl: dict[tuple[int, str], float] = {}
+    counts: dict[str, int] = {}
+    for o in obs:
+        if not isinstance(o, dict):
+            continue
+        raw = str(o.get("raw_label", "")).strip().lower()
+        if not raw:
+            continue
+        sc = max(0.0, min(1.0, float(o.get("score", 0.0))))
+        counts[raw] = counts.get(raw, 0) + 1
+        fi = int(o.get("frame_index", -1))
+        key = (fi, raw)
+        if sc > best_per_frame_lbl.get(key, 0.0):
+            best_per_frame_lbl[key] = sc
+    weights: dict[str, float] = {}
+    for (_, raw), sc in best_per_frame_lbl.items():
+        weights[raw] = weights.get(raw, 0.0) + sc * sc
+    return weights, counts
+
+
+def prune_elevation_outlier_observations_v28(
+    props: list[dict[str, Any]],
+    *,
+    min_primary_obs: int = 3,
+    min_primary_score: float = 0.58,
+    min_score_gap: float = 0.22,
+    min_vertical_sep_m: float = 0.55,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split/prune low-confidence observations far vertically from a strong elevation band.
+
+    Fixes upstream cross-height merges such as weak ``range hood`` curtain boxes
+    (score ~0.31, y ~0.75 m) merged into a strong wall-mounted ``air conditioner``
+    band (score ~0.80, y ~2.20 m), without hardcoding any room or appliance!
+    """
+    out_props: list[dict[str, Any]] = []
+    split_audit: list[dict[str, Any]] = []
+    for p in props:
+        item = deepcopy(p)
+        cat = str(item.get("category", "")).lower()
+        ev = item.get("reconstruction_evidence") or {}
+        obs = [o for o in (ev.get("observations") or []) if isinstance(o, dict)]
+        if cat not in _V28_ELEVATION_SPLIT_CATS or len(obs) < (min_primary_obs + 1):
+            out_props.append(item)
+            continue
+
+        # Collect observations with valid 3D p05/p95 bounds
+        valid = []
+        for o in obs:
+            b = o.get("bounds_p05_p95_m")
+            if isinstance(b, list) and len(b) == 2 and len(b[0]) == 3 and len(b[1]) == 3:
+                yc = 0.5 * (float(b[0][1]) + float(b[1][1]))
+                valid.append((o, b, yc, float(o.get("score", 0.0))))
+        if len(valid) < (min_primary_obs + 1):
+            out_props.append(item)
+            continue
+
+        # Anchor primary elevation band on high-confidence observations
+        strong = [v for v in valid if v[3] >= min_primary_score]
+        if len(strong) < min_primary_obs:
+            out_props.append(item)
+            continue
+        ys_strong = [v[2] for v in strong]
+        band_med = float(np.median(ys_strong))
+        band_max_score = max(v[3] for v in strong)
+        # Ensure strong anchor observations themselves are vertically compact (<= 0.60 m span)
+        if (max(ys_strong) - min(ys_strong)) > 0.60:
+            out_props.append(item)
+            continue
+
+        kept: list[tuple[dict[str, Any], list[list[float]], float, float]] = []
+        pruned: list[dict[str, Any]] = []
+        for rec in valid:
+            o, b, yc, sc = rec
+            v_sep = abs(yc - band_med)
+            if v_sep >= min_vertical_sep_m and sc <= (band_max_score - min_score_gap):
+                pruned.append({
+                    "frame_index": o.get("frame_index"),
+                    "raw_label": o.get("raw_label"),
+                    "score": round(sc, 3),
+                    "y_center_m": round(yc, 3),
+                    "vertical_sep_from_band_m": round(v_sep, 3),
+                    "reason": "low_score_elevation_outlier_pruned",
+                })
+            else:
+                kept.append(rec)
+
+        if not pruned or len(kept) < min_primary_obs:
+            out_props.append(item)
+            continue
+
+        # Recompute tight robust 3D bounds strictly from the kept primary-band observations
+        x0s = [float(b[0][0]) for _, b, _, _ in kept]
+        x1s = [float(b[1][0]) for _, b, _, _ in kept]
+        y0s = [float(b[0][1]) for _, b, _, _ in kept]
+        y1s = [float(b[1][1]) for _, b, _, _ in kept]
+        z0s = [float(b[0][2]) for _, b, _, _ in kept]
+        z1s = [float(b[1][2]) for _, b, _, _ in kept]
+        nx0, nx1 = float(np.percentile(x0s, 15)), float(np.percentile(x1s, 85))
+        ny0, ny1 = float(np.percentile(y0s, 15)), float(np.percentile(y1s, 85))
+        nz0, nz1 = float(np.percentile(z0s, 15)), float(np.percentile(z1s, 85))
+        nw = max(0.18, nx1 - nx0)
+        nh = max(0.12, ny1 - ny0)
+        nd = max(0.12, nz1 - nz0)
+        old_size = [float(v) for v in item["size_whd"]]
+        old_elev = float(item.get("elevation_m", 0.0))
+
+        item["size_whd"] = [round(nw, 3), round(nh, 3), round(nd, 3)]
+        item["elevation_m"] = round(max(0.0, ny0), 3)
+        item["center_xyz"] = [
+            round(0.5 * (nx0 + nx1), 3),
+            round(max(0.0, ny0) + 0.5 * nh, 3),
+            round(0.5 * (nz0 + nz1), 3),
+        ]
+        ev["observations"] = [o for o, _, _, _ in kept]
+        ev["supporting_frames"] = sorted({int(o["frame_index"]) for o, _, _, _ in kept if o.get("frame_index") is not None})
+        ev["pruned_outlier_observations"] = pruned
+        item["reconstruction_evidence"] = ev
+        item["bounds_refinement_v28"] = {
+            "action": "elevation_outlier_pruned",
+            "old_size_whd": old_size,
+            "new_size_whd": item["size_whd"],
+            "old_elevation_m": round(old_elev, 3),
+            "new_elevation_m": item["elevation_m"],
+            "kept_obs": len(kept),
+            "pruned_obs": len(pruned),
+            "band_median_y_m": round(band_med, 3),
+        }
+        split_audit.append({
+            "prop_id": item["id"],
+            "category": cat,
+            **item["bounds_refinement_v28"],
+            "pruned_labels": sorted({str(x.get("raw_label")) for x in pruned}),
+        })
+        out_props.append(item)
+    return out_props, split_audit
+
+
+def apply_semantic_validation_v28(
+    props: list[dict[str, Any]],
+    support_relations: list[dict[str, Any]] | None = None,
+    *,
+    raw_detections_by_frame: dict[str, list[dict[str, Any]]] | None = None,
+    obs_elevations_by_prop: dict[str, list[float]] | None = None,
+    apply_safe_refinements: bool = True,
+    enable_elevation_prune: bool = True,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Engine V2.8.1 evidence-weighted semantic validation & AC/curtain split layer.
+
+    Returns ``(active_props, rejected_candidates, full_audit, elevation_split_audit)``.
+    Preserves viewer-compatible ``category`` values while recording richer
+    ``semantic_subtype`` labels (e.g. ``air_conditioner``, ``monitor``).
+    """
+    from src.validation.playability import footprint as _fp
+
+    elevation_split_audit: list[dict[str, Any]] = []
+    working_props = props
+    if enable_elevation_prune:
+        working_props, elevation_split_audit = prune_elevation_outlier_observations_v28(props)
+
+    active, rejected, base_audit = apply_semantic_validation_v261(
+        working_props,
+        support_relations,
+        raw_detections_by_frame=raw_detections_by_frame,
+        obs_elevations_by_prop=obs_elevations_by_prop,
+        apply_safe_refinements=apply_safe_refinements,
+    )
+
+    # Identify strong explicit wall-mounted air-conditioner clusters for co-location check
+    all_props = active + rejected
+    ac_clusters: list[dict[str, Any]] = []
+    for p in active:
+        ev_obs = (p.get("reconstruction_evidence") or {}).get("observations") or []
+        weights, counts = _weighted_label_support_v28(ev_obs)
+        ac_w = sum(v for k, v in weights.items() if "air conditioner" in k)
+        tot_w = max(1e-6, sum(weights.values()))
+        if ac_w / tot_w >= 0.60 and float(p.get("elevation_m", 0.0)) >= 1.50:
+            p["semantic_subtype"] = "air_conditioner"
+            ac_clusters.append(p)
+            if p.get("semantic_audit"):
+                p["semantic_audit"]["semantic_subtype"] = "air_conditioner"
+                p["semantic_audit"]["label_weights_score2"] = {k: round(v, 3) for k, v in sorted(weights.items())}
+
+    new_active: list[dict[str, Any]] = []
+    new_rejected: list[dict[str, Any]] = list(rejected)
+    by_id = {p["id"]: p for p in all_props}
+    sup_map = {str(r["entity_id"]): str(r["supported_by"]) for r in (support_relations or []) if r.get("entity_id") and r.get("supported_by")}
+    fp_ac = {p["id"]: _fp(p) for p in ac_clusters}
+
+    audit_by_id = {a["prop_id"]: a for a in base_audit}
+    for item in active:
+        pid = item["id"]
+        cat = str(item.get("category", "")).lower()
+        conf = float(item.get("confidence", 0.0))
+        w, h, d = [float(v) for v in item["size_whd"]]
+        elev = float(item.get("elevation_m", 0.0))
+        ev_obs = (item.get("reconstruction_evidence") or {}).get("observations") or []
+        weights, _ = _weighted_label_support_v28(ev_obs)
+        raw_labels = sorted(weights.keys())
+        ctx = _infer_room_context_v28(active, exclude_prop_id=pid)
+        aud = audit_by_id.get(pid, item.get("semantic_audit") or {})
+        aud["room_context_v28"] = ctx["context"]
+        aud["label_weights_score2"] = {k: round(v, 3) for k, v in sorted(weights.items())}
+
+        # Rule V2.8-A: Ceiling-height kitchen-label hallucination (e.g. split AC labeled 'range hooder'/'stove')
+        has_kitchen_alias = any(tok in rl for rl in raw_labels for tok in _V28_KITCHEN_ALIAS_TOKENS)
+        if cat in {"stove", "appliance"} and item.get("semantic_subtype") != "air_conditioner" and has_kitchen_alias:
+            # Check direct 3D overlap with an explicit strong AC cluster at similar height
+            item_fp = _fp(item)
+            overlapping_ac = None
+            for ac in ac_clusters:
+                if ac["id"] == pid:
+                    continue
+                inter = float(item_fp.intersection(fp_ac[ac["id"]]).area)
+                if inter <= 1e-4:
+                    continue
+                ac_e = float(ac.get("elevation_m", 0.0))
+                ac_h = float(ac["size_whd"][1])
+                v_ov = min(elev + h, ac_e + ac_h) - max(elev, ac_e)
+                if v_ov >= 0.08:
+                    overlapping_ac = ac["id"]
+                    break
+            if overlapping_ac is not None:
+                aud["decision_state"] = "rejected_with_evidence"
+                aud["rejection_reason"] = "duplicate_of_air_conditioner_cluster"
+                aud["duplicate_of"] = overlapping_ac
+                aud["manual_review_required"] = True
+                aud.setdefault("supporting_evidence", []).append(f"overlaps_explicit_ac={overlapping_ac}_elev={elev:.2f}m")
+                item["semantic_audit"] = aud
+                item["semantic_decision_state"] = "rejected_with_evidence"
+                item["manual_review_required"] = True
+                item["requires_review"] = True
+                new_rejected.append(item)
+                continue
+            if ctx["context"] == "bedroom_dominant" and (elev >= 1.65 or (cat == "stove" and elev >= 1.25)):
+                aud["decision_state"] = "rejected_with_evidence"
+                aud["rejection_reason"] = "unsupported_ceiling_kitchen_label_in_bedroom_context"
+                aud["manual_review_required"] = True
+                aud.setdefault("supporting_evidence", []).append(f"room_context=bedroom_dominant_elev={elev:.2f}m_raw={raw_labels}")
+                item["semantic_audit"] = aud
+                item["semantic_decision_state"] = "rejected_with_evidence"
+                item["manual_review_required"] = True
+                item["requires_review"] = True
+                new_rejected.append(item)
+                continue
+
+        # Rule V2.8-B: Desktop monitor vs TV/laptop refinement (viewer-safe category='tv', subtype='monitor')
+        if cat == "tv" and elev >= 0.65 and max(w, d) <= 0.65 and min(w, d) <= 0.14:
+            host_id = sup_map.get(pid)
+            host_cat = str(by_id[host_id].get("category", "")).lower() if host_id in by_id else None
+            if host_cat in {"desk", "counter", "table"} or elev <= 1.25:
+                item["semantic_subtype"] = "monitor"
+                item["display_name"] = "Monitor"
+                item["stylized_asset_hint"] = "monitor"
+                aud["semantic_subtype"] = "monitor"
+                aud.setdefault("supporting_evidence", []).append(f"compact_desk_level_display_elev={elev:.2f}m_host={host_cat}")
+
+        item["semantic_audit"] = aud
+        new_active.append(item)
+
+    return new_active, new_rejected, list(audit_by_id.values()), elevation_split_audit
+

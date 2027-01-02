@@ -47,12 +47,13 @@ def analyze_cross_category_duplicates(
     min_vertical_overlap_frac: float = 0.78,
     max_elevation_diff_m: float = 0.08,
     min_volume_ratio: float = 0.45,
+    allow_contained_high_frame_overlap: bool = False,
 ) -> list[dict[str, Any]]:
     """Detect high-evidence duplicate detections of a single physical object across compatible labels.
 
-    Evaluates 3D footprint IoU, vertical overlap, elevation alignment, volume ratio,
-    and multi-view frame correspondence. Returns explainable review records without
-    mutating the input list.
+    Evaluates 3D footprint IoU, containment, vertical overlap, elevation alignment,
+    volume ratio, and multi-view frame correspondence. Returns explainable review
+    records without mutating the input list.
     """
     shapes = {p["id"]: footprint(p) for p in props}
     findings: list[dict[str, Any]] = []
@@ -66,8 +67,11 @@ def analyze_cross_category_duplicates(
         if inter_area <= 1e-4:
             continue
         union_area = max(1e-6, pa.area + pb.area - inter_area)
+        min_area = max(1e-6, min(float(pa.area), float(pb.area)))
         iou = float(inter_area / union_area)
-        if iou < min_iou:
+        containment_min = float(inter_area / min_area)
+        eff_min_iou = min(min_iou, 0.72) if allow_contained_high_frame_overlap else min_iou
+        if iou < eff_min_iou:
             continue
 
         ya0 = float(a.get("elevation_m", 0.0))
@@ -100,7 +104,17 @@ def analyze_cross_category_duplicates(
         else:
             keep, drop = b, a
 
-        high_conf_same_obj = bool(frame_overlap is not None and frame_overlap >= 0.5 and iou >= 0.80)
+        classic_same = bool(frame_overlap is not None and frame_overlap >= 0.5 and iou >= 0.80)
+        contained_same = bool(
+            allow_contained_high_frame_overlap
+            and frame_overlap is not None
+            and frame_overlap >= 0.75
+            and iou >= 0.72
+            and containment_min >= 0.90
+            and v_frac >= 0.85
+            and elev_diff <= max_elevation_diff_m
+        )
+        high_conf_same_obj = classic_same or contained_same
         findings.append({
             "keep_id": keep["id"],
             "keep_category": keep.get("category"),
@@ -109,11 +123,13 @@ def analyze_cross_category_duplicates(
             "duplicate_category": drop.get("category"),
             "duplicate_confidence": round(float(drop.get("confidence", 0.0)), 3),
             "footprint_iou": round(iou, 4),
+            "containment_min": round(containment_min, 4),
             "vertical_overlap_frac": round(v_frac, 4),
             "elevation_diff_m": round(elev_diff, 4),
             "volume_ratio": round(vol_ratio, 4),
             "shared_frames": shared_frames,
             "frame_overlap_ratio": round(frame_overlap, 4) if frame_overlap is not None else None,
+            "match_rule": "classic_iou_080" if classic_same else ("contained_high_frame_overlap_v28" if contained_same else "below_merge_threshold"),
             "classification": "same_object_multi_label" if high_conf_same_obj else "suspected_duplicate_review",
         })
     return findings
@@ -253,9 +269,12 @@ def merge_confirmed_duplicates(
     min_frame_overlap: float = 0.5,
     include_upper_cabinets: bool = False,
     include_split_storage: bool = False,
+    allow_contained_high_frame_overlap: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Merge only high-evidence same-object multi-label duplicates, preserving provenance."""
-    findings = analyze_cross_category_duplicates(props)
+    findings = analyze_cross_category_duplicates(
+        props, allow_contained_high_frame_overlap=allow_contained_high_frame_overlap,
+    )
     upper_findings = analyze_upper_cabinet_duplicates(props) if include_upper_cabinets else []
     split_findings = analyze_split_storage_duplicates(props) if include_split_storage else []
     dropped: dict[str, dict[str, Any]] = {}

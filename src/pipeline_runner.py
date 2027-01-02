@@ -326,20 +326,29 @@ def run_project(source: str | Path, *, runs_dir: str | Path | None = None,
                         prop["requires_review"] = True
             return manifest
         if texture_cache_dir is not None:
-            from src.texture_cache import compute_texture_cache_key, store_textures_atomically, try_restore_textures
+            from src.texture_cache import (
+                compute_texture_cache_key,
+                extract_prop_texture_metadata,
+                restore_prop_texture_metadata,
+                store_textures_atomically,
+                try_restore_textures_with_metadata,
+            )
             c_root = Path(texture_cache_dir).resolve()
             ckey, cpayload = compute_texture_cache_key(source, manifest, keyframes)
-            cached_tex, hit_info = try_restore_textures(c_root, ckey, destination)
+            cached_tex, cached_prop_meta, hit_info = try_restore_textures_with_metadata(
+                c_root, ckey, destination, require_prop_metadata=True,
+            )
             journal.data["texture_cache"] = hit_info
             if cached_tex is not None:
                 manifest["realistic_textures"] = cached_tex
-                for p in manifest.get("props", []):
-                    pt = (cached_tex.get("props") or {}).get(p["id"])
-                    if isinstance(pt, dict) and pt.get("source"):
-                        p["texture_source"] = pt["source"]
+                restore_prop_texture_metadata(manifest, cached_prop_meta)
                 return manifest
             extracted = extract_realistic_textures(source, manifest, keyframes_dir=keyframes, output_root=destination)
-            store_info = store_textures_atomically(c_root, ckey, destination, extracted.get("realistic_textures") or {}, cpayload)
+            prop_meta = extract_prop_texture_metadata(extracted.get("props"))
+            store_info = store_textures_atomically(
+                c_root, ckey, destination, extracted.get("realistic_textures") or {}, cpayload,
+                prop_metadata=prop_meta,
+            )
             journal.data["texture_cache"].update(store_info)
             return extracted
         return extract_realistic_textures(source, manifest, keyframes_dir=keyframes, output_root=destination)

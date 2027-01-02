@@ -295,3 +295,159 @@ def build_opening_classification_audit(
         "uncertain_candidates": uncertain_candidates,
         "rejected_candidates": rejected_candidates[:40],
     }
+
+
+def evaluate_window_vs_wall_art_v28(
+    opening: dict[str, Any],
+    wall: dict[str, Any],
+    *,
+    raw_detections_by_frame: dict[str, list[dict[str, Any]]] | None = None,
+    candidate_rows: list[dict[str, Any]] | None = None,
+    room_has_curtain_wall_hint: bool = False,
+) -> dict[str, Any]:
+    """Engine V2.8.3 heuristic distinguishing framed wall art from real windows.
+
+    Never invents windows or rejects genuine wide/curtained/kitchen windows.
+    Flags small, low-confidence wall-interior rectangular detections lacking
+    curtain/blinds co-location as ``framed_wall_art_suspected`` for honest review.
+    """
+    oid = str(opening.get("id", "window"))
+    wid = str(wall.get("id", "wall"))
+    ow = float(opening.get("width_m", 0.0))
+    oh = float(opening.get("height_m", 0.0))
+    sill = float(opening.get("sill_m", 0.0))
+    accepted_cands = [
+        c for c in (candidate_rows or [])
+        if c.get("status") == "accepted" and c.get("wall_id") == wid and c.get("type", "window") == "window"
+    ]
+    win_score = max((float(c.get("score", 0.0)) for c in accepted_cands), default=0.5)
+    source_frames = sorted({int(c["frame_index"]) for c in accepted_cands if c.get("frame_index") is not None})
+
+    curtain_hits = 0
+    if raw_detections_by_frame and accepted_cands:
+        for cand in accepted_cands:
+            fk = str(cand.get("frame", ""))
+            cbox = cand.get("box_xyxy")
+            if not cbox or fk not in raw_detections_by_frame:
+                continue
+            for det in raw_detections_by_frame[fk]:
+                lbl = str(det.get("label", "")).lower()
+                if any(tok in lbl for tok in ("curtain", "drape", "blinds")):
+                    if _box_iou_xyxy(cbox, det.get("box_xyxy", [0, 0, 0, 0])) >= 0.20:
+                        curtain_hits += 1
+                        break
+
+    is_small_rect = ow <= 0.72 and oh <= 0.85
+    is_eye_level_art = 1.05 <= sill <= 1.55
+    is_weak_score = win_score < 0.44
+    suspicion = 0.0
+    cues: list[str] = []
+    if is_small_rect:
+        suspicion += 0.35
+        cues.append(f"small_window_span={ow:.2f}x{oh:.2f}m")
+    if is_eye_level_art:
+        suspicion += 0.20
+        cues.append(f"eye_level_art_sill={sill:.2f}m")
+    if curtain_hits == 0:
+        suspicion += 0.25
+        cues.append("no_co_located_curtain_or_blinds")
+    if is_weak_score:
+        suspicion += 0.20
+        cues.append(f"low_window_score={win_score:.2f}")
+
+    if suspicion >= 0.80 and curtain_hits == 0:
+        state = "framed_wall_art_suspected"
+        reason = "small_low_score_uncurtained_rectangular_wall_feature"
+    elif suspicion >= 0.55 and curtain_hits == 0:
+        state = "probable_window_review"
+        reason = "moderate_wall_art_ambiguity"
+    else:
+        state = "confirmed_window"
+        reason = "consistent_architectural_window"
+
+    return {
+        "opening_id": oid,
+        "wall_id": wid,
+        "type": "window",
+        "width_m": round(ow, 3),
+        "height_m": round(oh, 3),
+        "sill_m": round(sill, 3),
+        "decision_state": state,
+        "reason": reason,
+        "wall_art_suspicion_score": round(min(1.0, suspicion), 3),
+        "curtain_co_location_hits": curtain_hits,
+        "max_candidate_score": round(win_score, 3),
+        "source_frames": source_frames,
+        "room_has_curtain_wall_hint": room_has_curtain_wall_hint,
+        "cues": cues,
+    }
+
+
+def evaluate_hinged_wardrobe_door_v28(
+    door_audit: dict[str, Any],
+    wall: dict[str, Any],
+    props: list[dict[str, Any]],
+    candidate_rows: list[dict[str, Any]] | None = None,
+    raw_detections_by_frame: dict[str, list[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """Engine V2.8.3 check for full-height hinged wardrobe doors adjacent to built-in cabinetry.
+
+    Catches wardrobe doors whose raw box does NOT overlap a ``wardrobe`` box directly
+    (e.g. a narrow hinged closet panel abutting a study/storage alcove) by checking
+    whether EVERY supporting frame's raw detections are dominated by cabinet/wardrobe
+    boxes occupying a high fraction of the frame alongside weak ``doorway`` scores.
+    """
+    out = dict(door_audit)
+    if out.get("decision_state") == "ambiguous_sliding_wardrobe_suspected":
+        return out
+    wid = str(wall.get("id", ""))
+    accepted_cands = [
+        c for c in (candidate_rows or [])
+        if c.get("status") == "accepted" and c.get("wall_id") == wid and c.get("type", "door") == "door"
+    ]
+    if not accepted_cands or not raw_detections_by_frame:
+        return out
+
+    door_score_max = max((float(c.get("score", 0.0)) for c in accepted_cands), default=0.5)
+    frames = sorted({str(c.get("frame", "")) for c in accepted_cands if c.get("frame")})
+    if not frames:
+        return out
+
+    cabinet_dominated_frames = 0
+    for fk in frames:
+        dets = raw_detections_by_frame.get(fk) or []
+        has_cab_ward = any(
+            any(t in str(d.get("label", "")).lower() for t in ("cabinet", "wardrobe", "closet"))
+            and float(d.get("score", 0.0)) >= 0.32
+            for d in dets
+        )
+        if has_cab_ward:
+            cabinet_dominated_frames += 1
+
+    # Check if a 3D wall-mounted/tall cabinet or wardrobe prop sits within 0.55 m of this wall's door edge
+    ax, az = float(wall["start_xz"][0]), float(wall["start_xz"][1])
+    bx, bz = float(wall["end_xz"][0]), float(wall["end_xz"][1])
+    wlen = max(1e-4, math.hypot(bx - ax, bz - az))
+    ux, uz = (bx - ax) / wlen, (bz - az) / wlen
+    nx, nz = -uz, ux
+    near_alcove_storage = False
+    for p in props:
+        if str(p.get("category", "")).lower() not in {"cabinet", "wardrobe", "desk", "counter"}:
+            continue
+        px, _, pz = [float(v) for v in p["center_xyz"]]
+        perp = abs((px - ax) * nx + (pz - az) * nz)
+        along = (px - ax) * ux + (pz - az) * uz
+        if perp <= 0.70 and -0.45 <= along <= wlen + 0.45:
+            near_alcove_storage = True
+            break
+
+    all_frames_cab = cabinet_dominated_frames == len(frames)
+    if all_frames_cab and near_alcove_storage and door_score_max < 0.46:
+        cues = list(out.get("cues") or [])
+        cues.append(f"all_source_frames_have_cabinet_wardrobe={cabinet_dominated_frames}/{len(frames)}")
+        cues.append(f"weak_hinged_door_score={door_score_max:.2f}_near_alcove_storage")
+        out["cues"] = cues
+        out["wardrobe_suspicion_score"] = round(max(float(out.get("wardrobe_suspicion_score", 0.0)), 0.75), 3)
+        out["decision_state"] = "ambiguous_hinged_wardrobe_suspected"
+        out["reason"] = "alcove_cabinet_dominated_weak_door"
+    return out

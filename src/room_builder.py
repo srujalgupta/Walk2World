@@ -1363,9 +1363,9 @@ def build_scene_from_manifest(
 
     # 4. Props (seat bed-top laptops/lamps directly onto mattress height for 3D furniture)
     eng_ver = str((manifest.get("reconstruction_meta") or {}).get("engine_version", ""))
-    use_parametric_v263 = eng_ver.startswith(("2.6.3", "2.6.4", "2.6.5"))
-    counter_rough = 0.62 if eng_ver.startswith("2.6.5") else (0.50 if eng_ver.startswith("2.6.4") else 0.30)
-    counter_no_rmap = eng_ver.startswith("2.6.5")
+    use_parametric_v263 = eng_ver.startswith(("2.6.3", "2.6.4", "2.6.5", "2.8"))
+    counter_rough = 0.62 if eng_ver.startswith(("2.6.5", "2.8")) else (0.50 if eng_ver.startswith("2.6.4") else 0.30)
+    counter_no_rmap = eng_ver.startswith(("2.6.5", "2.8"))
     beds = [p for p in manifest.get("props", []) if str(p.get("category", "")).lower() == "bed"]
     for raw_prop in manifest.get("props", []):
         prop_cfg = dict(raw_prop)

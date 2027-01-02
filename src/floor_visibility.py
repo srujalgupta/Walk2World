@@ -116,18 +116,35 @@ def compute_frustum_floor_visibility(
 
     n_tot = max(1, occupied_cells + direct_cells + occluded_cells + unknown_cells)
     unit = total_area / n_tot
+    vis_mode = "camera_frustum_raycast" if camera_forwards_xz else "planar_360_raycast"
+    free_cells = direct_cells + occluded_cells + unknown_cells
+    est_free_pct = round(100.0 * direct_cells / max(1, free_cells), 2)
     return {
-        "schema": "w2w_frustum_floor_visibility_v265",
+        "schema": "w2w_frustum_floor_visibility_v28" if camera_forwards_xz else "w2w_frustum_floor_visibility_v265",
         "available": True,
+        "visibility_mode": vis_mode,
         "cell_res_m": cell_res_m,
         "max_cam_dist_m": max_cam_dist_m,
+        "grid_total_cells": n_tot,
+        "grid_occupied_cells": occupied_cells,
+        "grid_direct_cells": direct_cells,
+        "grid_occluded_cells": occluded_cells,
+        "grid_unknown_cells": unknown_cells,
+        "grid_cell_area_m2": round(unit, 6),
         "polygon_floor_area_m2": round(total_area, 4),
         "occupied_floor_m2": round(occupied_cells * unit, 4),
         "directly_observed_floor_m2": round(direct_cells * unit, 4),
         "occluded_floor_m2": round(occluded_cells * unit, 4),
         "unknown_unseen_floor_m2": round(unknown_cells * unit, 4),
-        "directly_observed_free_pct": round(100.0 * direct_cells / max(1, direct_cells + occluded_cells + unknown_cells), 2),
-        "note": "Raycasting against walls + floor-contact furniture; omits ceiling/pitch clipping when camera orientations are unavailable.",
+        "grid_free_area_m2": round(free_cells * unit, 4),
+        "conservation_error_m2": round(abs((occupied_cells + free_cells) * unit - total_area), 6),
+        "directly_observed_free_pct": est_free_pct,
+        "estimated_visible_free_pct": est_free_pct,
+        "note": (
+            "Estimated camera-frustum raycast on 2D floor grid against walls + floor-contact furniture; omits pitch/vertical clipping."
+            if camera_forwards_xz
+            else "Estimated 360-degree planar raycast on 2D floor grid against walls + floor-contact furniture; not directly measured 3D observation."
+        ),
         "cells": grid_records,
     }
 

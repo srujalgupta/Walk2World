@@ -14,15 +14,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from src.artifact_io import file_digest as _sha256_file
 from src.evaluation.metrics import VALID_EVALUATION_KINDS, evaluate_scene
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def build_pipeline_eval_record(

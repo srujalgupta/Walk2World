@@ -15,13 +15,11 @@ import json
 import pathlib
 from typing import Any
 
+from src.artifact_io import file_digest
+
 
 def sha256_file(path: pathlib.Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return file_digest(path)
 
 
 def compute_source_tree_sha256(
